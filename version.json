@@ -1,6 +1,6 @@
 {
   "versionCode": 2,
   "versionName": "v1.0.9",
-  "apkUrl": "https://github.com/zaszyvio/Vivo-TWS/releases/download/v1.0.9/app-release.apk",
-  "notes": "优化液态玻璃界面与排班/库存体验"
+  "apkUrl": "https://你的域名或仓库网址/vivo-store-latest.apk",
+  "notes": "支持 Google Sheets 同步与设置优化"
 }
