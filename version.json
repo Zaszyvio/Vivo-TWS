@@ -1,6 +1,6 @@
 {
-  "versionCode": 2,
-  "versionName": "v1.0.9",
+  "versionCode": 3,
+  "versionName": "v1.1.0",
   "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk",
-  "notes": "接回 Google Sheets 同步，优化直接下载 APK"
+  "notes": "Manage 黑白切分图标与按需更新提示"
 }
