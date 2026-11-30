@@ -100,6 +100,8 @@
           display: flex;
           align-items: center;
           gap: 6px;
+          flex-wrap: wrap;
+          justify-content: flex-end;
         }
         .manager-pill {
           font-size: 11px;
@@ -535,6 +537,7 @@
 <header class="glass">
     <h1>🏪 门店管理</h1>
     <div class="header-actions">
+        <button class="theme-btn" onclick="checkAppUpdate()">🔄 更新</button>
         <button class="theme-btn" id="themeToggleBtn" onclick="cycleTheme()">🖥️ 自动</button>
         <span class="manager-pill" id="headerBadge">👑 店长视角</span>
     </div>
@@ -661,6 +664,7 @@
 <script>
     const KEY = "store_liquid_v4";
     const THEME_KEY = "store_liquid_theme";
+    const VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json";
     const todayStr = new Date().toISOString().slice(0, 10);
 
     // ==================== 浅色 / 深色 / 跟随手机主题切换 ====================
@@ -920,189 +924,159 @@
         const s = data.shifts[`${idx}_${selectedDate}`] || "未排班";
         return `${u}：<b>${s}</b>`;
       }).join(" ｜ ");
-      document.getElementById("todayAllStaff").innerHTML = `📅 <b style="color:var(--blue-accent)">${selectedDate} 全店班表：</b><br/>${daySummary}`;
+      document.getElementById("todayAllStaff").innerHTML = `📅 <b style="color:var(--blue-accent);">${selectedDate} 全员排班：</b><br/>${daySummary}`;
 
-      const monthPrefix = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}`;
-      const statsHtml = data.users.map((u, idx) => {
-        let workDays = 0, offDays = 0, leaveDays = 0;
+      const prefix = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}-`;
+      const statsGrid = document.getElementById("monthlyStatsGrid");
+      statsGrid.innerHTML = data.users.map((u, idx) => {
+        let morning = 0, evening = 0, offday = 0, unpaid = 0, annual = 0, training = 0;
         Object.keys(data.shifts).forEach(k => {
-          if (k.startsWith(`${idx}_${monthPrefix}`)) {
+          if (k.startsWith(`${idx}_${prefix}`)) {
             const val = data.shifts[k];
-            if (val === "早班" || val === "晚班" || val === "training") workDays++;
-            else if (val === "offday") offDays++;
-            else leaveDays++;
+            if (val === "早班") morning++;
+            else if (val === "晚班") evening++;
+            else if (val === "offday") offday++;
+            else if (val === "unpaid leave") unpaid++;
+            else if (val === "annual leave") annual++;
+            else if (val === "training") training++;
           }
         });
+        const workDays = morning + evening + training;
+        const estHours = workDays * 9;
         return `
           <div class="stat-item">
-            <strong>${idx === 0 ? "👑 " : ""}${u}</strong>
-            出勤/培训：${workDays} 天<br/>
-            Offday：${offDays} 天 ｜ 请假：${leaveDays} 天
+            <strong>${idx === 0 ? '👑 ' : ''}${u}</strong>
+            早:${morning} / 晚:${evening} / 训:${training}<br/>
+            休:${offday} / 年:${annual} / 无薪:${unpaid}<br/>
+            出勤:${workDays}天（约 ${estHours}h）
           </div>
         `;
       }).join("");
-      document.getElementById("monthlyStatsGrid").innerHTML = statsHtml;
     }
 
-    // ==================== Stock 功能（独立放大库存 + 对接 Apps Script） ====================
-    const sheetInputEl = document.getElementById("sheetUrlInput");
-    if (sheetInputEl) sheetInputEl.value = data.sheetUrl || "";
-
+    // ==================== Google Sheet 库存同步 ====================
     function saveSheetUrl() {
-      data.sheetUrl = document.getElementById("sheetUrlInput").value.trim();
+      const url = document.getElementById("sheetUrlInput").value.trim();
+      data.sheetUrl = url;
       saveData();
-      alert("Google Sheets 链接已保存");
-      if (data.sheetUrl) pullFromSheet();
+      alert("Google Apps Script 链接已保存！");
+      if (url) pullFromSheet();
+    }
+
+    function syncStockAction(item, actionType) {
+      if (!data.sheetUrl) return;
+      const params = new URLSearchParams({
+        action: actionType,
+        row: item.row,
+        model: item.model,
+        stock: item.stock,
+        sold: item.sold
+      });
+      fetch(`${data.sheetUrl}?${params.toString()}`, { mode: "no-cors" }).catch(() => {});
+    }
+
+    function adjustStock(id, delta) {
+      const item = data.stocks.find(s => String(s.id) === String(id));
+      if (!item) return;
+
+      if (delta < 0 && item.stock <= 0) {
+        alert("当前 Stock 已经是 0，不能再减！");
+        return;
+      }
+
+      item.stock = Math.max(0, Number(item.stock || 0) + delta);
+      if (delta < 0) {
+        item.sold = Number(item.sold || 0) + Math.abs(delta);
+      }
+
+      saveData();
+      renderStocks();
+      syncStockAction(item, delta > 0 ? "add" : "sell");
+    }
+
+    function returnStock(id) {
+      const item = data.stocks.find(s => String(s.id) === String(id));
+      if (!item) return;
+
+      item.stock = Number(item.stock || 0) + 1;
+      item.sold = Math.max(0, Number(item.sold || 0) - 1);
+
+      saveData();
+      renderStocks();
+      syncStockAction(item, "return");
     }
 
     function renderStocks() {
+      const kw = (document.getElementById("stockSearchInput").value || "").trim().toLowerCase();
+      const cat = document.getElementById("stockCatFilter").value;
       const list = document.getElementById("stockList");
-      if (!list) return;
 
-      const cat = document.getElementById("stockCatFilter")?.value || "ALL";
-      const kw = (document.getElementById("stockSearchInput")?.value || "").trim().toLowerCase();
-
-      const filtered = (data.stocks || []).filter(item => {
-        const matchCat = cat === "ALL" || item.category === cat;
+      const filtered = data.stocks.filter(s => {
+        const matchCat = cat === "ALL" || (s.category || "Phone") === cat;
         const matchKw = !kw ||
-          String(item.model || "").toLowerCase().includes(kw) ||
-          String(item.color || "").toLowerCase().includes(kw);
+          String(s.model || "").toLowerCase().includes(kw) ||
+          String(s.color || "").toLowerCase().includes(kw);
         return matchCat && matchKw;
       });
 
       if (!filtered.length) {
-        list.innerHTML = `<p class="hint">暂无匹配货品，请检查 Sheet 或点击“从 Sheet 拉取货单”。</p>`;
+        list.innerHTML = `<p class="hint">暂无匹配货品。请先点击上方“⬇️ 从 Sheet 拉取货单”。</p>`;
         return;
       }
 
-      list.innerHTML = filtered.map(item => {
-        const realIdx = data.stocks.indexOf(item);
-        const subInfo = [
-          item.category || "",
-          item.color || "",
-          item.price ? `RM${item.price}` : ""
-        ].filter(Boolean).join(" · ");
-
-        return `
-          <div class="stock-card-item">
-            <div class="stock-top-row">
-              <div style="min-width:0;">
-                <span class="stock-model-name">${item.model}</span>
-                <span class="stock-sub-meta">${subInfo || "常规货品"}</span>
-              </div>
-              <div class="stock-badges">
-                <div class="stock-big-box">
-                  <span class="stock-big-label">STOCK</span>
-                  <span class="stock-big-num">${item.stock}</span>
-                </div>
-                <div class="sales-side-box">
-                  <span class="sales-side-label">SALES QTY</span>
-                  <span class="sales-side-num">${item.sold || 0}</span>
-                </div>
-              </div>
+      list.innerHTML = filtered.map(s => `
+        <div class="stock-card-item">
+          <div class="stock-top-row">
+            <div>
+              <span class="stock-model-name">${s.model}</span>
+              <span class="stock-sub-meta">${s.category || 'Phone'} · ${s.color || '默认'} · RM ${Number(s.price || 0)}</span>
             </div>
-            <div class="qty-controls">
-              <button class="btn-return" onclick="handleStockAction(${realIdx}, 'return')">退货</button>
-              <button class="btn-in" onclick="handleStockAction(${realIdx}, 'add')">加1</button>
-              <button class="btn-sell" onclick="handleStockAction(${realIdx}, 'minus')">减1</button>
+            <div class="stock-badges">
+              <div class="stock-big-box">
+                <span class="stock-big-label">STOCK</span>
+                <span class="stock-big-num">${Number(s.stock || 0)}</span>
+              </div>
+              <div class="sales-side-box">
+                <span class="sales-side-label">已售</span>
+                <span class="sales-side-num">${Number(s.sold || 0)}</span>
+              </div>
             </div>
           </div>
-        `;
-      }).join("");
-    }
-
-    async function handleStockAction(idx, type) {
-      const item = data.stocks[idx];
-      if (!item) return;
-
-      let curStock = Number(item.stock) || 0;
-      let curSold = Number(item.sold) || 0;
-      let note = "";
-
-      if (type === "add") {
-        curStock = curStock + 1;
-        note = `加1 -> Stock ${curStock}`;
-      } else if (type === "minus") {
-        if (curStock <= 0) {
-          return alert(`【${item.model}】Stock 已为 0，无法再减 1`);
-        }
-        curStock = curStock - 1;
-        curSold = curSold + 1;
-        note = `减1 -> Stock ${curStock}，Sales QTY ${curSold}`;
-      } else if (type === "return") {
-        curStock = curStock + 1;
-        curSold = Math.max(0, curSold - 1);
-        note = `退货 -> Stock ${curStock}，Sales QTY ${curSold}`;
-      }
-
-      item.stock = curStock;
-      item.sold = curSold;
-      saveData();
-      renderStocks();
-
-      await syncRowToSheet({
-        sheet: item.sheet,
-        row: item.row,
-        stock: item.stock,
-        sold: item.sold,
-        note: `${item.model} ${note}`
-      });
-    }
-
-    async function syncRowToSheet(payload) {
-      const msg = document.getElementById("stockSyncMsg");
-      const url = (document.getElementById("sheetUrlInput")?.value || data.sheetUrl || "").trim();
-      if (!url) {
-        msg.textContent = `本地已更新（${payload.note}），请先保存 Sheet 链接。`;
-        return;
-      }
-      msg.textContent = `正在同步【${payload.note}】到 Sheet...`;
-      try {
-        await fetch(url, {
-          method: "POST",
-          mode: "no-cors",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        msg.textContent = `✅ 已同步（${new Date().toLocaleTimeString()}）：${payload.note}`;
-      } catch (e) {
-        msg.textContent = `⚠️ 同步失败，请检查网络连接或 Apps Script 权限。`;
-      }
+          <div class="qty-controls">
+            <button class="btn-return" onclick="returnStock('${s.id}')">↩️ 退货</button>
+            <button class="btn-in" onclick="adjustStock('${s.id}', 1)">+1</button>
+            <button class="btn-sell" onclick="adjustStock('${s.id}', -1)">-1</button>
+          </div>
+        </div>
+      `).join("");
     }
 
     async function pullFromSheet() {
+      const url = (document.getElementById("sheetUrlInput").value || data.sheetUrl || "").trim();
       const msg = document.getElementById("stockSyncMsg");
-      const url = (document.getElementById("sheetUrlInput")?.value || data.sheetUrl || "").trim();
       if (!url) {
-        msg.textContent = "状态：请先填入 Google Apps Script 链接并保存。";
+        msg.textContent = "⚠️ 请先填入 Google Apps Script 链接。";
         return;
       }
       data.sheetUrl = url;
       saveData();
+      msg.textContent = "⏳ 正在从 Google Sheet 拉取最新货单...";
 
-      msg.textContent = "正在从 Sheet 读取货单...";
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 10000);
 
       try {
-        const res = await fetch(url, { signal: controller.signal, cache: "no-store" });
+        const res = await fetch(url, { signal: controller.signal });
         clearTimeout(timer);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const raw = await res.json();
+        const rows = Array.isArray(raw) ? raw : (raw.items || raw.data || []);
 
-        const text = await res.text();
-        const json = JSON.parse(text);
-        const list = Array.isArray(json) ? json : (Array.isArray(json.items) ? json.items : null);
-
-        if (!list) {
-          throw new Error("返回数据不是数组");
-        }
-
-        data.stocks = list.map(it => ({
-          row: Number(it.row),
-          sheet: String(it.sheet || "Daily Sales-Phone"),
-          category: String(it.category || ""),
-          model: String(it.model || "").trim(),
-          color: String(it.color || "").trim(),
+        data.stocks = rows.map((it, idx) => ({
+          id: it.id || it.row || idx + 1,
+          row: it.row || idx + 2,
+          category: it.category || "Phone",
+          model: it.model || "",
+          color: it.color || "",
           price: Number(it.price) || 0,
           sold: Number(it.sold) || 0,
           stock: Number(it.stock) || 0,
@@ -1115,9 +1089,9 @@
       } catch (e) {
         clearTimeout(timer);
         if (e.name === "AbortError") {
-          msg.textContent = "⚠️ 读取超时（10秒）：请检查网络或 Apps Script 链接。";
+          msg.textContent = "⚠️ 读取超时 (10秒)：请检查网络或 Apps Script 链接。";
         } else {
-          msg.textContent = `⚠️ 读取失败（${e.message}）：请确认 Apps Script 已部署“Anyone”访问。`;
+          msg.textContent = `⚠️ 读取失败 (${e.message})：请确认 Apps Script 已部署“Anyone”访问。`;
         }
       }
     }
@@ -1126,6 +1100,15 @@
       window.location.href = scheme;
     }
 
+    function checkAppUpdate() {
+      if (window.AndroidUpdater && typeof window.AndroidUpdater.checkUpdate === "function") {
+        window.AndroidUpdater.checkUpdate(VERSION_JSON_URL);
+      } else {
+        alert("当前不在包含 AndroidUpdater 的 App 内运行");
+      }
+    }
+
+    document.getElementById("sheetUrlInput").value = data.sheetUrl || "";
     renderAccounts();
     renderCalendar();
     renderStocks();
