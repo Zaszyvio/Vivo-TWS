@@ -39,5 +39,6 @@ jobs:
           git add vivo-store-latest.apk
           if ! git diff --staged --quiet; then
             git commit -m "chore: auto update vivo-store-latest.apk"
-            git push
+            git pull --rebase -X theirs origin main || git pull origin main --no-rebase
+            git push origin main
           fi
