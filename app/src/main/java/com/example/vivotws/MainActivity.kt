@@ -799,7 +799,7 @@ private fun PrismalCard(
     val refractionDp = (10f * refractionStrength).coerceIn(0f, 18f).dp
     val bendDp = (20f * refractionStrength).coerceIn(0f, 36f).dp
     val dispersion = (0.18f * refractionStrength).coerceIn(0f, 0.45f)
-    val baseTint = if (palette.isDark) {
+    val cardOverlayColor = if (palette.isDark) {
         androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.22f)
     } else {
         androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f)
@@ -812,12 +812,16 @@ private fun PrismalCard(
         refractionHeight = refractionDp,
         refractionAmount = bendDp,
         chromaticAberration = dispersion,
-        tint = baseTint,
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = opacity }
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(cardOverlayColor)
+                .padding(14.dp)
+        ) {
             content()
         }
     }
@@ -837,7 +841,7 @@ private fun PrismalActionButton(
     val refractionDp = (12f * refractionStrength).coerceIn(0f, 18f).dp
     val bendDp = (24f * refractionStrength).coerceIn(0f, 36f).dp
     val dispersion = (0.2f * refractionStrength).coerceIn(0f, 0.5f)
-    val btnTint = if (emphasized) {
+    val btnOverlayColor = if (emphasized) {
         androidx.compose.ui.graphics.Color(0xFF2563EB).copy(alpha = 0.34f)
     } else {
         androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f)
@@ -852,18 +856,24 @@ private fun PrismalActionButton(
         refractionHeight = refractionDp,
         refractionAmount = bendDp,
         chromaticAberration = dispersion,
-        tint = btnTint,
         contentPadding = PaddingValues(horizontal = 14.dp),
         modifier = modifier.graphicsLayer { alpha = opacity }
     ) {
-        Text(
-            text = text,
-            fontSize = (13 * fontScale).sp,
-            fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
-            color = androidx.compose.ui.graphics.Color.White,
-            maxLines = 1,
-            softWrap = false
-        )
+        Box(
+            modifier = Modifier
+                .background(btnOverlayColor, RoundedCornerShape(10.dp))
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = text,
+                fontSize = (13 * fontScale).sp,
+                fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
+                color = androidx.compose.ui.graphics.Color.White,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 
@@ -2223,11 +2233,6 @@ fun VivoLiquidGlassApp(
                 }
 
                 val tabTitles = listOf("排班", "库存", "设置")
-                val dockTint = if (isDark) {
-                    androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.25f)
-                } else {
-                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f)
-                }
                 PrismalGlassBottomTabs(
                     selectedTabIndex = { currentTab },
                     onTabSelected = { currentTab = it },
@@ -2237,7 +2242,6 @@ fun VivoLiquidGlassApp(
                     refractionHeight = (14f * dropletStrength).coerceIn(0f, 22f).dp,
                     refractionAmount = (26f * dropletStrength).coerceIn(0f, 38f).dp,
                     dropletChromaticAberration = (0.35f * dropletStrength).coerceIn(0f, 0.7f),
-                    tint = dockTint,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
