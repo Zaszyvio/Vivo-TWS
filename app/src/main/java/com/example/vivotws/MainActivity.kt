@@ -84,9 +84,7 @@ import com.styropyr0.prismal.components.LocalPrismalBottomTabHighlightedIndex
 import com.styropyr0.prismal.components.PrismalGlassBottomTab
 import com.styropyr0.prismal.components.PrismalGlassBottomTabs
 import com.styropyr0.prismal.components.PrismalGlassButton
-import com.styropyr0.prismal.effects.PrismalAdaptiveTuning
 import com.styropyr0.prismal.effects.rememberPrismalAdaptiveLuminance
-import com.styropyr0.prismal.shapes.PrismalCapsule
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 import com.styropyr0.prismal.sources.prismalGlassLayer
 import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
@@ -801,6 +799,11 @@ private fun PrismalCard(
     val refractionDp = (10f * refractionStrength).coerceIn(0f, 18f).dp
     val bendDp = (20f * refractionStrength).coerceIn(0f, 36f).dp
     val dispersion = (0.18f * refractionStrength).coerceIn(0f, 0.45f)
+    val baseTint = if (palette.isDark) {
+        androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.22f)
+    } else {
+        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f)
+    }
 
     PrismalGlassSurface(
         backdrop = backdrop,
@@ -809,8 +812,7 @@ private fun PrismalCard(
         refractionHeight = refractionDp,
         refractionAmount = bendDp,
         chromaticAberration = dispersion,
-        tint = if (palette.isDark) androidx.compose.ui.graphics.Color(0xFF0F172A) else androidx.compose.ui.graphics.Color.White,
-        tintAlpha = if (palette.isDark) 0.22f else 0.35f,
+        tint = baseTint,
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = opacity }
@@ -835,6 +837,11 @@ private fun PrismalActionButton(
     val refractionDp = (12f * refractionStrength).coerceIn(0f, 18f).dp
     val bendDp = (24f * refractionStrength).coerceIn(0f, 36f).dp
     val dispersion = (0.2f * refractionStrength).coerceIn(0f, 0.5f)
+    val btnTint = if (emphasized) {
+        androidx.compose.ui.graphics.Color(0xFF2563EB).copy(alpha = 0.34f)
+    } else {
+        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f)
+    }
 
     PrismalGlassButton(
         onClick = onClick,
@@ -845,8 +852,7 @@ private fun PrismalActionButton(
         refractionHeight = refractionDp,
         refractionAmount = bendDp,
         chromaticAberration = dispersion,
-        tint = if (emphasized) androidx.compose.ui.graphics.Color(0xFF2563EB) else androidx.compose.ui.graphics.Color.White,
-        tintAlpha = if (emphasized) 0.34f else 0.14f,
+        tint = btnTint,
         contentPadding = PaddingValues(horizontal = 14.dp),
         modifier = modifier.graphicsLayer { alpha = opacity }
     ) {
@@ -1261,7 +1267,6 @@ fun VivoLiquidGlassApp(
             )
 
             Box(modifier = Modifier.fillMaxSize()) {
-                // 底层可采样画面层（让上层玻璃控件采样背后的内容与渐变层次）
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -2217,8 +2222,12 @@ fun VivoLiquidGlassApp(
                     }
                 }
 
-                // 底部 iOS 风格液态玻璃 Tab 栏（自带滑动水滴与边缘折射）
                 val tabTitles = listOf("排班", "库存", "设置")
+                val dockTint = if (isDark) {
+                    androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.25f)
+                } else {
+                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f)
+                }
                 PrismalGlassBottomTabs(
                     selectedTabIndex = { currentTab },
                     onTabSelected = { currentTab = it },
@@ -2228,8 +2237,7 @@ fun VivoLiquidGlassApp(
                     refractionHeight = (14f * dropletStrength).coerceIn(0f, 22f).dp,
                     refractionAmount = (26f * dropletStrength).coerceIn(0f, 38f).dp,
                     dropletChromaticAberration = (0.35f * dropletStrength).coerceIn(0f, 0.7f),
-                    tint = if (isDark) androidx.compose.ui.graphics.Color(0xFF0F172A) else androidx.compose.ui.graphics.Color.White,
-                    tintAlpha = 0.25f,
+                    tint = dockTint,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
