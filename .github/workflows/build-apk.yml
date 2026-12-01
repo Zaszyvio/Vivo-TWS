@@ -36,12 +36,14 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          cp "$APK_PATH" /tmp/vivo-store-latest.apk
           git fetch origin main
           git checkout -B main origin/main
-          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          cp "$APK_PATH" vivo-store-latest.apk
+          git reset --hard origin/main
+          cp /tmp/vivo-store-latest.apk vivo-store-latest.apk
           git add vivo-store-latest.apk
           if ! git diff --staged --quiet; then
             git commit -m "chore: auto update vivo-store-latest.apk"
-            git push origin main
+            git push -f origin main
           fi
