@@ -56,7 +56,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -163,45 +162,45 @@ private data class LiquidPalette(
 private fun getLiquidPalette(isDark: Boolean): LiquidPalette = if (isDark) {
     LiquidPalette(
         isDark = true,
-        pageBg = androidx.compose.ui.graphics.Color(0xFF050608),
+        pageBg = androidx.compose.ui.graphics.Color(0xFF040507),
         text = androidx.compose.ui.graphics.Color(0xFFF8FAFC),
         muted = androidx.compose.ui.graphics.Color(0xFF94A3B8),
-        blue = androidx.compose.ui.graphics.Color(0xFF2563EB),
+        blue = androidx.compose.ui.graphics.Color(0xFF3B82F6),
         blueAccent = androidx.compose.ui.graphics.Color(0xFF93C5FD),
-        glassStart = androidx.compose.ui.graphics.Color(0x1CFFFFFF),
-        glassEnd = androidx.compose.ui.graphics.Color(0x0AFFFFFF),
-        glassBorder = androidx.compose.ui.graphics.Color(0x2EFFFFFF),
-        surfaceSoft = androidx.compose.ui.graphics.Color(0x12FFFFFF),
-        surfaceBorder = androidx.compose.ui.graphics.Color(0x24FFFFFF),
-        inputBg = androidx.compose.ui.graphics.Color(0x16FFFFFF),
-        tabBarStart = androidx.compose.ui.graphics.Color(0xE0141820),
-        tabBarEnd = androidx.compose.ui.graphics.Color(0xEB0B0E14),
-        tabBarBorder = androidx.compose.ui.graphics.Color(0x36FFFFFF),
-        indicatorStart = androidx.compose.ui.graphics.Color(0x47FFFFFF),
-        indicatorEnd = androidx.compose.ui.graphics.Color(0x2693C5FD),
-        tabText = androidx.compose.ui.graphics.Color(0x99FFFFFF),
+        glassStart = androidx.compose.ui.graphics.Color(0x17FFFFFF),
+        glassEnd = androidx.compose.ui.graphics.Color(0x07FFFFFF),
+        glassBorder = androidx.compose.ui.graphics.Color(0x26FFFFFF),
+        surfaceSoft = androidx.compose.ui.graphics.Color(0x0EFFFFFF),
+        surfaceBorder = androidx.compose.ui.graphics.Color(0x1EFFFFFF),
+        inputBg = androidx.compose.ui.graphics.Color(0x12FFFFFF),
+        tabBarStart = androidx.compose.ui.graphics.Color(0xB8181C24),
+        tabBarEnd = androidx.compose.ui.graphics.Color(0xC80D1017),
+        tabBarBorder = androidx.compose.ui.graphics.Color(0x2EFFFFFF),
+        indicatorStart = androidx.compose.ui.graphics.Color(0x38FFFFFF),
+        indicatorEnd = androidx.compose.ui.graphics.Color(0x14FFFFFF),
+        tabText = androidx.compose.ui.graphics.Color(0x94FFFFFF),
         tabActiveText = androidx.compose.ui.graphics.Color(0xFFFFFFFF)
     )
 } else {
     LiquidPalette(
         isDark = false,
-        pageBg = androidx.compose.ui.graphics.Color(0xFFF4F6F9),
+        pageBg = androidx.compose.ui.graphics.Color(0xFFF3F5F8),
         text = androidx.compose.ui.graphics.Color(0xFF0F172A),
         muted = androidx.compose.ui.graphics.Color(0xFF64748B),
         blue = androidx.compose.ui.graphics.Color(0xFF2563EB),
         blueAccent = androidx.compose.ui.graphics.Color(0xFF1D4ED8),
-        glassStart = androidx.compose.ui.graphics.Color(0xE8FFFFFF),
-        glassEnd = androidx.compose.ui.graphics.Color(0xD9F8FAFC),
-        glassBorder = androidx.compose.ui.graphics.Color(0x260F172A),
-        surfaceSoft = androidx.compose.ui.graphics.Color(0x0A0F172A),
-        surfaceBorder = androidx.compose.ui.graphics.Color(0x1A0F172A),
-        inputBg = androidx.compose.ui.graphics.Color(0xF2FFFFFF),
-        tabBarStart = androidx.compose.ui.graphics.Color(0xF5FFFFFF),
-        tabBarEnd = androidx.compose.ui.graphics.Color(0xECF8FAFC),
-        tabBarBorder = androidx.compose.ui.graphics.Color(0x2E0F172A),
-        indicatorStart = androidx.compose.ui.graphics.Color(0x33FFFFFF),
-        indicatorEnd = androidx.compose.ui.graphics.Color(0x1F60A5FA),
-        tabText = androidx.compose.ui.graphics.Color(0x990F172A),
+        glassStart = androidx.compose.ui.graphics.Color(0xCCFFFFFF),
+        glassEnd = androidx.compose.ui.graphics.Color(0xA6FFFFFF),
+        glassBorder = androidx.compose.ui.graphics.Color(0x33FFFFFF),
+        surfaceSoft = androidx.compose.ui.graphics.Color(0x59FFFFFF),
+        surfaceBorder = androidx.compose.ui.graphics.Color(0x260F172A),
+        inputBg = androidx.compose.ui.graphics.Color(0xB8FFFFFF),
+        tabBarStart = androidx.compose.ui.graphics.Color(0xCCFFFFFF),
+        tabBarEnd = androidx.compose.ui.graphics.Color(0xB8F8FAFC),
+        tabBarBorder = androidx.compose.ui.graphics.Color(0x40FFFFFF),
+        indicatorStart = androidx.compose.ui.graphics.Color(0x8CFFFFFF),
+        indicatorEnd = androidx.compose.ui.graphics.Color(0x47FFFFFF),
+        tabText = androidx.compose.ui.graphics.Color(0x8C0F172A),
         tabActiveText = androidx.compose.ui.graphics.Color(0xFF0F172A)
     )
 }
@@ -235,7 +234,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         emailHint = "Email (name@gmail.com)",
         saveAccount = "Save Account",
         a11yTitle = "Liquid & Display",
-        btnOpacityLabel = "Button Opacity",
+        btnOpacityLabel = "Glass Opacity",
         tabOpacityLabel = "Dock Opacity",
         fontScaleLabel = "Font Scale",
         dropletScaleLabel = "Droplet Stretch",
@@ -253,7 +252,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         emailHint = "Emel (name@gmail.com)",
         saveAccount = "Simpan Akaun",
         a11yTitle = "Kaca & Paparan",
-        btnOpacityLabel = "Kelegapan Butang",
+        btnOpacityLabel = "Kelegapan Kaca",
         tabOpacityLabel = "Kelegapan Bar Bawah",
         fontScaleLabel = "Saiz Fon",
         dropletScaleLabel = "Regangan Titisan",
@@ -270,9 +269,9 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         displayNameHint = "显示名称",
         emailHint = "邮箱 (name@gmail.com)",
         saveAccount = "保存账号",
-        a11yTitle = "视觉与液态参数",
-        btnOpacityLabel = "按键透明度",
-        tabOpacityLabel = "底部栏透明度",
+        a11yTitle = "液态玻璃与显示",
+        btnOpacityLabel = "玻璃透明度",
+        tabOpacityLabel = "底栏透明度",
         fontScaleLabel = "字体大小",
         dropletScaleLabel = "水滴形变强度",
         langUpdateTitle = "语言与更新",
@@ -899,29 +898,40 @@ private fun createRosterBitmapAndGetUri(
 
 private fun shiftBadgeStyle(code: String): Triple<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color, String> {
     return when (code) {
-        "早班" -> Triple(androidx.compose.ui.graphics.Color(0xFF2563EB), androidx.compose.ui.graphics.Color.White, "早班")
-        "晚班" -> Triple(androidx.compose.ui.graphics.Color(0xFF1E3A8A), androidx.compose.ui.graphics.Color(0xFFDBEAFE), "晚班")
-        "full day" -> Triple(androidx.compose.ui.graphics.Color(0xFF0284C7), androidx.compose.ui.graphics.Color.White, "Full")
-        "offday" -> Triple(androidx.compose.ui.graphics.Color(0xFF64748B), androidx.compose.ui.graphics.Color.White, "Off")
-        "unpaid leave" -> Triple(androidx.compose.ui.graphics.Color(0xFF0F172A), androidx.compose.ui.graphics.Color(0xFF93C5FD), "无薪")
-        "annual leave" -> Triple(androidx.compose.ui.graphics.Color.White, androidx.compose.ui.graphics.Color(0xFF0F172A), "年假")
-        "training" -> Triple(androidx.compose.ui.graphics.Color(0xFF38BDF8), androidx.compose.ui.graphics.Color(0xFF050811), "培训")
-        else -> Triple(androidx.compose.ui.graphics.Color(0xFF2563EB), androidx.compose.ui.graphics.Color.White, code)
+        "早班" -> Triple(androidx.compose.ui.graphics.Color(0x4D3B82F6), androidx.compose.ui.graphics.Color.White, "早班")
+        "晚班" -> Triple(androidx.compose.ui.graphics.Color(0x4D6366F1), androidx.compose.ui.graphics.Color(0xFFE0E7FF), "晚班")
+        "full day" -> Triple(androidx.compose.ui.graphics.Color(0x4D0EA5E9), androidx.compose.ui.graphics.Color.White, "Full")
+        "offday" -> Triple(androidx.compose.ui.graphics.Color(0x3894A3B8), androidx.compose.ui.graphics.Color.White, "Off")
+        "unpaid leave" -> Triple(androidx.compose.ui.graphics.Color(0x3864748B), androidx.compose.ui.graphics.Color(0xFFE2E8F0), "无薪")
+        "annual leave" -> Triple(androidx.compose.ui.graphics.Color(0x4DFFFFFF), androidx.compose.ui.graphics.Color.White, "年假")
+        "training" -> Triple(androidx.compose.ui.graphics.Color(0x4D38BDF8), androidx.compose.ui.graphics.Color.White, "培训")
+        else -> Triple(androidx.compose.ui.graphics.Color(0x4D3B82F6), androidx.compose.ui.graphics.Color.White, code)
     }
 }
 
 @Composable
-private fun rememberLiquidRainbowBrush(): Brush = remember {
-    Brush.sweepGradient(
-        listOf(
-            androidx.compose.ui.graphics.Color(0xB3FF6B6B),
-            androidx.compose.ui.graphics.Color(0xB3FFD93D),
-            androidx.compose.ui.graphics.Color(0xB36BCB77),
-            androidx.compose.ui.graphics.Color(0xB34D96FF),
-            androidx.compose.ui.graphics.Color(0xB3B983FF),
-            androidx.compose.ui.graphics.Color(0xB3FF6B6B)
+private fun rememberAppleGlassEdgeBrush(isDark: Boolean): Brush = remember(isDark) {
+    if (isDark) {
+        Brush.sweepGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color(0x73FFFFFF),
+                androidx.compose.ui.graphics.Color(0x40A5F3FC),
+                androidx.compose.ui.graphics.Color(0x38E9D5FF),
+                androidx.compose.ui.graphics.Color(0x40FDE68A),
+                androidx.compose.ui.graphics.Color(0x73FFFFFF)
+            )
         )
-    )
+    } else {
+        Brush.sweepGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color(0x99FFFFFF),
+                androidx.compose.ui.graphics.Color(0x597DD3FC),
+                androidx.compose.ui.graphics.Color(0x4DC4B5FD),
+                androidx.compose.ui.graphics.Color(0x59FCD34D),
+                androidx.compose.ui.graphics.Color(0x99FFFFFF)
+            )
+        )
+    }
 }
 
 @Composable
@@ -931,8 +941,8 @@ private fun DropletModifier(
     interactionSource: MutableInteractionSource
 ): Modifier {
     val isPressed by interactionSource.collectIsPressedAsState()
-    val targetScaleX = if (enabled && isPressed) 1f + 0.045f * dropletStrength else 1f
-    val targetScaleY = if (enabled && isPressed) 1f - 0.045f * dropletStrength else 1f
+    val targetScaleX = if (enabled && isPressed) 1f + 0.04f * dropletStrength else 1f
+    val targetScaleY = if (enabled && isPressed) 1f - 0.04f * dropletStrength else 1f
     val scaleX by animateFloatAsState(
         targetValue = targetScaleX,
         animationSpec = spring(
@@ -961,15 +971,24 @@ private fun LiquidCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val shape = remember { RoundedCornerShape(20.dp) }
+    val shape = remember { RoundedCornerShape(22.dp) }
     val gradient = remember(palette.glassStart, palette.glassEnd) {
         Brush.linearGradient(listOf(palette.glassStart, palette.glassEnd))
+    }
+    val topSpec = remember(palette.isDark) {
+        Brush.verticalGradient(
+            listOf(
+                if (palette.isDark) androidx.compose.ui.graphics.Color(0x1FFFFFFF) else androidx.compose.ui.graphics.Color(0x73FFFFFF),
+                androidx.compose.ui.graphics.Color.Transparent
+            )
+        )
     }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(gradient)
+            .background(topSpec)
             .border(1.dp, palette.glassBorder, shape)
             .padding(14.dp)
     ) {
@@ -995,7 +1014,7 @@ private fun LiquidInput(
             unfocusedTextColor = palette.text,
             focusedContainerColor = palette.inputBg,
             unfocusedContainerColor = palette.inputBg,
-            focusedBorderColor = palette.blue,
+            focusedBorderColor = palette.glassBorder,
             unfocusedBorderColor = palette.surfaceBorder,
             cursorColor = palette.blue
         ),
@@ -1011,19 +1030,36 @@ private fun GlassNavBtn(
     dropletStrength: Float = 1f,
     onClick: () -> Unit
 ) {
-    val shape = remember { RoundedCornerShape(11.dp) }
+    val shape = remember { RoundedCornerShape(999.dp) }
     val interactionSource = remember { MutableInteractionSource() }
+    val glassBg = remember(palette.isDark) {
+        if (palette.isDark) {
+            Brush.verticalGradient(
+                listOf(
+                    androidx.compose.ui.graphics.Color(0x2EFFFFFF),
+                    androidx.compose.ui.graphics.Color(0x12FFFFFF)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    androidx.compose.ui.graphics.Color(0xD9FFFFFF),
+                    androidx.compose.ui.graphics.Color(0x99FFFFFF)
+                )
+            )
+        }
+    }
     Box(
         modifier = Modifier
             .graphicsLayer { alpha = opacity }
             .then(DropletModifier(true, dropletStrength, interactionSource))
             .clip(shape)
-            .background(palette.surfaceSoft)
-            .border(1.dp, palette.surfaceBorder, shape)
+            .background(glassBg)
+            .border(1.dp, palette.glassBorder, shape)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 13.dp, vertical = 6.dp)
     ) {
-        Text(text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = palette.text)
+        Text(text, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = palette.text)
     }
 }
 
@@ -1036,26 +1072,44 @@ private fun PrimaryGlassBtn(
     dropletStrength: Float = 1f,
     onClick: () -> Unit
 ) {
-    val shape = remember { RoundedCornerShape(12.dp) }
+    val shape = remember { RoundedCornerShape(14.dp) }
     val interactionSource = remember { MutableInteractionSource() }
-    val rainbowBrush = rememberLiquidRainbowBrush()
-    Button(
-        onClick = onClick,
-        shape = shape,
-        interactionSource = interactionSource,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = androidx.compose.ui.graphics.Color(0xFF2563EB),
-            contentColor = androidx.compose.ui.graphics.Color.White
-        ),
+    val glassFill = remember {
+        Brush.verticalGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color(0x5260A5FA),
+                androidx.compose.ui.graphics.Color(0x292563EB),
+                androidx.compose.ui.graphics.Color(0x1C1D4ED8)
+            )
+        )
+    }
+    val topRim = remember {
+        Brush.verticalGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color(0x66FFFFFF),
+                androidx.compose.ui.graphics.Color.Transparent
+            )
+        )
+    }
+    val rimBorder = rememberAppleGlassEdgeBrush(isDark = true)
+
+    Box(
         modifier = modifier
             .graphicsLayer { alpha = btnOpacity }
             .then(DropletModifier(true, dropletStrength, interactionSource))
-            .border(1.dp, rainbowBrush, shape)
+            .clip(shape)
+            .background(glassFill)
+            .background(topRim)
+            .border(1.dp, rimBorder, shape)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
-            text,
+            text = text,
             fontSize = (13 * fontScale).sp,
             fontWeight = FontWeight.SemiBold,
+            color = androidx.compose.ui.graphics.Color.White,
             maxLines = 1,
             softWrap = false
         )
@@ -1071,20 +1125,32 @@ private fun SecondaryGlassBtn(
     dropletStrength: Float = 1f,
     onClick: () -> Unit
 ) {
-    val shape = remember { RoundedCornerShape(12.dp) }
+    val shape = remember { RoundedCornerShape(14.dp) }
     val interactionSource = remember { MutableInteractionSource() }
-    OutlinedButton(
-        onClick = onClick,
-        shape = shape,
-        interactionSource = interactionSource,
+    val glassFill = remember {
+        Brush.verticalGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color(0x24FFFFFF),
+                androidx.compose.ui.graphics.Color(0x0DFFFFFF)
+            )
+        )
+    }
+    Box(
         modifier = modifier
             .graphicsLayer { alpha = btnOpacity }
             .then(DropletModifier(true, dropletStrength, interactionSource))
+            .clip(shape)
+            .background(glassFill)
+            .border(1.dp, androidx.compose.ui.graphics.Color(0x2EFFFFFF), shape)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
-            text,
+            text = text,
             fontSize = (13 * fontScale).sp,
             fontWeight = FontWeight.Medium,
+            color = androidx.compose.ui.graphics.Color(0xFFF8FAFC),
             maxLines = 1,
             softWrap = false
         )
@@ -1102,23 +1168,32 @@ private fun StockActionBtn(
     dropletStrength: Float = 1f,
     onClick: () -> Unit
 ) {
-    val shape = remember { RoundedCornerShape(12.dp) }
+    val shape = remember { RoundedCornerShape(13.dp) }
     val interactionSource = remember { MutableInteractionSource() }
+    val sheen = remember {
+        Brush.verticalGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color(0x38FFFFFF),
+                androidx.compose.ui.graphics.Color.Transparent
+            )
+        )
+    }
     Box(
         modifier = modifier
             .graphicsLayer { alpha = opacity }
             .then(DropletModifier(true, dropletStrength, interactionSource))
             .clip(shape)
             .background(bg)
+            .background(sheen)
             .border(1.dp, border, shape)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             label,
             fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = textColor,
             maxLines = 1,
             softWrap = false
@@ -1143,7 +1218,7 @@ private fun LiquidDockBar(
         Brush.horizontalGradient(listOf(palette.tabBarStart, palette.tabBarEnd))
     }
     val indicatorBrush = remember(palette.indicatorStart, palette.indicatorEnd) {
-        Brush.horizontalGradient(listOf(palette.indicatorStart, palette.indicatorEnd))
+        Brush.verticalGradient(listOf(palette.indicatorStart, palette.indicatorEnd))
     }
     val dropletHighlightBrush = remember {
         Brush.verticalGradient(
@@ -1154,7 +1229,7 @@ private fun LiquidDockBar(
             )
         )
     }
-    val rainbowEdge = rememberLiquidRainbowBrush()
+    val lensRimBrush = rememberAppleGlassEdgeBrush(palette.isDark)
     val density = LocalDensity.current
 
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
@@ -1219,7 +1294,7 @@ private fun LiquidDockBar(
                 }
                 .clip(indicatorShape)
                 .background(indicatorBrush)
-                .border(1.2.dp, rainbowEdge, indicatorShape)
+                .border(1.dp, lensRimBrush, indicatorShape)
         ) {
             Box(
                 modifier = Modifier
@@ -1300,6 +1375,7 @@ private fun LiquidDockBar(
         }
     }
 }
+
 @Composable
 fun VivoLiquidGlassApp(
     onDownloadAndInstallApk: (String, (String) -> Unit, (Boolean, String) -> Unit) -> Unit = { _, _, _ -> }
@@ -1747,7 +1823,7 @@ fun VivoLiquidGlassApp(
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .clip(RoundedCornerShape(12.dp))
-                                                        .background(if (isSel) palette.blue else palette.surfaceSoft)
+                                                        .background(if (isSel) palette.blue.copy(alpha = 0.32f) else palette.surfaceSoft)
                                                         .border(
                                                             1.dp,
                                                             if (isSel) palette.blueAccent else palette.surfaceBorder,
@@ -2082,15 +2158,15 @@ fun VivoLiquidGlassApp(
                                                     Box(
                                                         modifier = Modifier
                                                             .clip(RoundedCornerShape(10.dp))
-                                                            .background(if (sel) palette.blue else palette.surfaceSoft)
-                                                            .border(1.dp, palette.surfaceBorder, RoundedCornerShape(10.dp))
+                                                            .background(if (sel) palette.blue.copy(alpha = 0.35f) else palette.surfaceSoft)
+                                                            .border(1.dp, if (sel) palette.blueAccent else palette.surfaceBorder, RoundedCornerShape(10.dp))
                                                             .clickable { stockCatFilter = cat }
                                                             .padding(horizontal = 9.dp, vertical = 5.dp)
                                                     ) {
                                                         Text(
                                                             text = label,
                                                             fontSize = (11.5 * fontScale).sp,
-                                                            fontWeight = FontWeight.Bold,
+                                                            fontWeight = FontWeight.SemiBold,
                                                             color = if (sel) androidx.compose.ui.graphics.Color.White else palette.text
                                                         )
                                                     }
@@ -2196,11 +2272,11 @@ fun VivoLiquidGlassApp(
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(14.dp))
-                                                    .background(androidx.compose.ui.graphics.Color(0x382563EB))
-                                                    .border(1.dp, androidx.compose.ui.graphics.Color(0x8C93C5FD), RoundedCornerShape(14.dp))
+                                                    .background(androidx.compose.ui.graphics.Color(0x2E3B82F6))
+                                                    .border(1.dp, androidx.compose.ui.graphics.Color(0x6693C5FD), RoundedCornerShape(14.dp))
                                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                                             ) {
-                                                Text("库存", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = palette.blueAccent)
+                                                Text("库存", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = palette.blueAccent)
                                                 Text("${item.stock}", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = palette.text)
                                             }
                                             Column(
@@ -2211,8 +2287,8 @@ fun VivoLiquidGlassApp(
                                                     .border(1.dp, palette.surfaceBorder, RoundedCornerShape(14.dp))
                                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                                             ) {
-                                                Text("已售", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = palette.muted)
-                                                Text("${item.sold}", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = palette.blueAccent)
+                                                Text("已售", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = palette.muted)
+                                                Text("${item.sold}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.blueAccent)
                                             }
                                         }
                                     }
@@ -2233,8 +2309,8 @@ fun VivoLiquidGlassApp(
                                         }
                                         StockActionBtn(
                                             label = "退货",
-                                            bg = androidx.compose.ui.graphics.Color(0x2993C5FD),
-                                            border = androidx.compose.ui.graphics.Color(0x7393C5FD),
+                                            bg = androidx.compose.ui.graphics.Color(0x1F93C5FD),
+                                            border = androidx.compose.ui.graphics.Color(0x4D93C5FD),
                                             textColor = palette.text,
                                             opacity = btnOpacity,
                                             dropletStrength = dropletStrength,
@@ -2249,8 +2325,8 @@ fun VivoLiquidGlassApp(
                                         }
                                         StockActionBtn(
                                             label = "加1",
-                                            bg = androidx.compose.ui.graphics.Color(0x523B82F6),
-                                            border = androidx.compose.ui.graphics.Color(0xA63B82F6),
+                                            bg = androidx.compose.ui.graphics.Color(0x3360A5FA),
+                                            border = androidx.compose.ui.graphics.Color(0x7393C5FD),
                                             textColor = palette.text,
                                             opacity = btnOpacity,
                                             dropletStrength = dropletStrength,
@@ -2497,8 +2573,8 @@ fun VivoLiquidGlassApp(
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .clip(RoundedCornerShape(12.dp))
-                                                        .background(if (sel) palette.blue else palette.surfaceSoft)
-                                                        .border(1.dp, palette.surfaceBorder, RoundedCornerShape(12.dp))
+                                                        .background(if (sel) palette.blue.copy(alpha = 0.35f) else palette.surfaceSoft)
+                                                        .border(1.dp, if (sel) palette.blueAccent else palette.surfaceBorder, RoundedCornerShape(12.dp))
                                                         .clickable {
                                                             lang = code
                                                             updateStatusText = String.format(getUiStrings(code).latestVersionFmt, LOCAL_VERSION_NAME)
