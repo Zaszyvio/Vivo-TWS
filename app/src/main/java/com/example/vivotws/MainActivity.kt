@@ -1145,10 +1145,20 @@ private fun LiquidDockBar(
     val indicatorBrush = remember(palette.indicatorStart, palette.indicatorEnd) {
         Brush.horizontalGradient(listOf(palette.indicatorStart, palette.indicatorEnd))
     }
+    val dropletHighlightBrush = remember {
+        Brush.verticalGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color(0x66FFFFFF),
+                androidx.compose.ui.graphics.Color(0x14FFFFFF),
+                androidx.compose.ui.graphics.Color(0x00FFFFFF)
+            )
+        )
+    }
     val rainbowEdge = rememberLiquidRainbowBrush()
     val density = LocalDensity.current
 
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+    var lastDragAmountPx by remember { mutableFloatStateOf(0f) }
     var isDraggingDock by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
@@ -1169,22 +1179,32 @@ private fun LiquidDockBar(
         val liveOffsetPx = (baseIndexOffsetPx + dragOffsetPx)
             .coerceIn(0f, (tabCount - 1) * tabWidthPx)
 
+        val dragVelocity = abs(lastDragAmountPx).coerceIn(0f, 40f) / 40f
+        val targetStretchX = when {
+            isDraggingDock -> 1f + 0.14f * dropletStrength + 0.08f * dragVelocity * dropletStrength
+            else -> 1f
+        }
+        val targetStretchY = when {
+            isDraggingDock -> 1f - 0.10f * dropletStrength - 0.05f * dragVelocity * dropletStrength
+            else -> 1f
+        }
+
         val animatedOffsetPx by animateFloatAsState(
             targetValue = liveOffsetPx,
             animationSpec = spring(
-                dampingRatio = if (isDraggingDock) Spring.DampingRatioNoBouncy else 0.72f,
+                dampingRatio = if (isDraggingDock) Spring.DampingRatioNoBouncy else 0.68f,
                 stiffness = if (isDraggingDock) Spring.StiffnessHigh else Spring.StiffnessMediumLow
             ),
             label = "dockThumbX"
         )
         val stretchX by animateFloatAsState(
-            targetValue = if (isDraggingDock) 1f + 0.06f * dropletStrength else 1f,
-            animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
+            targetValue = targetStretchX,
+            animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
             label = "dockStretchX"
         )
         val stretchY by animateFloatAsState(
-            targetValue = if (isDraggingDock) 1f - 0.05f * dropletStrength else 1f,
-            animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
+            targetValue = targetStretchY,
+            animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
             label = "dockStretchY"
         )
 
@@ -1200,7 +1220,13 @@ private fun LiquidDockBar(
                 .clip(indicatorShape)
                 .background(indicatorBrush)
                 .border(1.2.dp, rainbowEdge, indicatorShape)
-        )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(dropletHighlightBrush)
+            )
+        }
 
         Row(
             modifier = Modifier
@@ -1211,12 +1237,14 @@ private fun LiquidDockBar(
                         onDragStart = {
                             isDraggingDock = true
                             dragOffsetPx = 0f
+                            lastDragAmountPx = 0f
                         },
                         onDragEnd = {
                             val finalPos = (currentTab * tabWidthPx + dragOffsetPx)
                                 .coerceIn(0f, (tabCount - 1) * tabWidthPx)
                             val targetTab = (finalPos / tabWidthPx).roundToInt().coerceIn(0, tabCount - 1)
                             dragOffsetPx = 0f
+                            lastDragAmountPx = 0f
                             isDraggingDock = false
                             if (targetTab != currentTab) {
                                 onSelectTab(targetTab)
@@ -1224,11 +1252,13 @@ private fun LiquidDockBar(
                         },
                         onDragCancel = {
                             dragOffsetPx = 0f
+                            lastDragAmountPx = 0f
                             isDraggingDock = false
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
                             dragOffsetPx += dragAmount
+                            lastDragAmountPx = dragAmount
                         }
                     )
                 },
@@ -1250,6 +1280,7 @@ private fun LiquidDockBar(
                         .clip(indicatorShape)
                         .clickable {
                             dragOffsetPx = 0f
+                            lastDragAmountPx = 0f
                             isDraggingDock = false
                             onSelectTab(idx)
                         },
@@ -1269,7 +1300,6 @@ private fun LiquidDockBar(
         }
     }
 }
-
 @Composable
 fun VivoLiquidGlassApp(
     onDownloadAndInstallApk: (String, (String) -> Unit, (Boolean, String) -> Unit) -> Unit = { _, _, _ -> }
