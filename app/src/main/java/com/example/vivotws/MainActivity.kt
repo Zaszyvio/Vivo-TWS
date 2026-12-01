@@ -1224,7 +1224,6 @@ fun VivoLiquidGlassApp(
             } catch (_: Exception) {
             }
         }.start()
-        triggerCheckUpdate(showToastIfLatest = false)
         if (sheetUrl.trim().isNotEmpty()) {
             pullFromSheetNow()
         }
