@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,16 +78,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
-import com.styropyr0.prismal.PrismalBackdrop
-import com.styropyr0.prismal.PrismalGlassSurface
-import com.styropyr0.prismal.components.LocalPrismalBottomTabHighlightedIndex
-import com.styropyr0.prismal.components.PrismalGlassBottomTab
-import com.styropyr0.prismal.components.PrismalGlassBottomTabs
-import com.styropyr0.prismal.components.PrismalGlassButton
-import com.styropyr0.prismal.effects.rememberPrismalAdaptiveLuminance
-import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
-import com.styropyr0.prismal.sources.prismalGlassLayer
-import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -106,8 +95,8 @@ import java.time.temporal.TemporalAdjusters
 import java.util.Date
 import java.util.Locale
 
-private const val LOCAL_VERSION_CODE = 3
-private const val LOCAL_VERSION_NAME = "v1.1.0"
+private const val LOCAL_VERSION_CODE = 4
+private const val LOCAL_VERSION_NAME = "v1.1.1"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk"
 private const val PREFS_NAME = "vivo_liquid_store_v1"
@@ -147,6 +136,7 @@ private data class LiquidPalette(
     val blueAccent: androidx.compose.ui.graphics.Color,
     val surfaceSoft: androidx.compose.ui.graphics.Color,
     val surfaceBorder: androidx.compose.ui.graphics.Color,
+    val glassHighlight: androidx.compose.ui.graphics.Color,
     val inputBg: androidx.compose.ui.graphics.Color
 )
 
@@ -158,9 +148,10 @@ private fun getLiquidPalette(isDark: Boolean): LiquidPalette = if (isDark) {
         muted = androidx.compose.ui.graphics.Color(0xFF94A3B8),
         blue = androidx.compose.ui.graphics.Color(0xFF3B82F6),
         blueAccent = androidx.compose.ui.graphics.Color(0xFF93C5FD),
-        surfaceSoft = androidx.compose.ui.graphics.Color(0x14FFFFFF),
-        surfaceBorder = androidx.compose.ui.graphics.Color(0x33FFFFFF),
-        inputBg = androidx.compose.ui.graphics.Color(0x16FFFFFF)
+        surfaceSoft = androidx.compose.ui.graphics.Color(0x1AFFFFFF),
+        surfaceBorder = androidx.compose.ui.graphics.Color(0x40FFFFFF),
+        glassHighlight = androidx.compose.ui.graphics.Color(0x26FFFFFF),
+        inputBg = androidx.compose.ui.graphics.Color(0x22FFFFFF)
     )
 } else {
     LiquidPalette(
@@ -170,9 +161,10 @@ private fun getLiquidPalette(isDark: Boolean): LiquidPalette = if (isDark) {
         muted = androidx.compose.ui.graphics.Color(0xFF64748B),
         blue = androidx.compose.ui.graphics.Color(0xFF2563EB),
         blueAccent = androidx.compose.ui.graphics.Color(0xFF1D4ED8),
-        surfaceSoft = androidx.compose.ui.graphics.Color(0x66FFFFFF),
-        surfaceBorder = androidx.compose.ui.graphics.Color(0x330F172A),
-        inputBg = androidx.compose.ui.graphics.Color(0xCCFFFFFF)
+        surfaceSoft = androidx.compose.ui.graphics.Color(0x73FFFFFF),
+        surfaceBorder = androidx.compose.ui.graphics.Color(0x44FFFFFF),
+        glassHighlight = androidx.compose.ui.graphics.Color(0x99FFFFFF),
+        inputBg = androidx.compose.ui.graphics.Color(0xD9FFFFFF)
     )
 }
 
@@ -208,7 +200,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         btnOpacityLabel = "Glass Opacity",
         tabOpacityLabel = "Dock Opacity",
         fontScaleLabel = "Font Scale",
-        dropletScaleLabel = "Blur Intensity",
+        dropletScaleLabel = "Glass Sheen",
         langUpdateTitle = "Language & Updates",
         releaseNotesBtn = "Release Notes",
         checkUpdateBtn = "Check Update",
@@ -226,7 +218,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         btnOpacityLabel = "Kelegapan Kaca",
         tabOpacityLabel = "Kelegapan Bar Bawah",
         fontScaleLabel = "Saiz Fon",
-        dropletScaleLabel = "Intensiti Kabur",
+        dropletScaleLabel = "Kilauan Kaca",
         langUpdateTitle = "Bahasa & Kemas Kini",
         releaseNotesBtn = "Nota Keluaran",
         checkUpdateBtn = "Semak Kemas Kini",
@@ -244,7 +236,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         btnOpacityLabel = "玻璃透明度",
         tabOpacityLabel = "底栏透明度",
         fontScaleLabel = "字体大小",
-        dropletScaleLabel = "模糊强度",
+        dropletScaleLabel = "玻璃光泽",
         langUpdateTitle = "语言与更新",
         releaseNotesBtn = "更新日志",
         checkUpdateBtn = "检查更新",
@@ -817,94 +809,84 @@ private fun shiftBadgeStyle(code: String): Triple<androidx.compose.ui.graphics.C
 }
 
 @Composable
-private fun FallbackGlassCard(
+private fun GlassCard(
     palette: LiquidPalette,
     opacity: Float,
+    sheenStrength: Float,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val overlayColor = if (palette.isDark) {
-        androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.58f)
+    val sheenAlpha = (0.14f * sheenStrength.coerceIn(0f, 1.5f)).coerceIn(0f, 0.28f)
+    val baseGlass = if (palette.isDark) {
+        androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.72f)
     } else {
-        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f)
+        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f)
     }
-    Box(
+    val topSheen = if (palette.isDark) {
+        androidx.compose.ui.graphics.Color.White.copy(alpha = sheenAlpha)
+    } else {
+        androidx.compose.ui.graphics.Color.White.copy(alpha = (0.45f + sheenAlpha).coerceAtMost(0.85f))
+    }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = baseGlass,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(overlayColor)
             .border(1.dp, palette.surfaceBorder, RoundedCornerShape(22.dp))
             .graphicsLayer { alpha = opacity }
-            .padding(14.dp)
     ) {
-        Column { content() }
-    }
-}
-
-@Composable
-private fun PrismalCard(
-    backdrop: PrismalBackdrop,
-    palette: LiquidPalette,
-    opacity: Float,
-    blurStrength: Float,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    val blurDp = (6f * blurStrength).coerceIn(0f, 16f).dp
-    val overlayColor = if (palette.isDark) {
-        androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.28f)
-    } else {
-        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.42f)
-    }
-    val hasError = remember { mutableStateOf(false) }
-
-    if (hasError.value) {
-        FallbackGlassCard(palette, opacity, modifier, content)
-        return
-    }
-
-    val rendered = runCatching {
-        PrismalGlassSurface(
-            backdrop = backdrop,
-            shape = { PrismalRoundedRectangle(22.dp) },
-            blurRadius = blurDp,
-            modifier = modifier
+        Box(
+            modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { alpha = opacity }
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            topSheen,
+                            androidx.compose.ui.graphics.Color.Transparent
+                        )
+                    )
+                )
+                .padding(14.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(overlayColor)
-                    .border(1.dp, palette.surfaceBorder, RoundedCornerShape(22.dp))
-                    .padding(14.dp)
-            ) {
-                content()
-            }
+            Column { content() }
         }
     }
-    if (rendered.isFailure) {
-        hasError.value = true
-        FallbackGlassCard(palette, opacity, modifier, content)
-    }
 }
 
 @Composable
-private fun FallbackGlassButton(
+private fun GlassActionButton(
     text: String,
     palette: LiquidPalette,
     opacity: Float,
     fontScale: Float,
+    sheenStrength: Float = 1f,
     emphasized: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val bgColor = if (emphasized) {
-        palette.blue.copy(alpha = 0.85f)
+    val sheenAlpha = (0.18f * sheenStrength.coerceIn(0f, 1.5f)).coerceIn(0f, 0.32f)
+    val bgBrush = if (emphasized) {
+        Brush.verticalGradient(
+            listOf(
+                palette.blueAccent.copy(alpha = 0.92f),
+                palette.blue.copy(alpha = 0.88f)
+            )
+        )
     } else if (palette.isDark) {
-        androidx.compose.ui.graphics.Color(0xFF1E293B).copy(alpha = 0.72f)
+        Brush.verticalGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color(0xFF334155).copy(alpha = 0.78f + sheenAlpha * 0.4f),
+                androidx.compose.ui.graphics.Color(0xFF1E293B).copy(alpha = 0.72f)
+            )
+        )
     } else {
-        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f)
+        Brush.verticalGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f),
+                androidx.compose.ui.graphics.Color(0xFFE2E8F0).copy(alpha = 0.82f)
+            )
+        )
     }
     val fgColor = if (emphasized || palette.isDark) {
         androidx.compose.ui.graphics.Color.White
@@ -916,7 +898,7 @@ private fun FallbackGlassButton(
         modifier = modifier
             .height(40.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(bgColor)
+            .background(bgBrush)
             .border(1.dp, if (emphasized) palette.blueAccent else palette.surfaceBorder, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .graphicsLayer { alpha = opacity }
@@ -931,65 +913,6 @@ private fun FallbackGlassButton(
             maxLines = 1,
             softWrap = false
         )
-    }
-}
-
-@Composable
-private fun PrismalActionButton(
-    text: String,
-    backdrop: PrismalBackdrop,
-    palette: LiquidPalette,
-    opacity: Float,
-    fontScale: Float,
-    blurStrength: Float,
-    emphasized: Boolean = false,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val blurDp = (4f * blurStrength).coerceIn(0f, 14f).dp
-    val btnOverlayColor = if (emphasized) {
-        androidx.compose.ui.graphics.Color(0xFF2563EB).copy(alpha = 0.38f)
-    } else {
-        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f)
-    }
-    val hasError = remember { mutableStateOf(false) }
-
-    if (hasError.value) {
-        FallbackGlassButton(text, palette, opacity, fontScale, emphasized, modifier, onClick)
-        return
-    }
-
-    val rendered = runCatching {
-        PrismalGlassButton(
-            onClick = onClick,
-            backdrop = backdrop,
-            shape = { PrismalRoundedRectangle(14.dp) },
-            height = 40.dp,
-            blurRadius = blurDp,
-            contentPadding = PaddingValues(horizontal = 14.dp),
-            modifier = modifier.graphicsLayer { alpha = opacity }
-        ) {
-            Box(
-                modifier = Modifier
-                    .background(btnOverlayColor, RoundedCornerShape(10.dp))
-                    .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = text,
-                    fontSize = (13 * fontScale).sp,
-                    fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
-                    color = androidx.compose.ui.graphics.Color.White,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
-    }
-    if (rendered.isFailure) {
-        hasError.value = true
-        FallbackGlassButton(text, palette, opacity, fontScale, emphasized, modifier, onClick)
     }
 }
 
@@ -1017,32 +940,6 @@ private fun LiquidInput(
         ),
         modifier = Modifier.fillMaxWidth()
     )
-}
-
-@Composable
-private fun RowScope.PrismalNavTabItem(
-    index: Int,
-    label: String,
-    fontScale: Float,
-    activeColor: androidx.compose.ui.graphics.Color,
-    inactiveColor: androidx.compose.ui.graphics.Color,
-    onSelect: () -> Unit
-) {
-    val highlighted = LocalPrismalBottomTabHighlightedIndex.current()
-    val isSelected = highlighted == index
-    PrismalGlassBottomTab(
-        onClick = onSelect,
-        modifier = Modifier.weight(1f)
-    ) {
-        Text(
-            text = label,
-            color = if (isSelected) activeColor else inactiveColor,
-            fontSize = (13 * fontScale).sp,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            softWrap = false
-        )
-    }
 }
 
 @Composable
@@ -1380,24 +1277,16 @@ fun VivoLiquidGlassApp(
             modifier = Modifier.fillMaxSize(),
             color = palette.pageBg
         ) {
-            val backdrop = rememberPrismalGlassLayer()
-            val luminanceState = rememberPrismalAdaptiveLuminance(
-                enabled = true,
-                source = backdrop,
-                isLightTheme = !isDark
-            )
-
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .prismalGlassLayer(backdrop)
                         .background(
                             Brush.verticalGradient(
                                 if (isDark) {
                                     listOf(
-                                        androidx.compose.ui.graphics.Color(0xFF070B14),
-                                        androidx.compose.ui.graphics.Color(0xFF1D4ED8).copy(alpha = 0.35f),
+                                        androidx.compose.ui.graphics.Color(0xFF0A1428),
+                                        androidx.compose.ui.graphics.Color(0xFF1E3A8A).copy(alpha = 0.42f),
                                         androidx.compose.ui.graphics.Color(0xFF05070C)
                                     )
                                 } else {
@@ -1441,23 +1330,21 @@ fun VivoLiquidGlassApp(
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                PrismalActionButton(
+                                GlassActionButton(
                                     text = if (isDownloadingUpdate) "下载中" else ui.checkUpdateBtn,
-                                    backdrop = backdrop,
                                     palette = palette,
                                     opacity = btnOpacity,
                                     fontScale = fontScale,
-                                    blurStrength = dropletStrength
+                                    sheenStrength = dropletStrength
                                 ) {
                                     triggerCheckUpdate(showToastIfLatest = true)
                                 }
-                                PrismalActionButton(
+                                GlassActionButton(
                                     text = if (isDark) ui.lightBtn else ui.darkBtn,
-                                    backdrop = backdrop,
                                     palette = palette,
                                     opacity = btnOpacity,
                                     fontScale = fontScale,
-                                    blurStrength = dropletStrength
+                                    sheenStrength = dropletStrength
                                 ) {
                                     isDark = !isDark
                                     persistAll(pushCloud = false)
@@ -1473,14 +1360,14 @@ fun VivoLiquidGlassApp(
                                 start = 14.dp,
                                 end = 14.dp,
                                 top = 4.dp,
-                                bottom = 98.dp
+                                bottom = 92.dp
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             if (currentTab == 0) {
                                 item(key = "roster_calendar") {
                                     val (daysInMonth, firstDayOffset, totalCells) = monthMeta
-                                    PrismalCard(backdrop, palette, btnOpacity, dropletStrength) {
+                                    GlassCard(palette, btnOpacity, dropletStrength) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1493,10 +1380,10 @@ fun VivoLiquidGlassApp(
                                                 fontWeight = FontWeight.Bold
                                             )
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                PrismalActionButton("上一月", backdrop, palette, btnOpacity, fontScale, dropletStrength) {
+                                                GlassActionButton("上一月", palette, btnOpacity, fontScale, dropletStrength) {
                                                     currentMonth = currentMonth.minusMonths(1)
                                                 }
-                                                PrismalActionButton("下一月", backdrop, palette, btnOpacity, fontScale, dropletStrength) {
+                                                GlassActionButton("下一月", palette, btnOpacity, fontScale, dropletStrength) {
                                                     currentMonth = currentMonth.plusMonths(1)
                                                 }
                                             }
@@ -1514,7 +1401,7 @@ fun VivoLiquidGlassApp(
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .clip(RoundedCornerShape(12.dp))
-                                                        .background(if (isSel) palette.blue.copy(alpha = 0.35f) else palette.surfaceSoft)
+                                                        .background(if (isSel) palette.blue.copy(alpha = 0.45f) else palette.surfaceSoft)
                                                         .border(
                                                             1.dp,
                                                             if (isSel) palette.blueAccent else palette.surfaceBorder,
@@ -1557,7 +1444,7 @@ fun VivoLiquidGlassApp(
                                                                     .height(46.dp)
                                                                     .clip(RoundedCornerShape(10.dp))
                                                                     .background(
-                                                                        if (isPicked) palette.blue.copy(alpha = 0.25f)
+                                                                        if (isPicked) palette.blue.copy(alpha = 0.35f)
                                                                         else palette.surfaceSoft
                                                                     )
                                                                     .border(
@@ -1614,13 +1501,12 @@ fun VivoLiquidGlassApp(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             listOf("full day" to "全天", "早班" to "早班", "晚班" to "晚班", "offday" to "休息").forEach { (c, title) ->
-                                                PrismalActionButton(
+                                                GlassActionButton(
                                                     text = title,
-                                                    backdrop = backdrop,
                                                     palette = palette,
                                                     opacity = btnOpacity,
                                                     fontScale = fontScale,
-                                                    blurStrength = dropletStrength,
+                                                    sheenStrength = dropletStrength,
                                                     modifier = Modifier.weight(1f)
                                                 ) { setShift(c) }
                                             }
@@ -1630,22 +1516,20 @@ fun VivoLiquidGlassApp(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            PrismalActionButton(
+                                            GlassActionButton(
                                                 text = "清除当天",
-                                                backdrop = backdrop,
                                                 palette = palette,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                blurStrength = dropletStrength,
+                                                sheenStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) { setShift("") }
-                                            PrismalActionButton(
+                                            GlassActionButton(
                                                 text = "一键排班",
-                                                backdrop = backdrop,
                                                 palette = palette,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                blurStrength = dropletStrength,
+                                                sheenStrength = dropletStrength,
                                                 emphasized = true,
                                                 modifier = Modifier.weight(1f)
                                             ) { assignRandomForDate(selectedDate) }
@@ -1654,7 +1538,7 @@ fun VivoLiquidGlassApp(
                                 }
 
                                 item(key = "roster_week_summary") {
-                                    PrismalCard(backdrop, palette, btnOpacity, dropletStrength) {
+                                    GlassCard(palette, btnOpacity, dropletStrength) {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -1668,14 +1552,14 @@ fun VivoLiquidGlassApp(
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    PrismalActionButton("复制周表", backdrop, palette, btnOpacity, fontScale, dropletStrength) {
+                                                    GlassActionButton("复制周表", palette, btnOpacity, fontScale, dropletStrength) {
                                                         val txt = formatWeekRosterText(shopTitle, weekSummaries)
                                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                         cm.setPrimaryClip(ClipData.newPlainText("周排班", txt))
                                                         rosterHint = "已复制周排班表到剪贴板"
                                                         Toast.makeText(context, rosterHint, Toast.LENGTH_SHORT).show()
                                                     }
-                                                    PrismalActionButton("制作时间表", backdrop, palette, btnOpacity, fontScale, dropletStrength, emphasized = true) {
+                                                    GlassActionButton("制作时间表", palette, btnOpacity, fontScale, dropletStrength, emphasized = true) {
                                                         Thread {
                                                             try {
                                                                 val uri = createRosterBitmapAndGetUri(context, shopTitle, weekSummaries)
@@ -1708,6 +1592,7 @@ fun VivoLiquidGlassApp(
                                                         .fillMaxWidth()
                                                         .clip(RoundedCornerShape(12.dp))
                                                         .background(palette.surfaceSoft)
+                                                        .border(1.dp, palette.surfaceBorder, RoundedCornerShape(12.dp))
                                                         .padding(10.dp)
                                                 ) {
                                                     Text(
@@ -1728,7 +1613,7 @@ fun VivoLiquidGlassApp(
                                 }
 
                                 item(key = "roster_month_stats") {
-                                    PrismalCard(backdrop, palette, btnOpacity, dropletStrength) {
+                                    GlassCard(palette, btnOpacity, dropletStrength) {
                                         Text(
                                             text = "每月排班统计 ($currentMonth)",
                                             fontSize = (15 * fontScale).sp,
@@ -1770,7 +1655,7 @@ fun VivoLiquidGlassApp(
                                 }
                             } else if (currentTab == 1) {
                                 item(key = "stock_sync_card") {
-                                    PrismalCard(backdrop, palette, btnOpacity, dropletStrength) {
+                                    GlassCard(palette, btnOpacity, dropletStrength) {
                                         Text(
                                             text = "Google Sheets 同步",
                                             fontSize = (15 * fontScale).sp,
@@ -1787,7 +1672,7 @@ fun VivoLiquidGlassApp(
                                                     palette = palette
                                                 )
                                             }
-                                            PrismalActionButton("保存", backdrop, palette, btnOpacity, fontScale, dropletStrength, emphasized = true) {
+                                            GlassActionButton("保存", palette, btnOpacity, fontScale, dropletStrength, emphasized = true) {
                                                 persistAll(pushCloud = false)
                                                 stockSyncMsg = if (sheetUrl.trim().isNotEmpty())
                                                     "已保存 Google Sheets 链接"
@@ -1798,24 +1683,22 @@ fun VivoLiquidGlassApp(
                                         }
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            PrismalActionButton(
+                                            GlassActionButton(
                                                 text = "拉取库存与排班",
-                                                backdrop = backdrop,
                                                 palette = palette,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                blurStrength = dropletStrength,
+                                                sheenStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 pullFromSheetNow()
                                             }
-                                            PrismalActionButton(
+                                            GlassActionButton(
                                                 text = "立即推送上传",
-                                                backdrop = backdrop,
                                                 palette = palette,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                blurStrength = dropletStrength,
+                                                sheenStrength = dropletStrength,
                                                 emphasized = true,
                                                 modifier = Modifier.weight(1f)
                                             ) {
@@ -1837,7 +1720,7 @@ fun VivoLiquidGlassApp(
                                 }
 
                                 item(key = "stock_filter_add_card") {
-                                    PrismalCard(backdrop, palette, btnOpacity, dropletStrength) {
+                                    GlassCard(palette, btnOpacity, dropletStrength) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1855,7 +1738,7 @@ fun VivoLiquidGlassApp(
                                                     Box(
                                                         modifier = Modifier
                                                             .clip(RoundedCornerShape(10.dp))
-                                                            .background(if (sel) palette.blue.copy(alpha = 0.35f) else palette.surfaceSoft)
+                                                            .background(if (sel) palette.blue.copy(alpha = 0.45f) else palette.surfaceSoft)
                                                             .border(1.dp, if (sel) palette.blueAccent else palette.surfaceBorder, RoundedCornerShape(10.dp))
                                                             .clickable { stockCatFilter = cat }
                                                             .padding(horizontal = 9.dp, vertical = 5.dp)
@@ -1897,7 +1780,7 @@ fun VivoLiquidGlassApp(
                                                     palette = palette
                                                 )
                                             }
-                                            PrismalActionButton("新增", backdrop, palette, btnOpacity, fontScale, dropletStrength, emphasized = true) {
+                                            GlassActionButton("新增", palette, btnOpacity, fontScale, dropletStrength, emphasized = true) {
                                                 if (newModel.isNotBlank()) {
                                                     stocks.add(
                                                         0,
@@ -1924,13 +1807,12 @@ fun VivoLiquidGlassApp(
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             listOf("Phone" to "手机", "Accessory" to "配件").forEach { (catKey, catLabel) ->
-                                                PrismalActionButton(
+                                                GlassActionButton(
                                                     text = if (newCategory == catKey) "[已选] $catLabel" else catLabel,
-                                                    backdrop = backdrop,
                                                     palette = palette,
                                                     opacity = btnOpacity,
                                                     fontScale = fontScale,
-                                                    blurStrength = dropletStrength,
+                                                    sheenStrength = dropletStrength,
                                                     emphasized = newCategory == catKey,
                                                     modifier = Modifier.weight(1f)
                                                 ) { newCategory = catKey }
@@ -1940,7 +1822,7 @@ fun VivoLiquidGlassApp(
                                 }
 
                                 items(filteredStocks, key = { it.id }) { item ->
-                                    PrismalCard(backdrop, palette, btnOpacity, dropletStrength) {
+                                    GlassCard(palette, btnOpacity, dropletStrength) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1999,13 +1881,12 @@ fun VivoLiquidGlassApp(
                                                     }
                                                 }
                                             }
-                                            PrismalActionButton(
+                                            GlassActionButton(
                                                 text = "退货",
-                                                backdrop = backdrop,
                                                 palette = palette,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                blurStrength = dropletStrength,
+                                                sheenStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 updateStockItem(
@@ -2015,25 +1896,23 @@ fun VivoLiquidGlassApp(
                                                     )
                                                 )
                                             }
-                                            PrismalActionButton(
+                                            GlassActionButton(
                                                 text = "加1",
-                                                backdrop = backdrop,
                                                 palette = palette,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                blurStrength = dropletStrength,
+                                                sheenStrength = dropletStrength,
                                                 emphasized = true,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 updateStockItem(item.copy(stock = item.stock + 1))
                                             }
-                                            PrismalActionButton(
+                                            GlassActionButton(
                                                 text = "减1",
-                                                backdrop = backdrop,
                                                 palette = palette,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                blurStrength = dropletStrength,
+                                                sheenStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 if (item.stock > 0) {
@@ -2050,7 +1929,7 @@ fun VivoLiquidGlassApp(
                                 }
                             } else {
                                 item(key = "settings_crash_log_card") {
-                                    PrismalCard(backdrop, palette, btnOpacity, dropletStrength) {
+                                    GlassCard(palette, btnOpacity, dropletStrength) {
                                         Text(
                                             text = "上次崩溃诊断日志",
                                             fontSize = (15 * fontScale).sp,
@@ -2065,26 +1944,24 @@ fun VivoLiquidGlassApp(
                                         )
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            PrismalActionButton(
+                                            GlassActionButton(
                                                 text = "复制日志",
-                                                backdrop = backdrop,
                                                 palette = palette,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                blurStrength = dropletStrength,
+                                                sheenStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                 cm.setPrimaryClip(ClipData.newPlainText("崩溃日志", lastCrashLog.ifBlank { "无记录" }))
                                                 Toast.makeText(context, "已复制崩溃日志", Toast.LENGTH_SHORT).show()
                                             }
-                                            PrismalActionButton(
+                                            GlassActionButton(
                                                 text = "清除记录",
-                                                backdrop = backdrop,
                                                 palette = palette,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                blurStrength = dropletStrength,
+                                                sheenStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 lastCrashLog = ""
@@ -2096,7 +1973,7 @@ fun VivoLiquidGlassApp(
                                 }
 
                                 item(key = "settings_qr_card") {
-                                    PrismalCard(backdrop, palette, btnOpacity, dropletStrength) {
+                                    GlassCard(palette, btnOpacity, dropletStrength) {
                                         Text(
                                             text = "App 下载二维码",
                                             fontSize = (15 * fontScale).sp,
@@ -2113,7 +1990,7 @@ fun VivoLiquidGlassApp(
                                                     palette = palette
                                                 )
                                             }
-                                            PrismalActionButton("生成二维码", backdrop, palette, btnOpacity, fontScale, dropletStrength, emphasized = true) {
+                                            GlassActionButton("生成二维码", palette, btnOpacity, fontScale, dropletStrength, emphasized = true) {
                                                 apkQrUrl = sanitizeApkUrl(apkQrUrl)
                                                 persistAll(pushCloud = false)
                                                 fetchQrBitmap(apkQrUrl) { bmp ->
@@ -2125,13 +2002,12 @@ fun VivoLiquidGlassApp(
                                             }
                                         }
                                         Spacer(modifier = Modifier.height(8.dp))
-                                        PrismalActionButton(
+                                        GlassActionButton(
                                             text = "直接下载当前 APK",
-                                            backdrop = backdrop,
                                             palette = palette,
                                             opacity = btnOpacity,
                                             fontScale = fontScale,
-                                            blurStrength = dropletStrength,
+                                            sheenStrength = dropletStrength,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             openApkDownload(apkQrUrl)
@@ -2164,7 +2040,7 @@ fun VivoLiquidGlassApp(
                                 }
 
                                 item(key = "settings_account_card") {
-                                    PrismalCard(backdrop, palette, btnOpacity, dropletStrength) {
+                                    GlassCard(palette, btnOpacity, dropletStrength) {
                                         Text(
                                             text = ui.accountTitle,
                                             fontSize = (15 * fontScale).sp,
@@ -2206,13 +2082,12 @@ fun VivoLiquidGlassApp(
                                             }
                                         }
                                         Spacer(modifier = Modifier.height(10.dp))
-                                        PrismalActionButton(
+                                        GlassActionButton(
                                             text = ui.saveAccount,
-                                            backdrop = backdrop,
                                             palette = palette,
                                             opacity = btnOpacity,
                                             fontScale = fontScale,
-                                            blurStrength = dropletStrength,
+                                            sheenStrength = dropletStrength,
                                             emphasized = true,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
@@ -2223,7 +2098,7 @@ fun VivoLiquidGlassApp(
                                 }
 
                                 item(key = "settings_visual_card") {
-                                    PrismalCard(backdrop, palette, btnOpacity, dropletStrength) {
+                                    GlassCard(palette, btnOpacity, dropletStrength) {
                                         Text(
                                             text = ui.a11yTitle,
                                             fontSize = (15 * fontScale).sp,
@@ -2295,7 +2170,7 @@ fun VivoLiquidGlassApp(
                                 }
 
                                 item(key = "settings_lang_update_card") {
-                                    PrismalCard(backdrop, palette, btnOpacity, dropletStrength) {
+                                    GlassCard(palette, btnOpacity, dropletStrength) {
                                         Text(
                                             text = ui.langUpdateTitle,
                                             fontSize = (15 * fontScale).sp,
@@ -2310,7 +2185,7 @@ fun VivoLiquidGlassApp(
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .clip(RoundedCornerShape(12.dp))
-                                                        .background(if (sel) palette.blue.copy(alpha = 0.35f) else palette.surfaceSoft)
+                                                        .background(if (sel) palette.blue.copy(alpha = 0.45f) else palette.surfaceSoft)
                                                         .border(1.dp, if (sel) palette.blueAccent else palette.surfaceBorder, RoundedCornerShape(12.dp))
                                                         .clickable {
                                                             lang = code
@@ -2337,25 +2212,23 @@ fun VivoLiquidGlassApp(
                                         )
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            PrismalActionButton(
+                                            GlassActionButton(
                                                 text = ui.checkUpdateBtn,
-                                                backdrop = backdrop,
                                                 palette = palette,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                blurStrength = dropletStrength,
+                                                sheenStrength = dropletStrength,
                                                 emphasized = true,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 triggerCheckUpdate(showToastIfLatest = true)
                                             }
-                                            PrismalActionButton(
+                                            GlassActionButton(
                                                 text = ui.releaseNotesBtn,
-                                                backdrop = backdrop,
                                                 palette = palette,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                blurStrength = dropletStrength,
+                                                sheenStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 showReleaseNotes = true
@@ -2364,13 +2237,12 @@ fun VivoLiquidGlassApp(
 
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            PrismalActionButton(
+                                            GlassActionButton(
                                                 text = "清理缓存文件",
-                                                backdrop = backdrop,
                                                 palette = palette,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                blurStrength = dropletStrength,
+                                                sheenStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 var deletedCount = 0
@@ -2385,13 +2257,12 @@ fun VivoLiquidGlassApp(
                                                 qrBitmap = null
                                                 Toast.makeText(context, "已清理 $deletedCount 项缓存", Toast.LENGTH_SHORT).show()
                                             }
-                                            PrismalActionButton(
+                                            GlassActionButton(
                                                 text = "恢复默认库存",
-                                                backdrop = backdrop,
                                                 palette = palette,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                blurStrength = dropletStrength,
+                                                sheenStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 stocks.clear()
@@ -2408,79 +2279,55 @@ fun VivoLiquidGlassApp(
                 }
 
                 val tabTitles = listOf("排班", "库存", "设置")
-                val dockHasError = remember { mutableStateOf(false) }
-                if (!dockHasError.value) {
-                    val dockResult = runCatching {
-                        PrismalGlassBottomTabs(
-                            selectedTabIndex = { currentTab },
-                            onTabSelected = { currentTab = it },
-                            backdrop = backdrop,
-                            tabsCount = tabTitles.size,
-                            blurRadius = (6f * dropletStrength).coerceIn(0f, 16f).dp,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(horizontal = 18.dp, vertical = 12.dp)
-                                .fillMaxWidth()
-                                .graphicsLayer { alpha = tabOpacity }
-                        ) {
-                            tabTitles.forEachIndexed { idx, title ->
-                                PrismalNavTabItem(
-                                    index = idx,
-                                    label = title,
-                                    fontScale = fontScale,
-                                    activeColor = luminanceState.contentColor,
-                                    inactiveColor = luminanceState.contentColor.copy(alpha = 0.65f)
-                                ) {
-                                    currentTab = idx
-                                }
-                            }
-                        }
-                    }
-                    if (dockResult.isFailure) dockHasError.value = true
+                val dockBg = if (isDark) {
+                    Brush.verticalGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFF1E293B).copy(alpha = 0.88f),
+                            androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.86f)
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f),
+                            androidx.compose.ui.graphics.Color(0xFFE2E8F0).copy(alpha = 0.88f)
+                        )
+                    )
                 }
-
-                if (dockHasError.value) {
-                    val dockBg = if (isDark) {
-                        androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.72f)
-                    } else {
-                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f)
-                    }
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(horizontal = 18.dp, vertical = 12.dp)
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(dockBg)
-                            .border(1.dp, palette.surfaceBorder, RoundedCornerShape(26.dp))
-                            .graphicsLayer { alpha = tabOpacity }
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        tabTitles.forEachIndexed { idx, title ->
-                            val selected = currentTab == idx
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(if (selected) palette.blue.copy(alpha = 0.85f) else androidx.compose.ui.graphics.Color.Transparent)
-                                    .clickable { currentTab = idx },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = title,
-                                    color = if (selected) androidx.compose.ui.graphics.Color.White else palette.text,
-                                    fontSize = (13 * fontScale).sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(dockBg)
+                        .border(1.dp, palette.surfaceBorder, RoundedCornerShape(26.dp))
+                        .graphicsLayer { alpha = tabOpacity }
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabTitles.forEachIndexed { idx, title ->
+                        val selected = currentTab == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(if (selected) palette.blue else androidx.compose.ui.graphics.Color.Transparent)
+                                .clickable { currentTab = idx },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = title,
+                                color = if (selected) androidx.compose.ui.graphics.Color.White else palette.text,
+                                fontSize = (13 * fontScale).sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                 }
