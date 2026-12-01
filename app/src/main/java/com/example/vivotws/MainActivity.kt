@@ -21,6 +21,10 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +35,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,6 +73,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -150,7 +157,7 @@ private fun getLiquidPalette(isDark: Boolean): LiquidPalette = if (isDark) {
         blueAccent = androidx.compose.ui.graphics.Color(0xFF93C5FD),
         surfaceSoft = androidx.compose.ui.graphics.Color(0x1AFFFFFF),
         surfaceBorder = androidx.compose.ui.graphics.Color(0x40FFFFFF),
-        glassHighlight = androidx.compose.ui.graphics.Color(0x26FFFFFF),
+        glassHighlight = androidx.compose.ui.graphics.Color(0x33FFFFFF),
         inputBg = androidx.compose.ui.graphics.Color(0x22FFFFFF)
     )
 } else {
@@ -162,8 +169,8 @@ private fun getLiquidPalette(isDark: Boolean): LiquidPalette = if (isDark) {
         blue = androidx.compose.ui.graphics.Color(0xFF2563EB),
         blueAccent = androidx.compose.ui.graphics.Color(0xFF1D4ED8),
         surfaceSoft = androidx.compose.ui.graphics.Color(0x73FFFFFF),
-        surfaceBorder = androidx.compose.ui.graphics.Color(0x44FFFFFF),
-        glassHighlight = androidx.compose.ui.graphics.Color(0x99FFFFFF),
+        surfaceBorder = androidx.compose.ui.graphics.Color(0x55FFFFFF),
+        glassHighlight = androidx.compose.ui.graphics.Color(0xAAFFFFFF),
         inputBg = androidx.compose.ui.graphics.Color(0xD9FFFFFF)
     )
 }
@@ -196,11 +203,11 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         displayNameHint = "Display Name",
         emailHint = "Email (name@gmail.com)",
         saveAccount = "Save Account",
-        a11yTitle = "Liquid Glass & Display",
+        a11yTitle = "Droplet Glass & Display",
         btnOpacityLabel = "Glass Opacity",
         tabOpacityLabel = "Dock Opacity",
         fontScaleLabel = "Font Scale",
-        dropletScaleLabel = "Glass Sheen",
+        dropletScaleLabel = "Droplet Shine",
         langUpdateTitle = "Language & Updates",
         releaseNotesBtn = "Release Notes",
         checkUpdateBtn = "Check Update",
@@ -214,11 +221,11 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         displayNameHint = "Nama Paparan",
         emailHint = "Emel (name@gmail.com)",
         saveAccount = "Simpan Akaun",
-        a11yTitle = "Kaca Cecair & Paparan",
+        a11yTitle = "Kaca Titisan & Paparan",
         btnOpacityLabel = "Kelegapan Kaca",
         tabOpacityLabel = "Kelegapan Bar Bawah",
         fontScaleLabel = "Saiz Fon",
-        dropletScaleLabel = "Kilauan Kaca",
+        dropletScaleLabel = "Kilauan Titisan",
         langUpdateTitle = "Bahasa & Kemas Kini",
         releaseNotesBtn = "Nota Keluaran",
         checkUpdateBtn = "Semak Kemas Kini",
@@ -232,11 +239,11 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         displayNameHint = "显示名称",
         emailHint = "邮箱 (name@gmail.com)",
         saveAccount = "保存账号",
-        a11yTitle = "液态玻璃与显示",
+        a11yTitle = "水滴玻璃与显示",
         btnOpacityLabel = "玻璃透明度",
         tabOpacityLabel = "底栏透明度",
         fontScaleLabel = "字体大小",
-        dropletScaleLabel = "玻璃光泽",
+        dropletScaleLabel = "水滴光泽强度",
         langUpdateTitle = "语言与更新",
         releaseNotesBtn = "更新日志",
         checkUpdateBtn = "检查更新",
@@ -808,6 +815,227 @@ private fun shiftBadgeStyle(code: String): Triple<androidx.compose.ui.graphics.C
     }
 }
 
+/**
+ * 模拟“水滴落在玻璃上”的选中胶囊：
+ * 顶部有弧形高光反光、中心有通透光晕、边缘带亮边，点选时有水滴弹润缩放感。
+ */
+@Composable
+private fun GlassDropletSelectorChip(
+    text: String,
+    selected: Boolean,
+    palette: LiquidPalette,
+    fontScale: Float,
+    dropletStrength: Float,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1.03f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+        label = "dropletScale"
+    )
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (selected) (0.34f * dropletStrength.coerceIn(0.2f, 1.5f)).coerceAtMost(0.55f) else 0f,
+        label = "dropletGlow"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f) else palette.surfaceBorder,
+        label = "dropletBorder"
+    )
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (selected) {
+                    Brush.verticalGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color.White.copy(alpha = glowAlpha),
+                            palette.blue.copy(alpha = 0.42f),
+                            palette.blueAccent.copy(alpha = 0.22f)
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(palette.surfaceSoft, palette.surfaceSoft)
+                    )
+                }
+            )
+            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (selected) {
+            // 水滴顶部镜面反光点
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 1.dp)
+                    .fillMaxWidth(0.55f)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                androidx.compose.ui.graphics.Color.Transparent,
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f),
+                                androidx.compose.ui.graphics.Color.Transparent
+                            )
+                        )
+                    )
+            )
+        }
+        Text(
+            text = text,
+            color = if (selected) androidx.compose.ui.graphics.Color.White else palette.text,
+            fontSize = (12 * fontScale).sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * 底部选择栏：整条为玻璃底盘，选中标签上方浮起一颗带水滴反光与光晕的“玻璃水滴胶囊”。
+ */
+@Composable
+private fun GlassDropletBottomBar(
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    palette: LiquidPalette,
+    opacity: Float,
+    fontScale: Float,
+    dropletStrength: Float,
+    modifier: Modifier = Modifier
+) {
+    val barBg = if (palette.isDark) {
+        Brush.verticalGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color(0xFF1E293B).copy(alpha = 0.82f),
+                androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.88f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.88f),
+                androidx.compose.ui.graphics.Color(0xFFE2E8F0).copy(alpha = 0.84f)
+            )
+        )
+    }
+
+    val shineFactor = dropletStrength.coerceIn(0.2f, 1.5f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(58.dp)
+            .shadow(10.dp, RoundedCornerShape(29.dp), clip = false)
+            .clip(RoundedCornerShape(29.dp))
+            .background(barBg)
+            .border(1.dp, palette.surfaceBorder, RoundedCornerShape(29.dp))
+            .graphicsLayer { alpha = opacity }
+            .padding(5.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEachIndexed { idx, title ->
+                val isSelected = idx == selectedIndex
+                val dropScale by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0.92f,
+                    animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMediumLow),
+                    label = "tabDropletScale"
+                )
+                val dropAlpha by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    label = "tabDropletAlpha"
+                )
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable { onSelect(idx) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (dropAlpha > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    alpha = dropAlpha
+                                    scaleX = dropScale
+                                    scaleY = dropScale
+                                }
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            androidx.compose.ui.graphics.Color.White.copy(alpha = (0.34f * shineFactor).coerceAtMost(0.55f)),
+                                            palette.blue.copy(alpha = 0.45f),
+                                            palette.blueAccent.copy(alpha = 0.18f)
+                                        ),
+                                        center = Offset(0.5f, 0.25f),
+                                        radius = 180f
+                                    )
+                                )
+                                .border(
+                                    1.dp,
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
+                                            palette.blueAccent.copy(alpha = 0.35f)
+                                        )
+                                    ),
+                                    RoundedCornerShape(24.dp)
+                                )
+                        ) {
+                            // 水滴上方弧形高光反光条
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 4.dp)
+                                    .fillMaxWidth(0.5f)
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                androidx.compose.ui.graphics.Color.Transparent,
+                                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f),
+                                                androidx.compose.ui.graphics.Color.Transparent
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = title,
+                        color = if (isSelected) androidx.compose.ui.graphics.Color.White else palette.text,
+                        fontSize = (13.5 * fontScale).sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun GlassCard(
     palette: LiquidPalette,
@@ -1360,7 +1588,7 @@ fun VivoLiquidGlassApp(
                                 start = 14.dp,
                                 end = 14.dp,
                                 top = 4.dp,
-                                bottom = 92.dp
+                                bottom = 96.dp
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -1390,6 +1618,7 @@ fun VivoLiquidGlassApp(
                                         }
 
                                         Spacer(Modifier.height(8.dp))
+                                        // 员工选择栏：水滴玻璃胶囊
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1397,29 +1626,14 @@ fun VivoLiquidGlassApp(
                                             (0..3).forEach { idx ->
                                                 val isSel = activeStaff == idx
                                                 val label = staffNames[idx]?.takeIf { it.isNotBlank() } ?: "员工 $idx"
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .clip(RoundedCornerShape(12.dp))
-                                                        .background(if (isSel) palette.blue.copy(alpha = 0.45f) else palette.surfaceSoft)
-                                                        .border(
-                                                            1.dp,
-                                                            if (isSel) palette.blueAccent else palette.surfaceBorder,
-                                                            RoundedCornerShape(12.dp)
-                                                        )
-                                                        .clickable { activeStaff = idx }
-                                                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Text(
-                                                        text = label,
-                                                        color = if (isSel) androidx.compose.ui.graphics.Color.White else palette.text,
-                                                        fontSize = (12 * fontScale).sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
+                                                GlassDropletSelectorChip(
+                                                    text = label,
+                                                    selected = isSel,
+                                                    palette = palette,
+                                                    fontScale = fontScale,
+                                                    dropletStrength = dropletStrength,
+                                                    modifier = Modifier.weight(1f)
+                                                ) { activeStaff = idx }
                                             }
                                         }
 
@@ -1444,12 +1658,22 @@ fun VivoLiquidGlassApp(
                                                                     .height(46.dp)
                                                                     .clip(RoundedCornerShape(10.dp))
                                                                     .background(
-                                                                        if (isPicked) palette.blue.copy(alpha = 0.35f)
-                                                                        else palette.surfaceSoft
+                                                                        if (isPicked) {
+                                                                            Brush.verticalGradient(
+                                                                                listOf(
+                                                                                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.24f),
+                                                                                    palette.blue.copy(alpha = 0.35f)
+                                                                                )
+                                                                            )
+                                                                        } else {
+                                                                            Brush.verticalGradient(
+                                                                                listOf(palette.surfaceSoft, palette.surfaceSoft)
+                                                                            )
+                                                                        }
                                                                     )
                                                                     .border(
                                                                         1.dp,
-                                                                        if (isPicked) palette.blueAccent else palette.surfaceBorder,
+                                                                        if (isPicked) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.75f) else palette.surfaceBorder,
                                                                         RoundedCornerShape(10.dp)
                                                                     )
                                                                     .clickable { selectedDate = date },
@@ -1501,12 +1725,12 @@ fun VivoLiquidGlassApp(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             listOf("full day" to "全天", "早班" to "早班", "晚班" to "晚班", "offday" to "休息").forEach { (c, title) ->
-                                                GlassActionButton(
+                                                GlassDropletSelectorChip(
                                                     text = title,
+                                                    selected = curShift == c,
                                                     palette = palette,
-                                                    opacity = btnOpacity,
                                                     fontScale = fontScale,
-                                                    sheenStrength = dropletStrength,
+                                                    dropletStrength = dropletStrength,
                                                     modifier = Modifier.weight(1f)
                                                 ) { setShift(c) }
                                             }
@@ -1734,22 +1958,13 @@ fun VivoLiquidGlassApp(
                                             )
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 listOf("ALL" to "全部", "Phone" to "Phone", "Accessory" to "Accessory").forEach { (cat, label) ->
-                                                    val sel = stockCatFilter == cat
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(10.dp))
-                                                            .background(if (sel) palette.blue.copy(alpha = 0.45f) else palette.surfaceSoft)
-                                                            .border(1.dp, if (sel) palette.blueAccent else palette.surfaceBorder, RoundedCornerShape(10.dp))
-                                                            .clickable { stockCatFilter = cat }
-                                                            .padding(horizontal = 9.dp, vertical = 5.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = label,
-                                                            fontSize = (11.5 * fontScale).sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = if (sel) androidx.compose.ui.graphics.Color.White else palette.text
-                                                        )
-                                                    }
+                                                    GlassDropletSelectorChip(
+                                                        text = label,
+                                                        selected = stockCatFilter == cat,
+                                                        palette = palette,
+                                                        fontScale = fontScale * 0.92f,
+                                                        dropletStrength = dropletStrength
+                                                    ) { stockCatFilter = cat }
                                                 }
                                             }
                                         }
@@ -1807,13 +2022,12 @@ fun VivoLiquidGlassApp(
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             listOf("Phone" to "手机", "Accessory" to "配件").forEach { (catKey, catLabel) ->
-                                                GlassActionButton(
+                                                GlassDropletSelectorChip(
                                                     text = if (newCategory == catKey) "[已选] $catLabel" else catLabel,
+                                                    selected = newCategory == catKey,
                                                     palette = palette,
-                                                    opacity = btnOpacity,
                                                     fontScale = fontScale,
-                                                    sheenStrength = dropletStrength,
-                                                    emphasized = newCategory == catKey,
+                                                    dropletStrength = dropletStrength,
                                                     modifier = Modifier.weight(1f)
                                                 ) { newCategory = catKey }
                                             }
@@ -2156,7 +2370,7 @@ fun VivoLiquidGlassApp(
                                             value = dropletStrength,
                                             onValueChange = { dropletStrength = it },
                                             onValueChangeFinished = { persistAll() },
-                                            valueRange = 0f..1.5f
+                                            valueRange = 0.2f..1.5f
                                         )
 
                                         Text("${ui.fontScaleLabel}: ${(fontScale * 100).toInt()}%", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.text)
@@ -2180,27 +2394,17 @@ fun VivoLiquidGlassApp(
                                         Spacer(modifier = Modifier.height(10.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                             listOf("zh" to "简体中文", "en" to "English", "ms" to "Bahasa Melayu").forEach { (code, label) ->
-                                                val sel = lang == code
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .clip(RoundedCornerShape(12.dp))
-                                                        .background(if (sel) palette.blue.copy(alpha = 0.45f) else palette.surfaceSoft)
-                                                        .border(1.dp, if (sel) palette.blueAccent else palette.surfaceBorder, RoundedCornerShape(12.dp))
-                                                        .clickable {
-                                                            lang = code
-                                                            updateStatusText = String.format(getUiStrings(code).latestVersionFmt, LOCAL_VERSION_NAME)
-                                                            persistAll(pushCloud = false)
-                                                        }
-                                                        .padding(vertical = 8.dp),
-                                                    contentAlignment = Alignment.Center
+                                                GlassDropletSelectorChip(
+                                                    text = label,
+                                                    selected = lang == code,
+                                                    palette = palette,
+                                                    fontScale = fontScale,
+                                                    dropletStrength = dropletStrength,
+                                                    modifier = Modifier.weight(1f)
                                                 ) {
-                                                    Text(
-                                                        text = label,
-                                                        fontSize = (12 * fontScale).sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = if (sel) androidx.compose.ui.graphics.Color.White else palette.text
-                                                    )
+                                                    lang = code
+                                                    updateStatusText = String.format(getUiStrings(code).latestVersionFmt, LOCAL_VERSION_NAME)
+                                                    persistAll(pushCloud = false)
                                                 }
                                             }
                                         }
@@ -2278,59 +2482,20 @@ fun VivoLiquidGlassApp(
                     }
                 }
 
-                val tabTitles = listOf("排班", "库存", "设置")
-                val dockBg = if (isDark) {
-                    Brush.verticalGradient(
-                        listOf(
-                            androidx.compose.ui.graphics.Color(0xFF1E293B).copy(alpha = 0.88f),
-                            androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.86f)
-                        )
-                    )
-                } else {
-                    Brush.verticalGradient(
-                        listOf(
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f),
-                            androidx.compose.ui.graphics.Color(0xFFE2E8F0).copy(alpha = 0.88f)
-                        )
-                    )
-                }
-                Row(
+                // 底部“玻璃水滴”选择栏
+                GlassDropletBottomBar(
+                    tabs = listOf("排班", "库存", "设置"),
+                    selectedIndex = currentTab,
+                    onSelect = { currentTab = it },
+                    palette = palette,
+                    opacity = tabOpacity,
+                    fontScale = fontScale,
+                    dropletStrength = dropletStrength,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(horizontal = 18.dp, vertical = 12.dp)
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(dockBg)
-                        .border(1.dp, palette.surfaceBorder, RoundedCornerShape(26.dp))
-                        .graphicsLayer { alpha = tabOpacity }
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    tabTitles.forEachIndexed { idx, title ->
-                        val selected = currentTab == idx
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(if (selected) palette.blue else androidx.compose.ui.graphics.Color.Transparent)
-                                .clickable { currentTab = idx },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = title,
-                                color = if (selected) androidx.compose.ui.graphics.Color.White else palette.text,
-                                fontSize = (13 * fontScale).sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
+                )
 
                 if (showUpdateDialog && availableUpdate != null) {
                     val info = availableUpdate!!
