@@ -17,8 +17,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven(url = "https://jitpack.io")
     }
 }
 
-rootProject.name = "VIVO TWS"
+rootProject.name = "VivoTWS"
 include(":app")
