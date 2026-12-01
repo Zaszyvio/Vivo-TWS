@@ -1187,35 +1187,47 @@ fun VivoLiquidGlassApp(
         }
     }
 
-    fun pullFromSheetNow() {
-        if (sheetUrl.trim().isEmpty()) {
-            stockSyncMsg = "请先输入并保存 Google Apps Script URL"
-            Toast.makeText(context, stockSyncMsg, Toast.LENGTH_SHORT).show()
-            return
-        }
-        stockSyncMsg = "正在从 Google Sheets 拉取..."
-        pullGoogleSheetData(sheetUrl) { remoteStocks, remoteShifts, remoteNames, err ->
-            if (err != null) {
-                stockSyncMsg = err
-                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                return@pullGoogleSheetData
-            }
-            if (remoteStocks != null) {
-                stocks.clear()
-                stocks.addAll(remoteStocks)
-            }
-            if (remoteShifts != null) {
-                shifts.clear()
-                shifts.putAll(remoteShifts)
-            }
-            if (remoteNames != null) {
-                remoteNames.forEach { (idx, name) -> staffNames[idx] = name }
-            }
-            persistAll(pushCloud = false)
-            stockSyncMsg = "拉取成功 · 库存 ${stocks.size} 项已同步"
-            Toast.makeText(context, "已从 Google Sheets 同步最新数据", Toast.LENGTH_SHORT).show()
-        }
+  var isPullingFromSheet by remember { mutableStateOf(false) }
+
+fun pullFromSheetNow() {
+    if (isPullingFromSheet) return
+    val targetUrl = sheetUrl.trim()
+    if (targetUrl.isEmpty()) {
+        stockSyncMsg = "请先输入并保存 Google Apps Script URL"
+        Toast.makeText(context, stockSyncMsg, Toast.LENGTH_SHORT).show()
+        return
     }
+
+    isPullingFromSheet = true
+    stockSyncMsg = "正在从 Google Sheets 拉取..."
+
+    pullGoogleSheetData(targetUrl) { remoteStocks, remoteShifts, remoteNames, err ->
+        isPullingFromSheet = false
+        if (err != null) {
+            stockSyncMsg = err
+            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+            return@pullGoogleSheetData
+        }
+
+        if (remoteStocks != null) {
+            stocks.clear()
+            stocks.addAll(remoteStocks)
+        }
+        if (remoteShifts != null) {
+            shifts.clear()
+            shifts.putAll(remoteShifts)
+        }
+        if (remoteNames != null) {
+            remoteNames.forEach { (idx, name) ->
+                staffNames[idx] = name
+            }
+        }
+
+        persistAll(pushCloud = false)
+        stockSyncMsg = "拉取成功 · 库存 ${stocks.size} 项已同步"
+        Toast.makeText(context, "已从 Google Sheets 同步最新数据", Toast.LENGTH_SHORT).show()
+    }
+}
 
     LaunchedEffect(Unit) {
         Thread {
