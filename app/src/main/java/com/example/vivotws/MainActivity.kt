@@ -202,7 +202,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         btnOpacityLabel = "Glass Opacity",
         tabOpacityLabel = "Dock Opacity",
         fontScaleLabel = "Font Scale",
-        dropletScaleLabel = "Refraction Intensity",
+        dropletScaleLabel = "Blur Intensity",
         langUpdateTitle = "Language & Updates",
         releaseNotesBtn = "Release Notes",
         checkUpdateBtn = "Check Update",
@@ -220,7 +220,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         btnOpacityLabel = "Kelegapan Kaca",
         tabOpacityLabel = "Kelegapan Bar Bawah",
         fontScaleLabel = "Saiz Fon",
-        dropletScaleLabel = "Intensiti Biasan",
+        dropletScaleLabel = "Intensiti Kabur",
         langUpdateTitle = "Bahasa & Kemas Kini",
         releaseNotesBtn = "Nota Keluaran",
         checkUpdateBtn = "Semak Kemas Kini",
@@ -238,7 +238,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         btnOpacityLabel = "玻璃透明度",
         tabOpacityLabel = "底栏透明度",
         fontScaleLabel = "字体大小",
-        dropletScaleLabel = "折射强度",
+        dropletScaleLabel = "模糊强度",
         langUpdateTitle = "语言与更新",
         releaseNotesBtn = "更新日志",
         checkUpdateBtn = "检查更新",
@@ -792,26 +792,21 @@ private fun PrismalCard(
     backdrop: PrismalBackdrop,
     palette: LiquidPalette,
     opacity: Float,
-    refractionStrength: Float,
+    blurStrength: Float,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val refractionDp = (10f * refractionStrength).coerceIn(0f, 18f).dp
-    val bendDp = (20f * refractionStrength).coerceIn(0f, 36f).dp
-    val dispersion = (0.18f * refractionStrength).coerceIn(0f, 0.45f)
+    val blurDp = (6f * blurStrength).coerceIn(0f, 18f).dp
     val cardOverlayColor = if (palette.isDark) {
-        androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.22f)
+        androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.28f)
     } else {
-        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f)
+        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.42f)
     }
 
     PrismalGlassSurface(
         backdrop = backdrop,
         shape = { PrismalRoundedRectangle(22.dp) },
-        blurRadius = 6.dp,
-        refractionHeight = refractionDp,
-        refractionAmount = bendDp,
-        chromaticAberration = dispersion,
+        blurRadius = blurDp,
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = opacity }
@@ -820,6 +815,7 @@ private fun PrismalCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(cardOverlayColor)
+                .border(1.dp, palette.surfaceBorder, RoundedCornerShape(22.dp))
                 .padding(14.dp)
         ) {
             content()
@@ -833,18 +829,16 @@ private fun PrismalActionButton(
     backdrop: PrismalBackdrop,
     opacity: Float,
     fontScale: Float,
-    refractionStrength: Float,
+    blurStrength: Float,
     emphasized: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val refractionDp = (12f * refractionStrength).coerceIn(0f, 18f).dp
-    val bendDp = (24f * refractionStrength).coerceIn(0f, 36f).dp
-    val dispersion = (0.2f * refractionStrength).coerceIn(0f, 0.5f)
+    val blurDp = (4f * blurStrength).coerceIn(0f, 14f).dp
     val btnOverlayColor = if (emphasized) {
-        androidx.compose.ui.graphics.Color(0xFF2563EB).copy(alpha = 0.34f)
+        androidx.compose.ui.graphics.Color(0xFF2563EB).copy(alpha = 0.38f)
     } else {
-        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f)
+        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f)
     }
 
     PrismalGlassButton(
@@ -852,10 +846,7 @@ private fun PrismalActionButton(
         backdrop = backdrop,
         shape = { PrismalRoundedRectangle(14.dp) },
         height = 40.dp,
-        blurRadius = 4.dp,
-        refractionHeight = refractionDp,
-        refractionAmount = bendDp,
-        chromaticAberration = dispersion,
+        blurRadius = blurDp,
         contentPadding = PaddingValues(horizontal = 14.dp),
         modifier = modifier.graphicsLayer { alpha = opacity }
     ) {
@@ -1334,7 +1325,7 @@ fun VivoLiquidGlassApp(
                                     backdrop = backdrop,
                                     opacity = btnOpacity,
                                     fontScale = fontScale,
-                                    refractionStrength = dropletStrength
+                                    blurStrength = dropletStrength
                                 ) {
                                     triggerCheckUpdate(showToastIfLatest = true)
                                 }
@@ -1343,7 +1334,7 @@ fun VivoLiquidGlassApp(
                                     backdrop = backdrop,
                                     opacity = btnOpacity,
                                     fontScale = fontScale,
-                                    refractionStrength = dropletStrength
+                                    blurStrength = dropletStrength
                                 ) {
                                     isDark = !isDark
                                     persistAll(pushCloud = false)
@@ -1505,7 +1496,7 @@ fun VivoLiquidGlassApp(
                                                     backdrop = backdrop,
                                                     opacity = btnOpacity,
                                                     fontScale = fontScale,
-                                                    refractionStrength = dropletStrength,
+                                                    blurStrength = dropletStrength,
                                                     modifier = Modifier.weight(1f)
                                                 ) { setShift(c) }
                                             }
@@ -1520,7 +1511,7 @@ fun VivoLiquidGlassApp(
                                                 backdrop = backdrop,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                refractionStrength = dropletStrength,
+                                                blurStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) { setShift("") }
                                             PrismalActionButton(
@@ -1528,7 +1519,7 @@ fun VivoLiquidGlassApp(
                                                 backdrop = backdrop,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                refractionStrength = dropletStrength,
+                                                blurStrength = dropletStrength,
                                                 emphasized = true,
                                                 modifier = Modifier.weight(1f)
                                             ) { assignRandomForDate(selectedDate) }
@@ -1686,7 +1677,7 @@ fun VivoLiquidGlassApp(
                                                 backdrop = backdrop,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                refractionStrength = dropletStrength,
+                                                blurStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 pullFromSheetNow()
@@ -1696,7 +1687,7 @@ fun VivoLiquidGlassApp(
                                                 backdrop = backdrop,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                refractionStrength = dropletStrength,
+                                                blurStrength = dropletStrength,
                                                 emphasized = true,
                                                 modifier = Modifier.weight(1f)
                                             ) {
@@ -1810,7 +1801,7 @@ fun VivoLiquidGlassApp(
                                                     backdrop = backdrop,
                                                     opacity = btnOpacity,
                                                     fontScale = fontScale,
-                                                    refractionStrength = dropletStrength,
+                                                    blurStrength = dropletStrength,
                                                     emphasized = newCategory == catKey,
                                                     modifier = Modifier.weight(1f)
                                                 ) { newCategory = catKey }
@@ -1884,7 +1875,7 @@ fun VivoLiquidGlassApp(
                                                 backdrop = backdrop,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                refractionStrength = dropletStrength,
+                                                blurStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 updateStockItem(
@@ -1899,7 +1890,7 @@ fun VivoLiquidGlassApp(
                                                 backdrop = backdrop,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                refractionStrength = dropletStrength,
+                                                blurStrength = dropletStrength,
                                                 emphasized = true,
                                                 modifier = Modifier.weight(1f)
                                             ) {
@@ -1910,7 +1901,7 @@ fun VivoLiquidGlassApp(
                                                 backdrop = backdrop,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                refractionStrength = dropletStrength,
+                                                blurStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 if (item.stock > 0) {
@@ -1961,7 +1952,7 @@ fun VivoLiquidGlassApp(
                                             backdrop = backdrop,
                                             opacity = btnOpacity,
                                             fontScale = fontScale,
-                                            refractionStrength = dropletStrength,
+                                            blurStrength = dropletStrength,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             openApkDownload(apkQrUrl)
@@ -2041,7 +2032,7 @@ fun VivoLiquidGlassApp(
                                             backdrop = backdrop,
                                             opacity = btnOpacity,
                                             fontScale = fontScale,
-                                            refractionStrength = dropletStrength,
+                                            blurStrength = dropletStrength,
                                             emphasized = true,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
@@ -2171,7 +2162,7 @@ fun VivoLiquidGlassApp(
                                                 backdrop = backdrop,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                refractionStrength = dropletStrength,
+                                                blurStrength = dropletStrength,
                                                 emphasized = true,
                                                 modifier = Modifier.weight(1f)
                                             ) {
@@ -2182,7 +2173,7 @@ fun VivoLiquidGlassApp(
                                                 backdrop = backdrop,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                refractionStrength = dropletStrength,
+                                                blurStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 showReleaseNotes = true
@@ -2196,7 +2187,7 @@ fun VivoLiquidGlassApp(
                                                 backdrop = backdrop,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                refractionStrength = dropletStrength,
+                                                blurStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 var deletedCount = 0
@@ -2216,7 +2207,7 @@ fun VivoLiquidGlassApp(
                                                 backdrop = backdrop,
                                                 opacity = btnOpacity,
                                                 fontScale = fontScale,
-                                                refractionStrength = dropletStrength,
+                                                blurStrength = dropletStrength,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 stocks.clear()
@@ -2238,10 +2229,7 @@ fun VivoLiquidGlassApp(
                     onTabSelected = { currentTab = it },
                     backdrop = backdrop,
                     tabsCount = tabTitles.size,
-                    blurRadius = 6.dp,
-                    refractionHeight = (14f * dropletStrength).coerceIn(0f, 22f).dp,
-                    refractionAmount = (26f * dropletStrength).coerceIn(0f, 38f).dp,
-                    dropletChromaticAberration = (0.35f * dropletStrength).coerceIn(0f, 0.7f),
+                    blurRadius = (6f * dropletStrength).coerceIn(0f, 16f).dp,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
