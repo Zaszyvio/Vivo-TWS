@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "1.2.0",
-  "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "changelog": "优化内容"
+  "versionCode": 8,
+  "versionName": "v1.3.0",
+  "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk",
+  "notes": "1. 底栏水滴按压果冻形变 + 左右滑动/点按切换\n2. 玻璃透明度仅作用于玻璃框并与底栏统一，字体大小与多语言全面同步\n3. 一键排班支持日/周/月三选一，周排班按 Vivo The Waterfront Shop (Mon-Sun) 格式复制，新增无 Emoji 更改功能"
 }
