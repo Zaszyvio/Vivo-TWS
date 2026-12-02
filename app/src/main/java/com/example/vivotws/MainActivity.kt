@@ -1058,12 +1058,14 @@ private fun SlidingDropletSelectorRow(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer {
-                            if (distortTextOnSelect && isSelected) {
-                                scaleX = 1.07f
-                                scaleY = 0.94f
-                                skewX = -0.08f
-                            }
+modifier = Modifier.graphicsLayer {
+    if (distortTextOnSelect && isSelected) {
+        scaleX = 1.07f
+        scaleY = 0.94f
+        rotationY = -12f
+        cameraDistance = 12f * density
+    }
+}
                         }
                     )
                 }
@@ -1224,13 +1226,14 @@ private fun GlassDropletBottomBar(
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.graphicsLayer {
-                            if (isSelected) {
-                                scaleX = 1.08f
-                                scaleY = 0.94f
-                                skewX = -0.09f
-                            }
-                        }
+modifier = Modifier.graphicsLayer {
+    if (isSelected) {
+        scaleX = 1.08f
+        scaleY = 0.94f
+        rotationY = -14f
+        cameraDistance = 12f * density
+    }
+}
                     )
                 }
             }
