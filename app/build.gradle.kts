@@ -24,7 +24,9 @@ android {
             create("unified") {
                 storeFile = keystoreEnvFile
                 storePassword = System.getenv("ANDROID_STORE_PASSWORD") ?: ""
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: ""
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                    ?: System.getenv("ANDROID_KEYALIAS")
+                    ?: ""
                 keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
             }
         }
