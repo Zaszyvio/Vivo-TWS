@@ -1,6 +1,6 @@
 {
-  "versionCode": 11,
-  "versionName": "v1.6.0",
+  "versionCode": 12,
+  "versionName": "v1.6.1",
   "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk",
-  "notes": "1. 修复 X Fold 5 归类并新增 iQOO 分类\n2. 排班操作分区更清爽，日历新增 Mon-Sun 星期栏\n3. 库存与新增 Stock 拆分，Google Sheets 与调节/链接/日志移入设置弹窗"
+  "notes": "1. 退货改为库存减 1（最低 0）\n2. 弹窗升级为半透明毛玻璃样式"
 }
