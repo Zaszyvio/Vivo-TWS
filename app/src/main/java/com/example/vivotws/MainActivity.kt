@@ -122,8 +122,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-private const val LOCAL_VERSION_CODE = 10
-private const val LOCAL_VERSION_NAME = "v1.5.0"
+private const val LOCAL_VERSION_CODE = 11
+private const val LOCAL_VERSION_NAME = "v1.6.0"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk"
 private const val PREFS_NAME = "vivo_liquid_store_v1"
@@ -248,10 +248,12 @@ private data class UiStrings(
     val pullingBtn: String,
     val pushCloudBtn: String,
     val stockHeaderFmt: String,
+    val addStockHeader: String,
     val catAll: String,
     val catX: String,
     val catV: String,
     val catY: String,
+    val catIqoo: String,
     val catAccessory: String,
     val searchPlaceholder: String,
     val newModelPlaceholder: String,
@@ -274,6 +276,8 @@ private data class UiStrings(
     val crashLogEmpty: String,
     val copyLogBtn: String,
     val clearLogBtn: String,
+    val openAdjustBtn: String,
+    val openLinkQrBtn: String,
     val confirmBtn: String
 )
 
@@ -286,12 +290,12 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         lightBtn = "Light",
         randomBtn = "Random",
         themeModeTitle = "Theme",
-        staffTitle = "Staff Names",
-        saveStaff = "Save Staff",
-        a11yTitle = "Glass & Display",
-        glassOpacityLabel = "Glass Opacity",
-        fontScaleLabel = "Font Scale",
-        dropletScaleLabel = "Droplet Shine",
+        staffTitle = "Staff",
+        saveStaff = "Save",
+        a11yTitle = "Display & Glass",
+        glassOpacityLabel = "Glass",
+        fontScaleLabel = "Font",
+        dropletScaleLabel = "Droplet",
         langUpdateTitle = "Language & Update",
         releaseNotesBtn = "Notes",
         checkUpdateBtn = "Update",
@@ -330,10 +334,12 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         pullingBtn = "...",
         pushCloudBtn = "Push",
         stockHeaderFmt = "Stock (%d)",
+        addStockHeader = "Add Stock",
         catAll = "All",
         catX = "X",
         catV = "V",
         catY = "Y",
+        catIqoo = "iQOO",
         catAccessory = "Acc",
         searchPlaceholder = "Model / color...",
         newModelPlaceholder = "Model",
@@ -345,10 +351,10 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         plusOneBtn = "+1",
         minusOneBtn = "-1",
         autoSyncTitle = "Auto Sync",
-        autoSyncDesc = "Sync roster & stock to Google Sheets",
+        autoSyncDesc = "Sync roster & stock",
         clearCacheBtn = "Clear Cache",
         resetStockBtn = "Reset Stock",
-        qrTitle = "Download QR",
+        qrTitle = "Link & QR",
         apkUrlPlaceholder = ".apk URL",
         genQrBtn = "QR",
         directDownloadBtn = "Download APK",
@@ -356,6 +362,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         crashLogEmpty = "No crash log.",
         copyLogBtn = "Copy",
         clearLogBtn = "Clear",
+        openAdjustBtn = "Adjust",
+        openLinkQrBtn = "Link & QR",
         confirmBtn = "OK"
     )
     "ms" -> UiStrings(
@@ -366,12 +374,12 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         lightBtn = "Cerah",
         randomBtn = "Rawak",
         themeModeTitle = "Tema",
-        staffTitle = "Nama Staf",
+        staffTitle = "Staf",
         saveStaff = "Simpan",
-        a11yTitle = "Kaca & Paparan",
-        glassOpacityLabel = "Kelegapan Kaca",
-        fontScaleLabel = "Saiz Fon",
-        dropletScaleLabel = "Kilauan Titisan",
+        a11yTitle = "Paparan & Kaca",
+        glassOpacityLabel = "Kaca",
+        fontScaleLabel = "Fon",
+        dropletScaleLabel = "Titisan",
         langUpdateTitle = "Bahasa & Kemas Kini",
         releaseNotesBtn = "Nota",
         checkUpdateBtn = "Kemas Kini",
@@ -410,10 +418,12 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         pullingBtn = "...",
         pushCloudBtn = "Hantar",
         stockHeaderFmt = "Stok (%d)",
+        addStockHeader = "Tambah Stok",
         catAll = "Semua",
         catX = "X",
         catV = "V",
         catY = "Y",
+        catIqoo = "iQOO",
         catAccessory = "Aksesori",
         searchPlaceholder = "Model / warna...",
         newModelPlaceholder = "Model",
@@ -425,10 +435,10 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         plusOneBtn = "+1",
         minusOneBtn = "-1",
         autoSyncTitle = "Segerak Auto",
-        autoSyncDesc = "Segerak jadual & stok ke Google Sheets",
+        autoSyncDesc = "Segerak jadual & stok",
         clearCacheBtn = "Padam Cache",
         resetStockBtn = "Set Semula",
-        qrTitle = "QR Muat Turun",
+        qrTitle = "Pautan & QR",
         apkUrlPlaceholder = "Pautan .apk",
         genQrBtn = "QR",
         directDownloadBtn = "Muat Turun APK",
@@ -436,6 +446,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         crashLogEmpty = "Tiada log ralat.",
         copyLogBtn = "Salin",
         clearLogBtn = "Padam",
+        openAdjustBtn = "Laraskan",
+        openLinkQrBtn = "Pautan & QR",
         confirmBtn = "OK"
     )
     else -> UiStrings(
@@ -447,13 +459,13 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         randomBtn = "随机",
         themeModeTitle = "外观主题",
         staffTitle = "人员名单",
-        saveStaff = "保存名单",
-        a11yTitle = "玻璃与显示",
+        saveStaff = "保存",
+        a11yTitle = "显示与玻璃",
         glassOpacityLabel = "玻璃透明度",
         fontScaleLabel = "字体大小",
         dropletScaleLabel = "水滴光泽",
         langUpdateTitle = "语言与更新",
-        releaseNotesBtn = "更新日志",
+        releaseNotesBtn = "日志",
         checkUpdateBtn = "检查更新",
         latestVersionFmt = "已是最新 (%s)",
         prevMonth = "上一月",
@@ -483,20 +495,22 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         nightLabel = "晚班",
         monthStatsTitle = "月度统计 (%s)",
         monthWorkOffFmt = "上班 %d 天 · 休假 %d 天",
-        sheetSyncTitle = "Google Sheets 同步",
+        sheetSyncTitle = "Google Sheets",
         sheetPlaceholder = "Google Apps Script URL",
         saveBtn = "保存",
-        pullCloudBtn = "拉取云端",
+        pullCloudBtn = "拉取",
         pullingBtn = "拉取中...",
-        pushCloudBtn = "推送云端",
+        pushCloudBtn = "推送",
         stockHeaderFmt = "库存 (%d)",
+        addStockHeader = "新增 Stock",
         catAll = "全部",
         catX = "X系列",
         catV = "V系列",
         catY = "Y系列",
+        catIqoo = "iQOO",
         catAccessory = "配件",
-        searchPlaceholder = "型号 / 颜色...",
-        newModelPlaceholder = "新增型号",
+        searchPlaceholder = "搜索型号 / 颜色...",
+        newModelPlaceholder = "型号（如 X Fold 5）",
         newColorPlaceholder = "颜色",
         addBtn = "新增",
         stockLabel = "库存",
@@ -504,11 +518,11 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         returnBtn = "退货",
         plusOneBtn = "+1",
         minusOneBtn = "-1",
-        autoSyncTitle = "自动同步云端",
-        autoSyncDesc = "变更排班或库存时同步 Google Sheets",
+        autoSyncTitle = "自动同步",
+        autoSyncDesc = "变更时同步 Google Sheets",
         clearCacheBtn = "清理缓存",
         resetStockBtn = "恢复默认",
-        qrTitle = "下载二维码",
+        qrTitle = "下载链接与二维码",
         apkUrlPlaceholder = ".apk 下载链接",
         genQrBtn = "生成二维码",
         directDownloadBtn = "下载 APK",
@@ -516,6 +530,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         crashLogEmpty = "暂无崩溃记录",
         copyLogBtn = "复制",
         clearLogBtn = "清除",
+        openAdjustBtn = "调节大小与效果",
+        openLinkQrBtn = "链接与下载二维码",
         confirmBtn = "确定"
     )
 }
@@ -523,23 +539,20 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
 private fun normalizeStockCategory(rawCat: String?, modelName: String = ""): String {
     val c = rawCat?.trim().orEmpty()
     val m = modelName.trim()
+    val mLower = m.lowercase(Locale.ROOT)
     return when {
+        c.equals("iQOO", true) || mLower.contains("iqoo") -> "iQOO"
         c.equals("X", true) || c.contains("X系列", true) -> "X"
         c.equals("V", true) || c.contains("V系列", true) -> "V"
         c.equals("Y", true) || c.contains("Y系列", true) -> "Y"
         c.equals("Accessory", true) || c.contains("acc", true) || c.contains("tws", true) || c.contains("配件", true) -> "Accessory"
-        c.equals("Phone", true) || c.contains("手机", true) -> {
-            when {
-                m.contains(Regex("\\bX\\d", RegexOption.IGNORE_CASE)) -> "X"
-                m.contains(Regex("\\bV\\d", RegexOption.IGNORE_CASE)) -> "V"
-                m.contains(Regex("\\bY\\d", RegexOption.IGNORE_CASE)) -> "Y"
-                else -> "V"
-            }
-        }
-        m.contains(Regex("\\bX\\d", RegexOption.IGNORE_CASE)) -> "X"
-        m.contains(Regex("\\bV\\d", RegexOption.IGNORE_CASE)) -> "V"
-        m.contains(Regex("\\bY\\d", RegexOption.IGNORE_CASE)) -> "Y"
-        m.contains(Regex("\\bTWS\\b|earbud|buds|watch|charger", RegexOption.IGNORE_CASE)) -> "Accessory"
+        // 优先按型号名识别，避免旧缓存把 X Fold 5 标记成 Phone 后被误判
+        mLower.contains("x fold") || mLower.contains("xflip") || mLower.contains("x flip") ||
+            Regex("(^|[\\s/_-])x\\s*\\d*", RegexOption.IGNORE_CASE).containsMatchIn(mLower) -> "X"
+        Regex("(^|[\\s/_-])v\\s*\\d+", RegexOption.IGNORE_CASE).containsMatchIn(mLower) -> "V"
+        Regex("(^|[\\s/_-])y\\s*\\d+", RegexOption.IGNORE_CASE).containsMatchIn(mLower) -> "Y"
+        Regex("\\btws\\b|earbud|buds|watch|charger|cable|case", RegexOption.IGNORE_CASE).containsMatchIn(mLower) -> "Accessory"
+        c.equals("Phone", true) || c.contains("手机", true) -> "V"
         else -> "V"
     }
 }
@@ -553,7 +566,7 @@ private fun Modifier.jellyDropletPress(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val scaleX by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 1.13f else 1f,
+        targetValue = if (isPressed && enabled) 1.12f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -561,7 +574,7 @@ private fun Modifier.jellyDropletPress(
         label = "jellyScaleX"
     )
     val scaleY by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.87f else 1f,
+        targetValue = if (isPressed && enabled) 0.88f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -671,7 +684,7 @@ class MainActivity : ComponentActivity() {
             }
             startActivity(intent)
         } catch (e: Exception) {
-            Toast.makeText(this, "调起安装失败: ${e.localizedMessage ?: "未知错误"}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "调起安装失败: ${e.localizedMessage ?: "未知错误"}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -778,10 +791,11 @@ private fun fetchRemoteUpdate(onResult: (RemoteUpdateInfo?, String?) -> Unit) {
 }
 
 private fun defaultStocks(): List<StoreStockItem> = listOf(
-    StoreStockItem("1", "Vivo X100 Pro", "Asteroid Black", "X", 4, 2),
+    StoreStockItem("1", "Vivo X Fold 5", "Titanium Grey", "X", 3, 1),
     StoreStockItem("2", "Vivo V40 5G", "Stellar Silver", "V", 5, 2),
     StoreStockItem("3", "Vivo Y28", "Gleaming Orange", "Y", 6, 4),
-    StoreStockItem("4", "Vivo TWS 3e", "Dark Indigo", "Accessory", 8, 5)
+    StoreStockItem("4", "iQOO 13", "Legend White", "iQOO", 4, 1),
+    StoreStockItem("5", "Vivo TWS 3e", "Dark Indigo", "Accessory", 8, 5)
 )
 
 private fun loadStocks(raw: String?): List<StoreStockItem> {
@@ -1159,9 +1173,6 @@ private fun shiftBadgeStyle(code: String): Triple<androidx.compose.ui.graphics.C
     }
 }
 
-/**
- * 统一果冻水滴选择组件：拖拽时直接紧跟手指不回弹旧格，松手直接吸附停靠。
- */
 @Composable
 private fun SlidingDropletSelectorRow(
     items: List<String>,
@@ -1215,15 +1226,15 @@ private fun SlidingDropletSelectorRow(
         LaunchedEffect(safeSelected, targetOffsetPx) {
             if (!isDragging) {
                 settleOffsetPx.snapTo(targetOffsetPx)
-                stretchX.snapTo(1.13f)
-                squashY.snapTo(0.89f)
+                stretchX.snapTo(1.12f)
+                squashY.snapTo(0.90f)
                 stretchX.animateTo(
                     1f,
-                    animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow)
+                    animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
                 )
                 squashY.animateTo(
                     1f,
-                    animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
+                    animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow)
                 )
             }
         }
@@ -1253,12 +1264,12 @@ private fun SlidingDropletSelectorRow(
                             scope.launch {
                                 settleOffsetPx.snapTo(startX)
                                 stretchX.animateTo(
-                                    1.20f,
-                                    animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow)
+                                    1.18f,
+                                    animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow)
                                 )
                                 squashY.animateTo(
-                                    0.83f,
-                                    animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow)
+                                    0.85f,
+                                    animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow)
                                 )
                             }
                         },
@@ -1278,11 +1289,11 @@ private fun SlidingDropletSelectorRow(
                                 settleOffsetPx.snapTo(snappedPos)
                                 stretchX.animateTo(
                                     1f,
-                                    animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow)
+                                    animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
                                 )
                                 squashY.animateTo(
                                     1f,
-                                    animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
+                                    animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow)
                                 )
                             }
                             if (snappedIdx !in disabledIndices && snappedIdx != safeSelected) {
@@ -1390,8 +1401,8 @@ private fun SlidingDropletSelectorRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.graphicsLayer {
                                 if (distortTextOnSelect && isHighlighted) {
-                                    scaleX = 1.09f
-                                    scaleY = 0.94f
+                                    scaleX = 1.07f
+                                    scaleY = 0.95f
                                 }
                             }
                         )
@@ -1629,6 +1640,9 @@ fun VivoLiquidGlassApp(
 
     var currentTab by remember { mutableIntStateOf(0) }
     var showReleaseNotes by remember { mutableStateOf(false) }
+    var showAdjustDialog by remember { mutableStateOf(false) }
+    var showLinkQrDialog by remember { mutableStateOf(false) }
+    var showCrashDialog by remember { mutableStateOf(false) }
     var isDownloadingUpdate by remember { mutableStateOf(false) }
 
     var sheetUrl by remember { mutableStateOf(prefs.getString("sheet_url", "") ?: "") }
@@ -1835,8 +1849,8 @@ fun VivoLiquidGlassApp(
         }
     }
 
-    LaunchedEffect(apkQrUrl, currentTab) {
-        if (currentTab == 2 && qrBitmap == null) {
+    LaunchedEffect(apkQrUrl, showLinkQrDialog) {
+        if (showLinkQrDialog && qrBitmap == null) {
             fetchQrBitmap(apkQrUrl) { bmp -> qrBitmap = bmp }
         }
     }
@@ -2091,14 +2105,14 @@ fun VivoLiquidGlassApp(
                         transitionSpec = {
                             val dir = if (targetState > initialState) 1 else -1
                             (slideInHorizontally(
-                                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
-                            ) { fullWidth -> dir * (fullWidth / 12) } + fadeIn(
                                 animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                            ) { fullWidth -> dir * (fullWidth / 14) } + fadeIn(
+                                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
                             )).togetherWith(
                                 slideOutHorizontally(
-                                    animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
-                                ) { fullWidth -> -dir * (fullWidth / 16) } + fadeOut(
-                                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                                ) { fullWidth -> -dir * (fullWidth / 18) } + fadeOut(
+                                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
                                 )
                             )
                         },
@@ -2115,7 +2129,7 @@ fun VivoLiquidGlassApp(
                                 top = 2.dp,
                                 bottom = 96.dp
                             ),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             if (targetTab == 0) {
                                 item(key = "roster_calendar") {
@@ -2161,6 +2175,28 @@ fun VivoLiquidGlassApp(
                                         )
 
                                         Spacer(Modifier.height(8.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            WEEK_SHORT_NAMES.forEach { wkName ->
+                                                Box(
+                                                    modifier = Modifier.weight(1f),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = wkName,
+                                                        color = palette.muted,
+                                                        fontSize = (11 * fontScale).sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Spacer(Modifier.height(4.dp))
                                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                             for (week in 0 until (totalCells / 7)) {
                                                 Row(
@@ -2235,7 +2271,7 @@ fun VivoLiquidGlassApp(
                                             }
                                         }
 
-                                        Spacer(Modifier.height(8.dp))
+                                        Spacer(Modifier.height(10.dp))
                                         val curShift = shifts["${activeStaff}_$selectedDate"] ?: ui.unassigned
                                         Text(
                                             text = String.format(ui.selectedDateFmt, selectedDate.toString(), curShift),
@@ -2280,71 +2316,88 @@ fun VivoLiquidGlassApp(
                                             distortTextOnSelect = true
                                         )
 
-                                        Spacer(Modifier.height(10.dp))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                        Spacer(Modifier.height(12.dp))
+                                        // 分组 1：一键排班 + 自选/固定 Off
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(palette.surfaceSoft)
+                                                .border(1.dp, palette.surfaceBorder, RoundedCornerShape(14.dp))
+                                                .padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            SlidingDropletSelectorRow(
-                                                items = listOf(ui.scopeDay, ui.scopeWeek, ui.scopeMonth),
-                                                selectedIndex = autoScheduleScope,
-                                                onSelect = { autoScheduleScope = it },
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                dropletStrength = dropletStrength,
-                                                heightDp = 36,
-                                                distortTextOnSelect = true,
-                                                modifier = Modifier.weight(1.2f)
-                                            )
-                                            GlassActionButton(
-                                                text = ui.autoScheduleLabel,
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                sheenStrength = dropletStrength,
-                                                emphasized = true,
-                                                modifier = Modifier.weight(1f)
-                                            ) { assignAutoSchedule(autoScheduleScope, selectedDate) }
-                                        }
-
-                                        Spacer(Modifier.height(6.dp))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            GlassActionButton(
-                                                text = ui.offModeVaried,
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                sheenStrength = dropletStrength,
-                                                emphasized = offSelectionMode == 0,
-                                                compact = true,
-                                                modifier = Modifier.weight(1f)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                offSelectionMode = 0
-                                                showOffPickerDialog = true
+                                                SlidingDropletSelectorRow(
+                                                    items = listOf(ui.scopeDay, ui.scopeWeek, ui.scopeMonth),
+                                                    selectedIndex = autoScheduleScope,
+                                                    onSelect = { autoScheduleScope = it },
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    dropletStrength = dropletStrength,
+                                                    heightDp = 34,
+                                                    distortTextOnSelect = true,
+                                                    modifier = Modifier.weight(1.15f)
+                                                )
+                                                GlassActionButton(
+                                                    text = ui.autoScheduleLabel,
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    emphasized = true,
+                                                    compact = true,
+                                                    modifier = Modifier.weight(1f)
+                                                ) { assignAutoSchedule(autoScheduleScope, selectedDate) }
                                             }
-                                            GlassActionButton(
-                                                text = ui.offModeFixed,
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                sheenStrength = dropletStrength,
-                                                emphasized = offSelectionMode == 1,
-                                                compact = true,
-                                                modifier = Modifier.weight(1f)
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                offSelectionMode = 1
-                                                showOffPickerDialog = true
+                                                GlassActionButton(
+                                                    text = ui.offModeVaried,
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    emphasized = offSelectionMode == 0,
+                                                    compact = true,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    offSelectionMode = 0
+                                                    showOffPickerDialog = true
+                                                }
+                                                GlassActionButton(
+                                                    text = ui.offModeFixed,
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    emphasized = offSelectionMode == 1,
+                                                    compact = true,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    offSelectionMode = 1
+                                                    showOffPickerDialog = true
+                                                }
                                             }
                                         }
 
                                         Spacer(Modifier.height(8.dp))
+                                        // 分组 2：日/周/月 清除
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(palette.surfaceSoft)
+                                                .border(1.dp, palette.surfaceBorder, RoundedCornerShape(14.dp))
+                                                .padding(10.dp),
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
@@ -2356,9 +2409,9 @@ fun VivoLiquidGlassApp(
                                                 glassOpacity = glassOpacity,
                                                 fontScale = fontScale,
                                                 dropletStrength = dropletStrength,
-                                                heightDp = 36,
+                                                heightDp = 34,
                                                 distortTextOnSelect = true,
-                                                modifier = Modifier.weight(1.2f)
+                                                modifier = Modifier.weight(1.15f)
                                             )
                                             GlassActionButton(
                                                 text = ui.clearLabel,
@@ -2366,6 +2419,7 @@ fun VivoLiquidGlassApp(
                                                 glassOpacity = glassOpacity,
                                                 fontScale = fontScale,
                                                 sheenStrength = dropletStrength,
+                                                compact = true,
                                                 modifier = Modifier.weight(1f)
                                             ) { clearShiftsByScope(clearScope, selectedDate) }
                                         }
@@ -2526,127 +2580,52 @@ fun VivoLiquidGlassApp(
                                     }
                                 }
                             } else if (targetTab == 1) {
-                                item(key = "stock_sync_card") {
+                                // 卡片 1：新增 Stock（独立分开）
+                                item(key = "stock_add_card") {
                                     GlassCard(palette, glassOpacity, dropletStrength) {
                                         Text(
-                                            text = ui.sheetSyncTitle,
+                                            text = ui.addStockHeader,
                                             fontSize = (15 * fontScale).sp,
                                             fontWeight = FontWeight.Bold,
                                             color = palette.text
                                         )
                                         Spacer(modifier = Modifier.height(8.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Box(modifier = Modifier.weight(1f)) {
-                                                LiquidInput(
-                                                    value = sheetUrl,
-                                                    onValueChange = { sheetUrl = it },
-                                                    placeholder = ui.sheetPlaceholder,
-                                                    palette = palette,
-                                                    fontScale = fontScale
-                                                )
-                                            }
-                                            GlassActionButton(ui.saveBtn, palette, glassOpacity, fontScale, dropletStrength, emphasized = true) {
-                                                persistAll(pushCloud = false)
-                                                stockSyncMsg = if (sheetUrl.trim().isNotEmpty()) "OK" else "-"
-                                                Toast.makeText(context, ui.saveBtn, Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            GlassActionButton(
-                                                text = if (isPullingFromSheet) ui.pullingBtn else ui.pullCloudBtn,
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                sheenStrength = dropletStrength,
-                                                modifier = Modifier.weight(1f)
-                                            ) { pullFromSheetNow() }
-                                            GlassActionButton(
-                                                text = ui.pushCloudBtn,
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                sheenStrength = dropletStrength,
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                persistAll(pushCloud = false)
-                                                if (sheetUrl.trim().isEmpty()) {
-                                                    Toast.makeText(context, ui.sheetPlaceholder, Toast.LENGTH_SHORT).show()
-                                                } else {
-                                                    pushGoogleSheetData(sheetUrl, stocks, shifts, staffNames) { _, msg ->
-                                                        stockSyncMsg = msg
-                                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        if (stockSyncMsg.isNotBlank()) {
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            Text(
-                                                text = stockSyncMsg,
-                                                fontSize = (11.5 * fontScale).sp,
-                                                color = palette.muted
-                                            )
-                                        }
-                                    }
-                                }
-
-                                item(key = "stock_filter_add_card") {
-                                    GlassCard(palette, glassOpacity, dropletStrength) {
-                                        Text(
-                                            text = String.format(ui.stockHeaderFmt, stocks.size),
-                                            fontSize = (15 * fontScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.text,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        val catTabs = listOf(
-                                            "ALL" to ui.catAll,
+                                        val addCatOptions = listOf(
                                             "X" to ui.catX,
                                             "V" to ui.catV,
                                             "Y" to ui.catY,
+                                            "iQOO" to ui.catIqoo,
                                             "Accessory" to ui.catAccessory
                                         )
-                                        val catIdx = catTabs.indexOfFirst { it.first == stockCatFilter }.coerceAtLeast(0)
+                                        val addCatIdx = addCatOptions.indexOfFirst { it.first == newCategory }.coerceAtLeast(0)
                                         SlidingDropletSelectorRow(
-                                            items = catTabs.map { it.second },
-                                            selectedIndex = catIdx,
-                                            onSelect = { idx -> stockCatFilter = catTabs[idx].first },
+                                            items = addCatOptions.map { it.second },
+                                            selectedIndex = addCatIdx,
+                                            onSelect = { idx -> newCategory = addCatOptions[idx].first },
                                             palette = palette,
                                             glassOpacity = glassOpacity,
-                                            fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
+                                            fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
                                             dropletStrength = dropletStrength,
                                             heightDp = 34,
                                             distortTextOnSelect = true
                                         )
-
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        LiquidInput(
-                                            value = stockSearch,
-                                            onValueChange = { stockSearch = it },
-                                            placeholder = ui.searchPlaceholder,
-                                            palette = palette,
-                                            fontScale = fontScale
-                                        )
-
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Box(modifier = Modifier.weight(1.2f)) {
+                                            Box(modifier = Modifier.weight(1.25f)) {
                                                 LiquidInput(
                                                     value = newModel,
                                                     onValueChange = {
                                                         newModel = it
-                                                        val detected = normalizeStockCategory("", it)
-                                                        if (it.isNotBlank()) newCategory = detected
+                                                        if (it.isNotBlank()) {
+                                                            newCategory = normalizeStockCategory("", it)
+                                                        }
                                                     },
                                                     placeholder = ui.newModelPlaceholder,
                                                     palette = palette,
                                                     fontScale = fontScale
                                                 )
                                             }
-                                            Box(modifier = Modifier.weight(0.9f)) {
+                                            Box(modifier = Modifier.weight(0.85f)) {
                                                 LiquidInput(
                                                     value = newColor,
                                                     onValueChange = { newColor = it },
@@ -2680,24 +2659,46 @@ fun VivoLiquidGlassApp(
                                                 }
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        val addCatOptions = listOf(
+                                    }
+                                }
+
+                                // 卡片 2：库存筛选与搜索（独立分开）
+                                item(key = "stock_filter_card") {
+                                    GlassCard(palette, glassOpacity, dropletStrength) {
+                                        Text(
+                                            text = String.format(ui.stockHeaderFmt, filteredStocks.size),
+                                            fontSize = (15 * fontScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.text
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        val catTabs = listOf(
+                                            "ALL" to ui.catAll,
                                             "X" to ui.catX,
                                             "V" to ui.catV,
                                             "Y" to ui.catY,
+                                            "iQOO" to ui.catIqoo,
                                             "Accessory" to ui.catAccessory
                                         )
-                                        val addCatIdx = addCatOptions.indexOfFirst { it.first == newCategory }.coerceAtLeast(0)
+                                        val catIdx = catTabs.indexOfFirst { it.first == stockCatFilter }.coerceAtLeast(0)
                                         SlidingDropletSelectorRow(
-                                            items = addCatOptions.map { it.second },
-                                            selectedIndex = addCatIdx,
-                                            onSelect = { idx -> newCategory = addCatOptions[idx].first },
+                                            items = catTabs.map { it.second },
+                                            selectedIndex = catIdx,
+                                            onSelect = { idx -> stockCatFilter = catTabs[idx].first },
                                             palette = palette,
                                             glassOpacity = glassOpacity,
-                                            fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
+                                            fontScale = (fontScale * 0.85f).coerceAtLeast(0.76f),
                                             dropletStrength = dropletStrength,
                                             heightDp = 34,
                                             distortTextOnSelect = true
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        LiquidInput(
+                                            value = stockSearch,
+                                            onValueChange = { stockSearch = it },
+                                            placeholder = ui.searchPlaceholder,
+                                            palette = palette,
+                                            fontScale = fontScale
                                         )
                                     }
                                 }
@@ -2810,7 +2811,8 @@ fun VivoLiquidGlassApp(
                                     }
                                 }
                             } else {
-                                item(key = "settings_theme_card") {
+                                // 设置页极简分组：主题 & 语言
+                                item(key = "settings_theme_lang_card") {
                                     GlassCard(palette, glassOpacity, dropletStrength) {
                                         Text(
                                             text = ui.themeModeTitle,
@@ -2833,9 +2835,28 @@ fun VivoLiquidGlassApp(
                                             heightDp = 36,
                                             distortTextOnSelect = true
                                         )
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        val langOptions = listOf("zh" to "简体中文", "en" to "English", "ms" to "Bahasa Melayu")
+                                        val langIdx = langOptions.indexOfFirst { it.first == lang }.coerceAtLeast(0)
+                                        SlidingDropletSelectorRow(
+                                            items = langOptions.map { it.second },
+                                            selectedIndex = langIdx,
+                                            onSelect = { idx ->
+                                                val code = langOptions[idx].first
+                                                lang = code
+                                                updateStatusText = String.format(getUiStrings(code).latestVersionFmt, LOCAL_VERSION_NAME)
+                                                persistAll(pushCloud = false)
+                                            },
+                                            palette = palette,
+                                            glassOpacity = glassOpacity,
+                                            fontScale = fontScale,
+                                            dropletStrength = dropletStrength,
+                                            heightDp = 36,
+                                            distortTextOnSelect = true
+                                        )
                                         Spacer(modifier = Modifier.height(8.dp))
                                         GlassActionButton(
-                                            text = ui.randomBtn,
+                                            text = ui.openAdjustBtn,
                                             palette = palette,
                                             glassOpacity = glassOpacity,
                                             fontScale = fontScale,
@@ -2843,12 +2864,12 @@ fun VivoLiquidGlassApp(
                                             compact = true,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            isDark = Random.nextBoolean()
-                                            persistAll(pushCloud = false)
+                                            showAdjustDialog = true
                                         }
                                     }
                                 }
 
+                                // 人员名单
                                 item(key = "settings_staff_card") {
                                     GlassCard(palette, glassOpacity, dropletStrength) {
                                         Text(
@@ -2887,34 +2908,20 @@ fun VivoLiquidGlassApp(
                                     }
                                 }
 
-                                item(key = "settings_visual_card") {
+                                // Google Sheets 同步（放在设置页）
+                                item(key = "settings_sheet_card") {
                                     GlassCard(palette, glassOpacity, dropletStrength) {
-                                        Text(
-                                            text = ui.a11yTitle,
-                                            fontSize = (15 * fontScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.text
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = ui.autoSyncTitle,
-                                                    fontSize = (13.5 * fontScale).sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = palette.text
-                                                )
-                                                Text(
-                                                    text = ui.autoSyncDesc,
-                                                    fontSize = (11.5 * fontScale).sp,
-                                                    color = palette.muted
-                                                )
-                                            }
+                                            Text(
+                                                text = ui.sheetSyncTitle,
+                                                fontSize = (15 * fontScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.text
+                                            )
                                             Switch(
                                                 checked = autoSyncCloud,
                                                 onCheckedChange = {
@@ -2923,77 +2930,68 @@ fun VivoLiquidGlassApp(
                                                 }
                                             )
                                         }
-
                                         Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            "${ui.glassOpacityLabel}: ${(glassOpacity * 100).toInt()}%",
-                                            fontSize = (13 * fontScale).sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = palette.text
-                                        )
-                                        Slider(
-                                            value = glassOpacity,
-                                            onValueChange = { glassOpacity = it },
-                                            onValueChangeFinished = { persistAll() },
-                                            valueRange = 0.25f..1f
-                                        )
-
-                                        Text(
-                                            "${ui.dropletScaleLabel}: ${(dropletStrength * 100).toInt()}%",
-                                            fontSize = (13 * fontScale).sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = palette.text
-                                        )
-                                        Slider(
-                                            value = dropletStrength,
-                                            onValueChange = { dropletStrength = it },
-                                            onValueChangeFinished = { persistAll() },
-                                            valueRange = 0.2f..1.5f
-                                        )
-
-                                        Text(
-                                            "${ui.fontScaleLabel}: ${(fontScale * 100).toInt()}%",
-                                            fontSize = (13 * fontScale).sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = palette.text
-                                        )
-                                        Slider(
-                                            value = fontScale,
-                                            onValueChange = { fontScale = it },
-                                            onValueChangeFinished = { persistAll() },
-                                            valueRange = 0.85f..1.25f
-                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Box(modifier = Modifier.weight(1f)) {
+                                                LiquidInput(
+                                                    value = sheetUrl,
+                                                    onValueChange = { sheetUrl = it },
+                                                    placeholder = ui.sheetPlaceholder,
+                                                    palette = palette,
+                                                    fontScale = fontScale
+                                                )
+                                            }
+                                            GlassActionButton(ui.saveBtn, palette, glassOpacity, fontScale, dropletStrength, emphasized = true) {
+                                                persistAll(pushCloud = false)
+                                                stockSyncMsg = if (sheetUrl.trim().isNotEmpty()) "OK" else "-"
+                                                Toast.makeText(context, ui.saveBtn, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            GlassActionButton(
+                                                text = if (isPullingFromSheet) ui.pullingBtn else ui.pullCloudBtn,
+                                                palette = palette,
+                                                glassOpacity = glassOpacity,
+                                                fontScale = fontScale,
+                                                sheenStrength = dropletStrength,
+                                                compact = true,
+                                                modifier = Modifier.weight(1f)
+                                            ) { pullFromSheetNow() }
+                                            GlassActionButton(
+                                                text = ui.pushCloudBtn,
+                                                palette = palette,
+                                                glassOpacity = glassOpacity,
+                                                fontScale = fontScale,
+                                                sheenStrength = dropletStrength,
+                                                compact = true,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                persistAll(pushCloud = false)
+                                                if (sheetUrl.trim().isEmpty()) {
+                                                    Toast.makeText(context, ui.sheetPlaceholder, Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    pushGoogleSheetData(sheetUrl, stocks, shifts, staffNames) { _, msg ->
+                                                        stockSyncMsg = msg
+                                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (stockSyncMsg.isNotBlank()) {
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text(
+                                                text = stockSyncMsg,
+                                                fontSize = (11.5 * fontScale).sp,
+                                                color = palette.muted
+                                            )
+                                        }
                                     }
                                 }
 
-                                item(key = "settings_lang_update_card") {
+                                // 更新、链接/二维码、维护与日志入口
+                                item(key = "settings_tools_card") {
                                     GlassCard(palette, glassOpacity, dropletStrength) {
-                                        Text(
-                                            text = ui.langUpdateTitle,
-                                            fontSize = (15 * fontScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.text
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        val langOptions = listOf("zh" to "简体中文", "en" to "English", "ms" to "Bahasa Melayu")
-                                        val langIdx = langOptions.indexOfFirst { it.first == lang }.coerceAtLeast(0)
-                                        SlidingDropletSelectorRow(
-                                            items = langOptions.map { it.second },
-                                            selectedIndex = langIdx,
-                                            onSelect = { idx ->
-                                                val code = langOptions[idx].first
-                                                lang = code
-                                                updateStatusText = String.format(getUiStrings(code).latestVersionFmt, LOCAL_VERSION_NAME)
-                                                persistAll(pushCloud = false)
-                                            },
-                                            palette = palette,
-                                            glassOpacity = glassOpacity,
-                                            fontScale = fontScale,
-                                            dropletStrength = dropletStrength,
-                                            heightDp = 36,
-                                            distortTextOnSelect = true
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
                                         Text(
                                             text = updateStatusText,
                                             fontSize = (12 * fontScale).sp,
@@ -3008,23 +3006,41 @@ fun VivoLiquidGlassApp(
                                                 fontScale = fontScale,
                                                 sheenStrength = dropletStrength,
                                                 emphasized = true,
+                                                compact = true,
                                                 modifier = Modifier.weight(1f)
-                                            ) {
-                                                triggerCheckUpdate(showToastIfLatest = true)
-                                            }
+                                            ) { triggerCheckUpdate(showToastIfLatest = true) }
                                             GlassActionButton(
                                                 text = ui.releaseNotesBtn,
                                                 palette = palette,
                                                 glassOpacity = glassOpacity,
                                                 fontScale = fontScale,
                                                 sheenStrength = dropletStrength,
+                                                compact = true,
                                                 modifier = Modifier.weight(1f)
-                                            ) {
-                                                showReleaseNotes = true
-                                            }
+                                            ) { showReleaseNotes = true }
                                         }
-
-                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            GlassActionButton(
+                                                text = ui.openLinkQrBtn,
+                                                palette = palette,
+                                                glassOpacity = glassOpacity,
+                                                fontScale = fontScale,
+                                                sheenStrength = dropletStrength,
+                                                compact = true,
+                                                modifier = Modifier.weight(1f)
+                                            ) { showLinkQrDialog = true }
+                                            GlassActionButton(
+                                                text = ui.crashLogTitle,
+                                                palette = palette,
+                                                glassOpacity = glassOpacity,
+                                                fontScale = fontScale,
+                                                sheenStrength = dropletStrength,
+                                                compact = true,
+                                                modifier = Modifier.weight(1f)
+                                            ) { showCrashDialog = true }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                             GlassActionButton(
                                                 text = ui.clearCacheBtn,
@@ -3032,6 +3048,7 @@ fun VivoLiquidGlassApp(
                                                 glassOpacity = glassOpacity,
                                                 fontScale = fontScale,
                                                 sheenStrength = dropletStrength,
+                                                compact = true,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 var deletedCount = 0
@@ -3039,9 +3056,7 @@ fun VivoLiquidGlassApp(
                                                     File(context.cacheDir, "updates"),
                                                     File(context.cacheDir, "shared_schedule.png")
                                                 ).forEach { target ->
-                                                    if (target.exists()) {
-                                                        if (target.deleteRecursively()) deletedCount++
-                                                    }
+                                                    if (target.exists() && target.deleteRecursively()) deletedCount++
                                                 }
                                                 qrBitmap = null
                                                 Toast.makeText(context, "$deletedCount", Toast.LENGTH_SHORT).show()
@@ -3052,121 +3067,13 @@ fun VivoLiquidGlassApp(
                                                 glassOpacity = glassOpacity,
                                                 fontScale = fontScale,
                                                 sheenStrength = dropletStrength,
+                                                compact = true,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 stocks.clear()
                                                 stocks.addAll(defaultStocks())
                                                 saveStocksOnly()
                                                 Toast.makeText(context, ui.resetStockBtn, Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    }
-                                }
-
-                                item(key = "settings_qr_card") {
-                                    GlassCard(palette, glassOpacity, dropletStrength) {
-                                        Text(
-                                            text = ui.qrTitle,
-                                            fontSize = (15 * fontScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.text
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Box(modifier = Modifier.weight(1f)) {
-                                                LiquidInput(
-                                                    value = apkQrUrl,
-                                                    onValueChange = { apkQrUrl = it },
-                                                    placeholder = ui.apkUrlPlaceholder,
-                                                    palette = palette,
-                                                    fontScale = fontScale
-                                                )
-                                            }
-                                            GlassActionButton(ui.genQrBtn, palette, glassOpacity, fontScale, dropletStrength, emphasized = true) {
-                                                apkQrUrl = sanitizeApkUrl(apkQrUrl)
-                                                persistAll(pushCloud = false)
-                                                fetchQrBitmap(apkQrUrl) { bmp ->
-                                                    qrBitmap = bmp
-                                                }
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        GlassActionButton(
-                                            text = ui.directDownloadBtn,
-                                            palette = palette,
-                                            glassOpacity = glassOpacity,
-                                            fontScale = fontScale,
-                                            sheenStrength = dropletStrength,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            openApkDownload(apkQrUrl)
-                                        }
-                                        if (qrBitmap != null) {
-                                            Spacer(modifier = Modifier.height(10.dp))
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(18.dp))
-                                                    .background(androidx.compose.ui.graphics.Color.White)
-                                                    .padding(14.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally
-                                            ) {
-                                                Image(
-                                                    bitmap = qrBitmap!!.asImageBitmap(),
-                                                    contentDescription = "QR",
-                                                    modifier = Modifier.size(170.dp)
-                                                )
-                                                Spacer(modifier = Modifier.height(6.dp))
-                                                Text(
-                                                    text = apkQrUrl,
-                                                    fontSize = (11 * fontScale).sp,
-                                                    color = androidx.compose.ui.graphics.Color(0xFF0F172A),
-                                                    textAlign = TextAlign.Center
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                item(key = "settings_crash_log_card") {
-                                    GlassCard(palette, glassOpacity, dropletStrength) {
-                                        Text(
-                                            text = ui.crashLogTitle,
-                                            fontSize = (15 * fontScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.text
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = lastCrashLog.ifBlank { ui.crashLogEmpty },
-                                            fontSize = (11.5 * fontScale).sp,
-                                            color = if (lastCrashLog.isNotBlank()) palette.blueAccent else palette.muted
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            GlassActionButton(
-                                                text = ui.copyLogBtn,
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                sheenStrength = dropletStrength,
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                cm.setPrimaryClip(ClipData.newPlainText(ui.crashLogTitle, lastCrashLog.ifBlank { "-" }))
-                                                Toast.makeText(context, ui.copyLogBtn, Toast.LENGTH_SHORT).show()
-                                            }
-                                            GlassActionButton(
-                                                text = ui.clearLogBtn,
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                sheenStrength = dropletStrength,
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                lastCrashLog = ""
-                                                prefs.edit().remove(KEY_LAST_CRASH).apply()
-                                                Toast.makeText(context, ui.clearLogBtn, Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     }
@@ -3189,6 +3096,140 @@ fun VivoLiquidGlassApp(
                         .navigationBarsPadding()
                         .padding(horizontal = 18.dp, vertical = 12.dp)
                 )
+
+                if (showAdjustDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showAdjustDialog = false },
+                        title = { Text(ui.a11yTitle) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("${ui.glassOpacityLabel}: ${(glassOpacity * 100).toInt()}%", fontSize = 13.sp)
+                                Slider(
+                                    value = glassOpacity,
+                                    onValueChange = { glassOpacity = it },
+                                    onValueChangeFinished = { persistAll() },
+                                    valueRange = 0.25f..1f
+                                )
+                                Text("${ui.dropletScaleLabel}: ${(dropletStrength * 100).toInt()}%", fontSize = 13.sp)
+                                Slider(
+                                    value = dropletStrength,
+                                    onValueChange = { dropletStrength = it },
+                                    onValueChangeFinished = { persistAll() },
+                                    valueRange = 0.2f..1.5f
+                                )
+                                Text("${ui.fontScaleLabel}: ${(fontScale * 100).toInt()}%", fontSize = 13.sp)
+                                Slider(
+                                    value = fontScale,
+                                    onValueChange = { fontScale = it },
+                                    onValueChangeFinished = { persistAll() },
+                                    valueRange = 0.85f..1.25f
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showAdjustDialog = false }) {
+                                Text(ui.confirmBtn)
+                            }
+                        }
+                    )
+                }
+
+                if (showLinkQrDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showLinkQrDialog = false },
+                        title = { Text(ui.qrTitle) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LiquidInput(
+                                    value = apkQrUrl,
+                                    onValueChange = { apkQrUrl = it },
+                                    placeholder = ui.apkUrlPlaceholder,
+                                    palette = palette,
+                                    fontScale = 1f
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    GlassActionButton(
+                                        text = ui.genQrBtn,
+                                        palette = palette,
+                                        glassOpacity = glassOpacity,
+                                        fontScale = 1f,
+                                        sheenStrength = dropletStrength,
+                                        emphasized = true,
+                                        compact = true,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        apkQrUrl = sanitizeApkUrl(apkQrUrl)
+                                        persistAll(pushCloud = false)
+                                        fetchQrBitmap(apkQrUrl) { bmp -> qrBitmap = bmp }
+                                    }
+                                    GlassActionButton(
+                                        text = ui.directDownloadBtn,
+                                        palette = palette,
+                                        glassOpacity = glassOpacity,
+                                        fontScale = 1f,
+                                        sheenStrength = dropletStrength,
+                                        compact = true,
+                                        modifier = Modifier.weight(1f)
+                                    ) { openApkDownload(apkQrUrl) }
+                                }
+                                if (qrBitmap != null) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(androidx.compose.ui.graphics.Color.White)
+                                            .padding(10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Image(
+                                            bitmap = qrBitmap!!.asImageBitmap(),
+                                            contentDescription = "QR",
+                                            modifier = Modifier.size(150.dp)
+                                        )
+                                        Text(
+                                            text = apkQrUrl,
+                                            fontSize = 10.sp,
+                                            color = androidx.compose.ui.graphics.Color(0xFF0F172A),
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showLinkQrDialog = false }) {
+                                Text(ui.confirmBtn)
+                            }
+                        }
+                    )
+                }
+
+                if (showCrashDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showCrashDialog = false },
+                        title = { Text(ui.crashLogTitle) },
+                        text = {
+                            Text(
+                                text = lastCrashLog.ifBlank { ui.crashLogEmpty },
+                                fontSize = 12.sp
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText(ui.crashLogTitle, lastCrashLog.ifBlank { "-" }))
+                                Toast.makeText(context, ui.copyLogBtn, Toast.LENGTH_SHORT).show()
+                            }) { Text(ui.copyLogBtn) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                lastCrashLog = ""
+                                prefs.edit().remove(KEY_LAST_CRASH).apply()
+                                showCrashDialog = false
+                            }) { Text(ui.clearLogBtn) }
+                        }
+                    )
+                }
 
                 if (showOffPickerDialog) {
                     val isFixedMode = offSelectionMode == 1
