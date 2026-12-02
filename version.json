@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "v1.4.0",
+  "versionCode": 10,
+  "versionName": "v1.5.0",
   "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk",
-  "notes": "1. 统一果冻液态滑动选择组件，拖拽跟手不回弹旧格\n2. 一键排班与清除均支持日/周/月三选一，新增每周1天Off（自选错开/固定星期）\n3. 新增 MC、AL、UL 假别支持"
+  "notes": "1. 极简界面与顺滑页面过渡，去掉多余选项\n2. 自选Off / 固定Off 弹窗选星期，固定Off 独占不冲突，2人店与3人+店班次规则分离\n3. 库存新增 X / V / Y 系列与配件分类"
 }
