@@ -1062,8 +1062,6 @@ modifier = Modifier.graphicsLayer {
     if (distortTextOnSelect && isSelected) {
         scaleX = 1.07f
         scaleY = 0.94f
-        rotationY = -12f
-        cameraDistance = 12f * density
     }
 }
                         }
@@ -1230,8 +1228,6 @@ modifier = Modifier.graphicsLayer {
     if (isSelected) {
         scaleX = 1.08f
         scaleY = 0.94f
-        rotationY = -14f
-        cameraDistance = 12f * density
     }
 }
                     )
