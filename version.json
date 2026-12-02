@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "v1.3.0",
+  "versionCode": 9,
+  "versionName": "v1.4.0",
   "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk",
-  "notes": "1. 底栏水滴按压果冻形变 + 左右滑动/点按切换\n2. 玻璃透明度仅作用于玻璃框并与底栏统一，字体大小与多语言全面同步\n3. 一键排班支持日/周/月三选一，周排班按 Vivo The Waterfront Shop (Mon-Sun) 格式复制，新增无 Emoji 更改功能"
+  "notes": "1. 统一果冻液态滑动选择组件，拖拽跟手不回弹旧格\n2. 一键排班与清除均支持日/周/月三选一，新增每周1天Off（自选错开/固定星期）\n3. 新增 MC、AL、UL 假别支持"
 }
