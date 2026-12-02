@@ -158,13 +158,6 @@ private val ALLOWED_STORES = listOf(
 private fun findStoreById(id: String?): StoreBranch =
     ALLOWED_STORES.firstOrNull { it.id == id } ?: ALLOWED_STORES.first()
 
-data class GoogleSessionAccount(
-    val email: String,
-    val displayName: String,
-    val boundStoreId: String,
-    val role: UserRole
-)
-
 private val WEEK_SHORT_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 data class DayRosterSummary(
@@ -297,7 +290,6 @@ private data class UiStrings(
     val returnBtn: String,
     val plusOneBtn: String,
     val minusOneBtn: String,
-    val autoSyncTitle: String,
     val clearCacheBtn: String,
     val resetStockBtn: String,
     val qrTitle: String,
@@ -319,7 +311,6 @@ private data class UiStrings(
     val selectRoleLabel: String,
     val googleSignInBtn: String,
     val switchAccountBtn: String,
-    val storeLockedNoteFmt: String,
     val staffReadOnlyHint: String
 )
 
@@ -390,7 +381,6 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         returnBtn = "Return",
         plusOneBtn = "+1",
         minusOneBtn = "-1",
-        autoSyncTitle = "Auto Sync",
         clearCacheBtn = "Clear Cache",
         resetStockBtn = "Reset Stock",
         qrTitle = "Link & QR",
@@ -412,7 +402,6 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         selectRoleLabel = "Space Role",
         googleSignInBtn = "Continue with Google",
         switchAccountBtn = "Account / Store",
-        storeLockedNoteFmt = "Locked to %s · %s",
         staffReadOnlyHint = "Staff space: view & stock return/sale only"
     )
     "ms" -> UiStrings(
@@ -481,7 +470,6 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         returnBtn = "Pulang",
         plusOneBtn = "+1",
         minusOneBtn = "-1",
-        autoSyncTitle = "Segerak Auto",
         clearCacheBtn = "Padam Cache",
         resetStockBtn = "Set Semula",
         qrTitle = "Pautan & QR",
@@ -503,7 +491,6 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         selectRoleLabel = "Peranan Ruang",
         googleSignInBtn = "Teruskan dengan Google",
         switchAccountBtn = "Akaun / Cawangan",
-        storeLockedNoteFmt = "Terikat ke %s · %s",
         staffReadOnlyHint = "Ruang Staf: lihat jadual & kemas kini stok"
     )
     else -> UiStrings(
@@ -572,7 +559,6 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         returnBtn = "退货",
         plusOneBtn = "+1",
         minusOneBtn = "-1",
-        autoSyncTitle = "自动同步",
         clearCacheBtn = "清理缓存",
         resetStockBtn = "恢复默认",
         qrTitle = "下载链接与二维码",
@@ -594,7 +580,6 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         selectRoleLabel = "选择空间身份",
         googleSignInBtn = "使用 Google 登录",
         switchAccountBtn = "切换账号 / 门店",
-        storeLockedNoteFmt = "当前空间：%s · %s",
         staffReadOnlyHint = "员工空间：可查看排班与办理库存增减/退货，排班与名单由店长管理"
     )
 }
