@@ -43,7 +43,7 @@ jobs:
         env:
           ANDROID_KEYSTORE_PATH: /tmp/vivo-release.keystore
           ANDROID_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          ANDROID_KEYALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: ./gradlew :app:assembleDebug --no-configuration-cache
 
