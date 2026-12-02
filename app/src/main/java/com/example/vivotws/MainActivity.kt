@@ -22,6 +22,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -54,6 +55,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -88,6 +90,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -826,10 +829,6 @@ private fun shiftBadgeStyle(code: String): Triple<androidx.compose.ui.graphics.C
     }
 }
 
-/**
- * 动态滑动水滴选择条：
- * 选中时水滴胶囊会顺滑滑到对应选项下方/上方，并在切换瞬间产生水滴弹动与光泽流动。
- */
 @Composable
 private fun SlidingDropletSelectorRow(
     items: List<String>,
@@ -842,18 +841,24 @@ private fun SlidingDropletSelectorRow(
     modifier: Modifier = Modifier
 ) {
     val shineFactor = dropletStrength.coerceIn(0.2f, 1.5f)
-    var moveTick by remember { mutableIntStateOf(0) }
+    val stretchX = remember { Animatable(1f) }
+    val squashY = remember { Animatable(1f) }
+    val density = LocalDensity.current
 
-    val stretchX by animateFloatAsState(
-        targetValue = if (moveTick % 2 == 1) 1.12f else 1.04f,
-        animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow),
-        label = "chipStretchX"
-    )
-    val squashY by animateFloatAsState(
-        targetValue = if (moveTick % 2 == 1) 0.90f else 0.97f,
-        animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow),
-        label = "chipSquashY"
-    )
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex >= 0) {
+            stretchX.snapTo(1.13f)
+            squashY.snapTo(0.89f)
+            stretchX.animateTo(
+                1f,
+                animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow)
+            )
+            squashY.animateTo(
+                1f,
+                animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "chipDropletPulse")
     val coreAlpha by infiniteTransition.animateFloat(
@@ -876,10 +881,14 @@ private fun SlidingDropletSelectorRow(
             .padding(3.dp)
     ) {
         val count = items.size.coerceAtLeast(1)
-        val spacingPx = 4.dp.toPx()
-        val totalInnerWidthPx = constraints.maxWidth.toFloat() - 6.dp.toPx()
+        val (spacingPx, innerPadPx, pillHeightPx) = with(density) {
+            Triple(4.dp.toPx(), 6.dp.toPx(), heightDp.dp.toPx())
+        }
+        val totalInnerWidthPx = (constraints.maxWidth.toFloat() - innerPadPx).coerceAtLeast(1f)
         val itemWidthPx = ((totalInnerWidthPx - spacingPx * (count - 1)) / count).coerceAtLeast(1f)
-        val targetOffsetPx = selectedIndex * (itemWidthPx + spacingPx)
+        val itemWidthDp = with(density) { itemWidthPx.toDp() }
+        val safeIndex = selectedIndex.coerceIn(0, count - 1)
+        val targetOffsetPx = safeIndex * (itemWidthPx + spacingPx)
 
         val animatedOffsetPx by animateFloatAsState(
             targetValue = targetOffsetPx,
@@ -891,11 +900,11 @@ private fun SlidingDropletSelectorRow(
             Box(
                 modifier = Modifier
                     .offset { IntOffset(animatedOffsetPx.roundToInt(), 0) }
-                    .width(itemWidthPx.toDp())
+                    .width(itemWidthDp)
                     .fillMaxHeight()
                     .graphicsLayer {
-                        scaleX = stretchX
-                        scaleY = squashY
+                        scaleX = stretchX.value
+                        scaleY = squashY.value
                     }
                     .clip(RoundedCornerShape(10.dp))
                     .background(
@@ -920,20 +929,21 @@ private fun SlidingDropletSelectorRow(
                         RoundedCornerShape(10.dp)
                     )
             ) {
-                // 柔和月牙反光（无细横线）
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(start = 6.dp, top = 3.dp)
-                        .width((itemWidthPx.toDp() * 0.36f).coerceAtLeast(14.dp))
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(99.dp))
+                        .width((itemWidthDp * 0.34f).coerceAtLeast(14.dp))
+                        .height(9.dp)
+                        .clip(CircleShape)
                         .background(
                             Brush.radialGradient(
                                 listOf(
                                     androidx.compose.ui.graphics.Color.White.copy(alpha = (0.45f * shineFactor).coerceAtMost(0.7f)),
                                     androidx.compose.ui.graphics.Color.Transparent
-                                )
+                                ),
+                                center = Offset(itemWidthPx * 0.17f, pillHeightPx * 0.12f),
+                                radius = (itemWidthPx * 0.25f).coerceAtLeast(24f)
                             )
                         )
                 )
@@ -956,10 +966,7 @@ private fun SlidingDropletSelectorRow(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            moveTick++
-                            onSelect(idx)
-                        },
+                        .clickable { onSelect(idx) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -1005,19 +1012,22 @@ private fun GlassDropletBottomBar(
     }
 
     val shineFactor = dropletStrength.coerceIn(0.2f, 1.5f)
-    var moveTick by remember { mutableIntStateOf(0) }
+    val dropletStretchX = remember { Animatable(1f) }
+    val dropletSquashY = remember { Animatable(1f) }
+    val density = LocalDensity.current
 
-    // 切换时水滴先横向拉伸、纵向略扁，再回弹
-    val dropletStretchX by animateFloatAsState(
-        targetValue = if (moveTick % 2 == 1) 1.13f else 1.04f,
-        animationSpec = spring(dampingRatio = 0.40f, stiffness = Spring.StiffnessMediumLow),
-        label = "navDropletStretchX"
-    )
-    val dropletSquashY by animateFloatAsState(
-        targetValue = if (moveTick % 2 == 1) 0.89f else 0.97f,
-        animationSpec = spring(dampingRatio = 0.44f, stiffness = Spring.StiffnessMediumLow),
-        label = "navDropletSquashY"
-    )
+    LaunchedEffect(selectedIndex) {
+        dropletStretchX.snapTo(1.14f)
+        dropletSquashY.snapTo(0.88f)
+        dropletStretchX.animateTo(
+            1f,
+            animationSpec = spring(dampingRatio = 0.40f, stiffness = Spring.StiffnessMediumLow)
+        )
+        dropletSquashY.animateTo(
+            1f,
+            animationSpec = spring(dampingRatio = 0.44f, stiffness = Spring.StiffnessMediumLow)
+        )
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "navDropletBreath")
     val bubbleGlow by infiniteTransition.animateFloat(
@@ -1042,10 +1052,14 @@ private fun GlassDropletBottomBar(
             .padding(5.dp)
     ) {
         val count = tabs.size.coerceAtLeast(1)
-        val gapPx = 6.dp.toPx()
-        val innerWidthPx = constraints.maxWidth.toFloat() - 10.dp.toPx()
+        val (gapPx, innerPadPx, barHeightPx) = with(density) {
+            Triple(6.dp.toPx(), 10.dp.toPx(), 48.dp.toPx())
+        }
+        val innerWidthPx = (constraints.maxWidth.toFloat() - innerPadPx).coerceAtLeast(1f)
         val tabWidthPx = ((innerWidthPx - gapPx * (count - 1)) / count).coerceAtLeast(1f)
-        val targetXPx = selectedIndex * (tabWidthPx + gapPx)
+        val tabWidthDp = with(density) { tabWidthPx.toDp() }
+        val safeIndex = selectedIndex.coerceIn(0, count - 1)
+        val targetXPx = safeIndex * (tabWidthPx + gapPx)
 
         val animatedXPx by animateFloatAsState(
             targetValue = targetXPx,
@@ -1056,11 +1070,11 @@ private fun GlassDropletBottomBar(
         Box(
             modifier = Modifier
                 .offset { IntOffset(animatedXPx.roundToInt(), 0) }
-                .width(tabWidthPx.toDp())
+                .width(tabWidthDp)
                 .fillMaxHeight()
                 .graphicsLayer {
-                    scaleX = dropletStretchX
-                    scaleY = dropletSquashY
+                    scaleX = dropletStretchX.value
+                    scaleY = dropletSquashY.value
                 }
                 .clip(RoundedCornerShape(24.dp))
                 .background(
@@ -1085,20 +1099,21 @@ private fun GlassDropletBottomBar(
                     RoundedCornerShape(24.dp)
                 )
         ) {
-            // 柔和左上角水珠弧光（替代原本的细直线）
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(start = 10.dp, top = 5.dp)
-                    .width((tabWidthPx.toDp() * 0.34f).coerceAtLeast(22.dp))
-                    .height(12.dp)
-                    .clip(RoundedCornerShape(99.dp))
+                    .width((tabWidthDp * 0.32f).coerceAtLeast(20.dp))
+                    .height(13.dp)
+                    .clip(CircleShape)
                     .background(
                         Brush.radialGradient(
                             listOf(
                                 androidx.compose.ui.graphics.Color.White.copy(alpha = (0.48f * shineFactor).coerceAtMost(0.72f)),
                                 androidx.compose.ui.graphics.Color.Transparent
-                            )
+                            ),
+                            center = Offset(tabWidthPx * 0.18f, barHeightPx * 0.15f),
+                            radius = (tabWidthPx * 0.28f).coerceAtLeast(32f)
                         )
                     )
             )
@@ -1116,204 +1131,7 @@ private fun GlassDropletBottomBar(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(24.dp))
-                        .clickable {
-                            moveTick++
-                            onSelect(idx)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = title,
-                        color = if (isSelected) androidx.compose.ui.graphics.Color.White else palette.text,
-                        fontSize = (13.5 * fontScale).sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-        }
-    }
-}
-
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items.forEachIndexed { idx, label ->
-                val isSelected = idx == selectedIndex
-                val textColor by animateColorAsState(
-                    targetValue = if (isSelected) androidx.compose.ui.graphics.Color.White else palette.text,
-                    label = "chipTextColor"
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            pulseTrigger++
-                            onSelect(idx)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = textColor,
-                        fontSize = (11.5 * fontScale).sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * 底部动态滑动水滴导航栏：
- * 水滴高亮块在“排班 / 库存 / 设置”之间连续滑动、晃动并带动态光泽。
- */
-@Composable
-private fun GlassDropletBottomBar(
-    tabs: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    palette: LiquidPalette,
-    opacity: Float,
-    fontScale: Float,
-    dropletStrength: Float,
-    modifier: Modifier = Modifier
-) {
-    val barBg = if (palette.isDark) {
-        Brush.verticalGradient(
-            listOf(
-                androidx.compose.ui.graphics.Color(0xFF1E293B).copy(alpha = 0.84f),
-                androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.90f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.90f),
-                androidx.compose.ui.graphics.Color(0xFFE2E8F0).copy(alpha = 0.86f)
-            )
-        )
-    }
-
-    val shineFactor = dropletStrength.coerceIn(0.2f, 1.5f)
-    var bounceTick by remember { mutableIntStateOf(0) }
-
-    val dropletBounce by animateFloatAsState(
-        targetValue = if (bounceTick % 2 == 1) 1.08f else 1.02f,
-        animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMedium),
-        label = "navDropletBounce"
-    )
-
-    val infiniteTransition = rememberInfiniteTransition(label = "navSheenFlow")
-    val sheenX by infiniteTransition.animateFloat(
-        initialValue = 0.2f,
-        targetValue = 0.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "navSheenX"
-    )
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(58.dp)
-            .shadow(12.dp, RoundedCornerShape(29.dp), clip = false)
-            .clip(RoundedCornerShape(29.dp))
-            .background(barBg)
-            .border(1.dp, palette.surfaceBorder, RoundedCornerShape(29.dp))
-            .graphicsLayer { alpha = opacity }
-            .padding(5.dp)
-    ) {
-        val count = tabs.size.coerceAtLeast(1)
-        val gapPx = 6.dp.toPx()
-        val innerWidthPx = constraints.maxWidth.toFloat() - 10.dp.toPx()
-        val tabWidthPx = ((innerWidthPx - gapPx * (count - 1)) / count).coerceAtLeast(1f)
-        val targetXPx = selectedIndex * (tabWidthPx + gapPx)
-
-        val animatedXPx by animateFloatAsState(
-            targetValue = targetXPx,
-            animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMediumLow),
-            label = "navDropletX"
-        )
-
-        Box(
-            modifier = Modifier
-                .offset { IntOffset(animatedXPx.roundToInt(), 0) }
-                .width(tabWidthPx.toDp())
-                .fillMaxHeight()
-                .graphicsLayer {
-                    scaleX = dropletBounce
-                    scaleY = 1f + (dropletBounce - 1f) * 0.6f
-                }
-                .clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = (0.45f * shineFactor).coerceAtMost(0.68f)),
-                            palette.blue.copy(alpha = 0.52f),
-                            palette.blueAccent.copy(alpha = 0.22f)
-                        ),
-                        center = Offset(tabWidthPx * sheenX, 48.dp.toPx() * 0.3f),
-                        radius = (tabWidthPx * 0.9f).coerceAtLeast(70f)
-                    )
-                )
-                .border(
-                    1.dp,
-                    Brush.verticalGradient(
-                        listOf(
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.95f),
-                            palette.blueAccent.copy(alpha = 0.35f)
-                        )
-                    ),
-                    RoundedCornerShape(24.dp)
-                )
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 4.dp)
-                    .fillMaxWidth(0.55f)
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                androidx.compose.ui.graphics.Color.Transparent,
-                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
-                                androidx.compose.ui.graphics.Color.Transparent
-                            )
-                        )
-                    )
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            tabs.forEachIndexed { idx, title ->
-                val isSelected = idx == selectedIndex
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(24.dp))
-                        .clickable {
-                            bounceTick++
-                            onSelect(idx)
-                        },
+                        .clickable { onSelect(idx) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
