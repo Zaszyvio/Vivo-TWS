@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "v1.6.1",
+  "versionCode": 13,
+  "versionName": "v1.7.0",
   "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk",
-  "notes": "1. 退货改为库存减 1（最低 0）\n2. 弹窗升级为半透明毛玻璃样式"
+  "notes": "1. 增加 Google 登录入口与账号信息绑定\n2. 开放 Vivo TWS、Queensbay、Alma Aeon、Kangar、Gurney 五店独立空间\n3. 区分店长空间与员工空间权限与界面"
 }
