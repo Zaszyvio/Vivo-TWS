@@ -127,6 +127,38 @@ private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/re
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
 
+private const val BOTTOM_BAR_REFRACTION_AGSL = """
+    uniform shader content;
+    uniform float2 uCenter;
+    uniform float2 uHalfSize;
+    uniform float uStrength;
+
+    half4 main(float2 fragCoord) {
+        float2 d = (fragCoord - uCenter) / max(uHalfSize, float2(1.0));
+        float r2 = dot(d, d);
+        if (r2 < 1.35) {
+            float lensMask = smoothstep(1.25, 0.25, r2);
+            float warp = (1.0 - smoothstep(0.0, 1.05, r2)) * 0.22 * uStrength;
+            float2 sampleCoord = fragCoord - (fragCoord - uCenter) * warp;
+
+            float2 chromaOffset = normalize(d + float2(0.0001)) * (1.8 * uStrength * smoothstep(0.35, 1.0, r2));
+            half r = content.eval(sampleCoord + chromaOffset).r;
+            half g = content.eval(sampleCoord).g;
+            half b = content.eval(sampleCoord - chromaOffset).b;
+            half a = content.eval(sampleCoord).a;
+            half3 refracted = half3(r, g, b);
+
+            float rim = smoothstep(0.68, 0.96, r2) * (1.0 - smoothstep(0.96, 1.12, r2));
+            half3 rimHighlight = half3(0.95, 0.98, 1.0) * half(rim * 0.45 * uStrength);
+            half3 baseCol = content.eval(fragCoord).rgb;
+
+            half3 finalRgb = mix(baseCol, refracted + rimHighlight, half(lensMask * 0.88));
+            return half4(finalRgb, max(a, half(rim * 0.35 * uStrength)));
+        }
+        return content.eval(fragCoord);
+    }
+"""
+
 private const val LENS_REFRACTION_AGSL = """
     uniform float2 iResolution;
     uniform float iTime;
@@ -1085,15 +1117,15 @@ private fun GlassDropletBottomBar(
     val barBg = if (palette.isDark) {
         Brush.verticalGradient(
             listOf(
-                androidx.compose.ui.graphics.Color(0xFF0A0D14).copy(alpha = 0.72f),
-                androidx.compose.ui.graphics.Color(0xFF000000).copy(alpha = 0.82f)
+                androidx.compose.ui.graphics.Color(0xFF0A0A0A).copy(alpha = 0.65f),
+                androidx.compose.ui.graphics.Color(0xFF000000).copy(alpha = 0.78f)
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f),
-                androidx.compose.ui.graphics.Color(0xFFF1F5F9).copy(alpha = 0.72f)
+                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f),
+                androidx.compose.ui.graphics.Color(0xFFF1F5F9).copy(alpha = 0.65f)
             )
         )
     }
@@ -1115,26 +1147,6 @@ private fun GlassDropletBottomBar(
             animationSpec = spring(dampingRatio = 0.44f, stiffness = Spring.StiffnessMediumLow)
         )
     }
-
-    val infiniteTransition = rememberInfiniteTransition(label = "navDropletBreath")
-    val bubbleGlow by infiniteTransition.animateFloat(
-        initialValue = 0.22f,
-        targetValue = 0.42f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1700, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "navBubbleGlow"
-    )
-    val lensPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.283185f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "navLensPhase"
-    )
 
     BoxWithConstraints(
         modifier = modifier
@@ -1163,73 +1175,93 @@ private fun GlassDropletBottomBar(
             label = "navDropletXPx"
         )
 
+        val lensCenterX = animatedXPx + tabWidthPx * 0.5f
+        val lensCenterY = innerHeightPx * 0.5f
+
+        val containerRefractionModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val shader = remember { RuntimeShader(BOTTOM_BAR_REFRACTION_AGSL) }
+            shader.setFloatUniform("uCenter", lensCenterX, lensCenterY)
+            shader.setFloatUniform(
+                "uHalfSize",
+                tabWidthPx * 0.5f * dropletStretchX.value,
+                innerHeightPx * 0.5f * dropletSquashY.value
+            )
+            shader.setFloatUniform("uStrength", shineFactor)
+            val effect = RenderEffect.createRuntimeShaderEffect(shader, "content")
+            Modifier.graphicsLayer {
+                renderEffect = effect.asComposeRenderEffect()
+            }
+        } else {
+            Modifier
+        }
+
         Box(
             modifier = Modifier
-                .offset { IntOffset(animatedXPx.roundToInt(), 0) }
-                .width(tabWidthDp)
-                .fillMaxHeight()
-                .graphicsLayer {
-                    scaleX = dropletStretchX.value
-                    scaleY = dropletSquashY.value
-                }
-                .lensDistortionEffect(
-                    timeSeconds = lensPhase,
-                    widthPx = tabWidthPx,
-                    heightPx = innerHeightPx,
-                    cornerRadiusDp = 24f
-                )
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = (bubbleGlow * shineFactor).coerceAtMost(0.58f)),
-                            palette.blue.copy(alpha = 0.38f),
-                            palette.blueAccent.copy(alpha = 0.14f)
-                        ),
-                        radius = (tabWidthPx * 0.72f).coerceAtLeast(64f)
-                    )
-                )
-                .border(
-                    1.dp,
-                    Brush.verticalGradient(
-                        listOf(
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f),
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.20f),
-                            palette.blueAccent.copy(alpha = 0.50f)
-                        )
-                    ),
-                    RoundedCornerShape(24.dp)
-                )
-        )
-
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .then(containerRefractionModifier)
         ) {
-            tabs.forEachIndexed { idx, title ->
-                val isSelected = idx == selectedIndex
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(24.dp))
-                        .jellyDropletPress { onSelect(idx) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = title,
-                        color = if (isSelected) androidx.compose.ui.graphics.Color.White else palette.text,
-                        fontSize = (13.5 * fontScale).sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.graphicsLayer {
-                            if (isSelected) {
-                                scaleX = 1.08f
-                                scaleY = 0.94f
-                            }
-                        }
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(animatedXPx.roundToInt(), 0) }
+                    .width(tabWidthDp)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        scaleX = dropletStretchX.value
+                        scaleY = dropletSquashY.value
+                    }
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                androidx.compose.ui.graphics.Color.Transparent,
+                                palette.blueAccent.copy(alpha = (0.10f * shineFactor).coerceAtMost(0.22f))
+                            ),
+                            radius = (tabWidthPx * 0.65f).coerceAtLeast(48f)
+                        )
                     )
+                    .border(
+                        1.dp,
+                        Brush.verticalGradient(
+                            listOf(
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.75f * shineFactor).coerceAtMost(0.95f)),
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f),
+                                palette.blueAccent.copy(alpha = 0.42f)
+                            )
+                        ),
+                        RoundedCornerShape(24.dp)
+                    )
+            )
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabs.forEachIndexed { idx, title ->
+                    val isSelected = idx == selectedIndex
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(24.dp))
+                            .jellyDropletPress { onSelect(idx) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = title,
+                            color = if (isSelected) androidx.compose.ui.graphics.Color.White else palette.text,
+                            fontSize = (13.5 * fontScale).sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.graphicsLayer {
+                                if (isSelected) {
+                                    scaleX = 1.12f
+                                    scaleY = 1.06f
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
