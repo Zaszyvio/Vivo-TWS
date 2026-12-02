@@ -116,8 +116,8 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private const val LOCAL_VERSION_CODE = 4
-private const val LOCAL_VERSION_NAME = "v1.1.1"
+private const val LOCAL_VERSION_CODE = 5
+private const val LOCAL_VERSION_NAME = "v1.1.2"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk"
 private const val PREFS_NAME = "vivo_liquid_store_v1"
