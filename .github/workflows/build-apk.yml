@@ -33,7 +33,8 @@ jobs:
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
         run: |
-          echo "$SIGNING_KEY_BASE64" | base64 -d > /tmp/vivo-release.keystore
+          echo "$SIGNING_KEY_BASE64" | tr -d '[:space:]' | base64 -d > /tmp/vivo-release.keystore
+          ls -lh /tmp/vivo-release.keystore
 
       - name: Build Debug APK
         env:
@@ -41,7 +42,7 @@ jobs:
           ANDROID_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           ANDROID_KEYALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleDebug
+        run: ./gradlew :app:assembleDebug --no-configuration-cache
 
       - name: Copy APK to repository root
         run: |
