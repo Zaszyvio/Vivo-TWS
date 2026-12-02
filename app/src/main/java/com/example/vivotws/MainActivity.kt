@@ -88,7 +88,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
@@ -545,10 +544,11 @@ private fun normalizeStockCategory(rawCat: String?, modelName: String = ""): Str
     }
 }
 
+@Composable
 private fun Modifier.jellyDropletPress(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null
-): Modifier = composed {
+): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
@@ -569,7 +569,7 @@ private fun Modifier.jellyDropletPress(
         label = "jellyScaleY"
     )
 
-    this
+    return this
         .graphicsLayer {
             this.scaleX = scaleX
             this.scaleY = scaleY
@@ -1250,8 +1250,8 @@ private fun SlidingDropletSelectorRow(
                             isDragging = true
                             val startX = if (safeSelected >= 0) safeSelected * stepPx else 0f
                             dragPosPx = startX
-                            settleOffsetPx.snapTo(startX)
                             scope.launch {
+                                settleOffsetPx.snapTo(startX)
                                 stretchX.animateTo(
                                     1.20f,
                                     animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow)
@@ -1274,8 +1274,8 @@ private fun SlidingDropletSelectorRow(
                             }
                             val snappedPos = snappedIdx * stepPx
                             isDragging = false
-                            settleOffsetPx.snapTo(snappedPos)
                             scope.launch {
+                                settleOffsetPx.snapTo(snappedPos)
                                 stretchX.animateTo(
                                     1f,
                                     animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow)
@@ -1296,8 +1296,8 @@ private fun SlidingDropletSelectorRow(
                                 snappedIdx = (0 until count).firstOrNull { it !in disabledIndices } ?: snappedIdx
                             }
                             isDragging = false
-                            settleOffsetPx.snapTo(snappedIdx * stepPx)
                             scope.launch {
+                                settleOffsetPx.snapTo(snappedIdx * stepPx)
                                 stretchX.animateTo(1f)
                                 squashY.animateTo(1f)
                             }
@@ -1656,7 +1656,6 @@ fun VivoLiquidGlassApp(
         )
     }
 
-    // 每位员工的自选 Off（0..6 对应 Mon..Sun，默认不同天错开）与固定 Off（0..6，默认 -1 未设）
     val customOffDays = remember {
         mutableStateMapOf(
             0 to prefs.getInt("custom_off_0", 0),
@@ -1667,8 +1666,8 @@ fun VivoLiquidGlassApp(
     }
     val fixedOffDays = remember {
         mutableStateMapOf(
-            0 to prefs.getInt("fixed_off_0", 3), // Thu
-            1 to prefs.getInt("fixed_off_1", 5), // Sat
+            0 to prefs.getInt("fixed_off_0", 3),
+            1 to prefs.getInt("fixed_off_1", 5),
             2 to prefs.getInt("fixed_off_2", -1),
             3 to prefs.getInt("fixed_off_3", -1)
         )
@@ -1677,10 +1676,10 @@ fun VivoLiquidGlassApp(
     var activeStaff by remember { mutableIntStateOf(0) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
-    var autoScheduleScope by remember { mutableIntStateOf(1) } // 0: 日, 1: 周, 2: 月
-    var offSelectionMode by remember { mutableIntStateOf(0) } // 0: 自选Off, 1: 固定Off
+    var autoScheduleScope by remember { mutableIntStateOf(1) }
+    var offSelectionMode by remember { mutableIntStateOf(0) }
     var showOffPickerDialog by remember { mutableStateOf(false) }
-    var clearScope by remember { mutableIntStateOf(0) } // 0: 日, 1: 周, 2: 月
+    var clearScope by remember { mutableIntStateOf(0) }
     var editingSummary by remember { mutableStateOf<DayRosterSummary?>(null) }
 
     val shifts = remember {
@@ -1700,7 +1699,7 @@ fun VivoLiquidGlassApp(
     }
 
     var stockSearch by remember { mutableStateOf("") }
-    var stockCatFilter by remember { mutableStateOf("ALL") } // ALL, X, V, Y, Accessory
+    var stockCatFilter by remember { mutableStateOf("ALL") }
     var newModel by remember { mutableStateOf("") }
     var newColor by remember { mutableStateOf("") }
     var newCategory by remember { mutableStateOf("X") }
@@ -1897,12 +1896,6 @@ fun VivoLiquidGlassApp(
         }
     }
 
-    /**
-     * 一键排班：
-     * - 仅当有 2 名有效员工时，某人 offday 另一人可安排 full day（两人同一天班次不相同）
-     * - 有 3 名或以上有效员工时，不安排 full day，错开早班/晚班/休息，允许其中两人部分天同班次
-     * - 结合自选Off / 固定Off，每位员工每周安排 1 天 offday
-     */
     fun assignAutoSchedule(scopeIdx: Int, anchor: LocalDate) {
         val activePool = (0..3)
             .map { idx -> idx to (staffNames[idx]?.trim() ?: "") }
@@ -1937,7 +1930,6 @@ fun VivoLiquidGlassApp(
             val dowOffset = (d.dayOfWeek.value - 1).coerceIn(0, 6)
             val weekSeed = ((d.toEpochDay() / 7L) % 7L).toInt().coerceIn(0, 6)
 
-            // 先确定当天每位员工的班次（不含两人店里的 full day 补位）
             val dayAssignments = mutableListOf<Pair<Int, String>>()
             candidates.forEachIndexed { cIdx, (staffIdx, _) ->
                 val configuredOff = if (offSelectionMode == 1) {
@@ -1952,17 +1944,14 @@ fun VivoLiquidGlassApp(
                 val code = if (isOff) {
                     "offday"
                 } else if (staffCount <= 2) {
-                    // 两人店：错开早班 / 晚班
                     if ((cIdx + dIdx) % 2 == 0) "早班" else "晚班"
                 } else {
-                    // 三人及以上店：不使用 full day，错开早班/晚班，允许部分天两人同班次
                     val slot = (cIdx + dIdx + weekSeed) % 3
                     if (slot == 0) "早班" else "晚班"
                 }
                 dayAssignments.add(staffIdx to code)
             }
 
-            // 仅当两人店且其中一人 offday 时，另一人安排 full day（两人不同班次）
             if (staffCount == 2) {
                 val firstOff = dayAssignments[0].second == "offday"
                 val secondOff = dayAssignments[1].second == "offday"
