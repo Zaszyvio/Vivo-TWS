@@ -120,8 +120,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-private const val LOCAL_VERSION_CODE = 6
-private const val LOCAL_VERSION_NAME = "v1.2.0"
+private const val LOCAL_VERSION_CODE = 5
+private const val LOCAL_VERSION_NAME = "v1.1.2"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk"
 private const val PREFS_NAME = "vivo_liquid_store_v1"
@@ -1058,12 +1058,11 @@ private fun SlidingDropletSelectorRow(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-modifier = Modifier.graphicsLayer {
-    if (distortTextOnSelect && isSelected) {
-        scaleX = 1.07f
-        scaleY = 0.94f
-    }
-}
+                        modifier = Modifier.graphicsLayer {
+                            if (distortTextOnSelect && isSelected) {
+                                scaleX = 1.07f
+                                scaleY = 0.94f
+                            }
                         }
                     )
                 }
@@ -1224,12 +1223,12 @@ private fun GlassDropletBottomBar(
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false,
-modifier = Modifier.graphicsLayer {
-    if (isSelected) {
-        scaleX = 1.08f
-        scaleY = 0.94f
-    }
-}
+                        modifier = Modifier.graphicsLayer {
+                            if (isSelected) {
+                                scaleX = 1.08f
+                                scaleY = 0.94f
+                            }
+                        }
                     )
                 }
             }
