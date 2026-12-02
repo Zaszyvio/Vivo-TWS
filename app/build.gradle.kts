@@ -15,13 +15,33 @@ android {
         versionName = "1.1.0"
     }
 
+    signingConfigs {
+        create("unified") {
+            val storeFilePath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (!storeFilePath.isNullOrBlank()) {
+                storeFile = file(storeFilePath)
+                storePassword = System.getenv("ANDROID_STORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            val cfg = signingConfigs.getByName("unified")
+            if (cfg.storeFile != null) {
+                signingConfig = cfg
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            val cfg = signingConfigs.getByName("unified")
+            signingConfig = if (cfg.storeFile != null) cfg else signingConfigs.getByName("debug")
         }
     }
 
