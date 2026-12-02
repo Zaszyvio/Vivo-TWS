@@ -101,6 +101,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -122,8 +123,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-private const val LOCAL_VERSION_CODE = 11
-private const val LOCAL_VERSION_NAME = "v1.6.0"
+private const val LOCAL_VERSION_CODE = 12
+private const val LOCAL_VERSION_NAME = "v1.6.1"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk"
 private const val PREFS_NAME = "vivo_liquid_store_v1"
@@ -546,7 +547,6 @@ private fun normalizeStockCategory(rawCat: String?, modelName: String = ""): Str
         c.equals("V", true) || c.contains("V系列", true) -> "V"
         c.equals("Y", true) || c.contains("Y系列", true) -> "Y"
         c.equals("Accessory", true) || c.contains("acc", true) || c.contains("tws", true) || c.contains("配件", true) -> "Accessory"
-        // 优先按型号名识别，避免旧缓存把 X Fold 5 标记成 Phone 后被误判
         mLower.contains("x fold") || mLower.contains("xflip") || mLower.contains("x flip") ||
             Regex("(^|[\\s/_-])x\\s*\\d*", RegexOption.IGNORE_CASE).containsMatchIn(mLower) -> "X"
         Regex("(^|[\\s/_-])v\\s*\\d+", RegexOption.IGNORE_CASE).containsMatchIn(mLower) -> "V"
@@ -1170,6 +1170,103 @@ private fun shiftBadgeStyle(code: String): Triple<androidx.compose.ui.graphics.C
         "AL" -> Triple(androidx.compose.ui.graphics.Color(0x4D10B981), androidx.compose.ui.graphics.Color.White, "AL")
         "UL" -> Triple(androidx.compose.ui.graphics.Color(0x4D8B5CF6), androidx.compose.ui.graphics.Color.White, "UL")
         else -> Triple(androidx.compose.ui.graphics.Color(0x4D3B82F6), androidx.compose.ui.graphics.Color.White, code)
+    }
+}
+
+@Composable
+private fun FrostedGlassModal(
+    title: String,
+    palette: LiquidPalette,
+    glassOpacity: Float,
+    fontScale: Float,
+    dropletStrength: Float,
+    confirmText: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit = onDismiss,
+    dismissText: String? = null,
+    onDismissAction: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val gAlpha = glassOpacity.coerceIn(0.35f, 1f)
+    val sheen = dropletStrength.coerceIn(0.2f, 1.5f)
+    val modalBg = if (palette.isDark) {
+        Brush.verticalGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color(0xFF1A202C).copy(alpha = (0.76f * gAlpha).coerceIn(0.35f, 0.88f)),
+                androidx.compose.ui.graphics.Color(0xFF0B0E14).copy(alpha = (0.82f * gAlpha).coerceIn(0.40f, 0.92f))
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.82f * gAlpha).coerceIn(0.45f, 0.92f)),
+                androidx.compose.ui.graphics.Color(0xFFE2E8F0).copy(alpha = (0.76f * gAlpha).coerceIn(0.40f, 0.88f))
+            )
+        )
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(modalBg)
+                .border(
+                    1.2.dp,
+                    Brush.verticalGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color.White.copy(alpha = (0.52f * sheen * gAlpha).coerceIn(0.18f, 0.72f)),
+                            palette.surfaceBorder.copy(alpha = (0.45f * gAlpha).coerceIn(0.15f, 0.70f))
+                        )
+                    ),
+                    RoundedCornerShape(24.dp)
+                )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.09f * sheen * gAlpha).coerceIn(0.02f, 0.16f)),
+                                androidx.compose.ui.graphics.Color.Transparent
+                            )
+                        )
+                    )
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = title,
+                    color = palette.text,
+                    fontSize = (17 * fontScale).sp,
+                    fontWeight = FontWeight.Bold
+                )
+                content()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (dismissText != null && onDismissAction != null) {
+                        TextButton(onClick = onDismissAction) {
+                            Text(dismissText, color = palette.muted, fontSize = (13.5 * fontScale).sp)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    GlassActionButton(
+                        text = confirmText,
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        sheenStrength = dropletStrength,
+                        emphasized = true,
+                        compact = true,
+                        onClick = onConfirm
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -2317,7 +2414,6 @@ fun VivoLiquidGlassApp(
                                         )
 
                                         Spacer(Modifier.height(12.dp))
-                                        // 分组 1：一键排班 + 自选/固定 Off
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -2390,7 +2486,6 @@ fun VivoLiquidGlassApp(
                                         }
 
                                         Spacer(Modifier.height(8.dp))
-                                        // 分组 2：日/周/月 清除
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -2580,7 +2675,6 @@ fun VivoLiquidGlassApp(
                                     }
                                 }
                             } else if (targetTab == 1) {
-                                // 卡片 1：新增 Stock（独立分开）
                                 item(key = "stock_add_card") {
                                     GlassCard(palette, glassOpacity, dropletStrength) {
                                         Text(
@@ -2662,7 +2756,6 @@ fun VivoLiquidGlassApp(
                                     }
                                 }
 
-                                // 卡片 2：库存筛选与搜索（独立分开）
                                 item(key = "stock_filter_card") {
                                     GlassCard(palette, glassOpacity, dropletStrength) {
                                         Text(
@@ -2774,8 +2867,7 @@ fun VivoLiquidGlassApp(
                                             ) {
                                                 updateStockItem(
                                                     item.copy(
-                                                        stock = item.stock + 1,
-                                                        sold = (item.sold - 1).coerceAtLeast(0)
+                                                        stock = (item.stock - 1).coerceAtLeast(0)
                                                     )
                                                 )
                                             }
@@ -2811,7 +2903,6 @@ fun VivoLiquidGlassApp(
                                     }
                                 }
                             } else {
-                                // 设置页极简分组：主题 & 语言
                                 item(key = "settings_theme_lang_card") {
                                     GlassCard(palette, glassOpacity, dropletStrength) {
                                         Text(
@@ -2869,7 +2960,6 @@ fun VivoLiquidGlassApp(
                                     }
                                 }
 
-                                // 人员名单
                                 item(key = "settings_staff_card") {
                                     GlassCard(palette, glassOpacity, dropletStrength) {
                                         Text(
@@ -2908,7 +2998,6 @@ fun VivoLiquidGlassApp(
                                     }
                                 }
 
-                                // Google Sheets 同步（放在设置页）
                                 item(key = "settings_sheet_card") {
                                     GlassCard(palette, glassOpacity, dropletStrength) {
                                         Row(
@@ -2989,7 +3078,6 @@ fun VivoLiquidGlassApp(
                                     }
                                 }
 
-                                // 更新、链接/二维码、维护与日志入口
                                 item(key = "settings_tools_card") {
                                     GlassCard(palette, glassOpacity, dropletStrength) {
                                         Text(
@@ -3098,302 +3186,295 @@ fun VivoLiquidGlassApp(
                 )
 
                 if (showAdjustDialog) {
-                    AlertDialog(
-                        onDismissRequest = { showAdjustDialog = false },
-                        title = { Text(ui.a11yTitle) },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("${ui.glassOpacityLabel}: ${(glassOpacity * 100).toInt()}%", fontSize = 13.sp)
-                                Slider(
-                                    value = glassOpacity,
-                                    onValueChange = { glassOpacity = it },
-                                    onValueChangeFinished = { persistAll() },
-                                    valueRange = 0.25f..1f
-                                )
-                                Text("${ui.dropletScaleLabel}: ${(dropletStrength * 100).toInt()}%", fontSize = 13.sp)
-                                Slider(
-                                    value = dropletStrength,
-                                    onValueChange = { dropletStrength = it },
-                                    onValueChangeFinished = { persistAll() },
-                                    valueRange = 0.2f..1.5f
-                                )
-                                Text("${ui.fontScaleLabel}: ${(fontScale * 100).toInt()}%", fontSize = 13.sp)
-                                Slider(
-                                    value = fontScale,
-                                    onValueChange = { fontScale = it },
-                                    onValueChangeFinished = { persistAll() },
-                                    valueRange = 0.85f..1.25f
-                                )
-                            }
-                        },
-                        confirmButton = {
-                            TextButton(onClick = { showAdjustDialog = false }) {
-                                Text(ui.confirmBtn)
-                            }
+                    FrostedGlassModal(
+                        title = ui.a11yTitle,
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = ui.confirmBtn,
+                        onDismiss = { showAdjustDialog = false }
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("${ui.glassOpacityLabel}: ${(glassOpacity * 100).toInt()}%", fontSize = 13.sp, color = palette.text)
+                            Slider(
+                                value = glassOpacity,
+                                onValueChange = { glassOpacity = it },
+                                onValueChangeFinished = { persistAll() },
+                                valueRange = 0.25f..1f
+                            )
+                            Text("${ui.dropletScaleLabel}: ${(dropletStrength * 100).toInt()}%", fontSize = 13.sp, color = palette.text)
+                            Slider(
+                                value = dropletStrength,
+                                onValueChange = { dropletStrength = it },
+                                onValueChangeFinished = { persistAll() },
+                                valueRange = 0.2f..1.5f
+                            )
+                            Text("${ui.fontScaleLabel}: ${(fontScale * 100).toInt()}%", fontSize = 13.sp, color = palette.text)
+                            Slider(
+                                value = fontScale,
+                                onValueChange = { fontScale = it },
+                                onValueChangeFinished = { persistAll() },
+                                valueRange = 0.85f..1.25f
+                            )
                         }
-                    )
+                    }
                 }
 
                 if (showLinkQrDialog) {
-                    AlertDialog(
-                        onDismissRequest = { showLinkQrDialog = false },
-                        title = { Text(ui.qrTitle) },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                LiquidInput(
-                                    value = apkQrUrl,
-                                    onValueChange = { apkQrUrl = it },
-                                    placeholder = ui.apkUrlPlaceholder,
+                    FrostedGlassModal(
+                        title = ui.qrTitle,
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = ui.confirmBtn,
+                        onDismiss = { showLinkQrDialog = false }
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LiquidInput(
+                                value = apkQrUrl,
+                                onValueChange = { apkQrUrl = it },
+                                placeholder = ui.apkUrlPlaceholder,
+                                palette = palette,
+                                fontScale = 1f
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                GlassActionButton(
+                                    text = ui.genQrBtn,
                                     palette = palette,
-                                    fontScale = 1f
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    GlassActionButton(
-                                        text = ui.genQrBtn,
-                                        palette = palette,
-                                        glassOpacity = glassOpacity,
-                                        fontScale = 1f,
-                                        sheenStrength = dropletStrength,
-                                        emphasized = true,
-                                        compact = true,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        apkQrUrl = sanitizeApkUrl(apkQrUrl)
-                                        persistAll(pushCloud = false)
-                                        fetchQrBitmap(apkQrUrl) { bmp -> qrBitmap = bmp }
-                                    }
-                                    GlassActionButton(
-                                        text = ui.directDownloadBtn,
-                                        palette = palette,
-                                        glassOpacity = glassOpacity,
-                                        fontScale = 1f,
-                                        sheenStrength = dropletStrength,
-                                        compact = true,
-                                        modifier = Modifier.weight(1f)
-                                    ) { openApkDownload(apkQrUrl) }
+                                    glassOpacity = glassOpacity,
+                                    fontScale = 1f,
+                                    sheenStrength = dropletStrength,
+                                    emphasized = true,
+                                    compact = true,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    apkQrUrl = sanitizeApkUrl(apkQrUrl)
+                                    persistAll(pushCloud = false)
+                                    fetchQrBitmap(apkQrUrl) { bmp -> qrBitmap = bmp }
                                 }
-                                if (qrBitmap != null) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(androidx.compose.ui.graphics.Color.White)
-                                            .padding(10.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Image(
-                                            bitmap = qrBitmap!!.asImageBitmap(),
-                                            contentDescription = "QR",
-                                            modifier = Modifier.size(150.dp)
-                                        )
-                                        Text(
-                                            text = apkQrUrl,
-                                            fontSize = 10.sp,
-                                            color = androidx.compose.ui.graphics.Color(0xFF0F172A),
-                                            textAlign = TextAlign.Center
-                                        )
-                                    }
-                                }
+                                GlassActionButton(
+                                    text = ui.directDownloadBtn,
+                                    palette = palette,
+                                    glassOpacity = glassOpacity,
+                                    fontScale = 1f,
+                                    sheenStrength = dropletStrength,
+                                    compact = true,
+                                    modifier = Modifier.weight(1f)
+                                ) { openApkDownload(apkQrUrl) }
                             }
-                        },
-                        confirmButton = {
-                            TextButton(onClick = { showLinkQrDialog = false }) {
-                                Text(ui.confirmBtn)
+                            if (qrBitmap != null) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(androidx.compose.ui.graphics.Color.White)
+                                        .padding(10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Image(
+                                        bitmap = qrBitmap!!.asImageBitmap(),
+                                        contentDescription = "QR",
+                                        modifier = Modifier.size(150.dp)
+                                    )
+                                    Text(
+                                        text = apkQrUrl,
+                                        fontSize = 10.sp,
+                                        color = androidx.compose.ui.graphics.Color(0xFF0F172A),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             }
                         }
-                    )
+                    }
                 }
 
                 if (showCrashDialog) {
-                    AlertDialog(
-                        onDismissRequest = { showCrashDialog = false },
-                        title = { Text(ui.crashLogTitle) },
-                        text = {
-                            Text(
-                                text = lastCrashLog.ifBlank { ui.crashLogEmpty },
-                                fontSize = 12.sp
-                            )
+                    FrostedGlassModal(
+                        title = ui.crashLogTitle,
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = ui.copyLogBtn,
+                        onDismiss = { showCrashDialog = false },
+                        onConfirm = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText(ui.crashLogTitle, lastCrashLog.ifBlank { "-" }))
+                            Toast.makeText(context, ui.copyLogBtn, Toast.LENGTH_SHORT).show()
                         },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText(ui.crashLogTitle, lastCrashLog.ifBlank { "-" }))
-                                Toast.makeText(context, ui.copyLogBtn, Toast.LENGTH_SHORT).show()
-                            }) { Text(ui.copyLogBtn) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = {
-                                lastCrashLog = ""
-                                prefs.edit().remove(KEY_LAST_CRASH).apply()
-                                showCrashDialog = false
-                            }) { Text(ui.clearLogBtn) }
+                        dismissText = ui.clearLogBtn,
+                        onDismissAction = {
+                            lastCrashLog = ""
+                            prefs.edit().remove(KEY_LAST_CRASH).apply()
+                            showCrashDialog = false
                         }
-                    )
+                    ) {
+                        Text(
+                            text = lastCrashLog.ifBlank { ui.crashLogEmpty },
+                            fontSize = 12.sp,
+                            color = palette.text
+                        )
+                    }
                 }
 
                 if (showOffPickerDialog) {
                     val isFixedMode = offSelectionMode == 1
-                    AlertDialog(
-                        onDismissRequest = { showOffPickerDialog = false },
-                        title = {
-                            Text(if (isFixedMode) ui.offModeFixed else ui.offModeVaried)
-                        },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                (0..3).forEach { sIdx ->
-                                    val sName = staffNames[sIdx]?.trim().takeUnless { it.isNullOrEmpty() } ?: "Staff $sIdx"
-                                    val chosenIdx = if (isFixedMode) {
-                                        fixedOffDays[sIdx] ?: -1
-                                    } else {
-                                        customOffDays[sIdx] ?: ((sIdx * 2) % 7)
-                                    }
-                                    val takenByOthers = if (isFixedMode) {
-                                        (0..3).filter { other -> other != sIdx }.mapNotNull { other ->
-                                            val d = fixedOffDays[other] ?: -1
-                                            if (d in 0..6) d else null
-                                        }.toSet()
-                                    } else {
-                                        emptySet()
-                                    }
+                    FrostedGlassModal(
+                        title = if (isFixedMode) ui.offModeFixed else ui.offModeVaried,
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = ui.confirmBtn,
+                        onDismiss = { showOffPickerDialog = false }
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            (0..3).forEach { sIdx ->
+                                val sName = staffNames[sIdx]?.trim().takeUnless { it.isNullOrEmpty() } ?: "Staff $sIdx"
+                                val chosenIdx = if (isFixedMode) {
+                                    fixedOffDays[sIdx] ?: -1
+                                } else {
+                                    customOffDays[sIdx] ?: ((sIdx * 2) % 7)
+                                }
+                                val takenByOthers = if (isFixedMode) {
+                                    (0..3).filter { other -> other != sIdx }.mapNotNull { other ->
+                                        val d = fixedOffDays[other] ?: -1
+                                        if (d in 0..6) d else null
+                                    }.toSet()
+                                } else {
+                                    emptySet()
+                                }
 
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(
-                                            text = "$sName: ${if (chosenIdx in 0..6) WEEK_SHORT_NAMES[chosenIdx] else ui.unassigned}",
-                                            fontSize = (12.5 * fontScale).sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        SlidingDropletSelectorRow(
-                                            items = WEEK_SHORT_NAMES,
-                                            selectedIndex = chosenIdx,
-                                            onSelect = { dayIdx ->
-                                                if (isFixedMode) {
-                                                    if (dayIdx !in takenByOthers) {
-                                                        fixedOffDays[sIdx] = if (fixedOffDays[sIdx] == dayIdx) -1 else dayIdx
-                                                        persistAll(pushCloud = false)
-                                                    }
-                                                } else {
-                                                    customOffDays[sIdx] = dayIdx
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "$sName: ${if (chosenIdx in 0..6) WEEK_SHORT_NAMES[chosenIdx] else ui.unassigned}",
+                                        fontSize = (12.5 * fontScale).sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.text
+                                    )
+                                    SlidingDropletSelectorRow(
+                                        items = WEEK_SHORT_NAMES,
+                                        selectedIndex = chosenIdx,
+                                        onSelect = { dayIdx ->
+                                            if (isFixedMode) {
+                                                if (dayIdx !in takenByOthers) {
+                                                    fixedOffDays[sIdx] = if (fixedOffDays[sIdx] == dayIdx) -1 else dayIdx
                                                     persistAll(pushCloud = false)
                                                 }
-                                            },
-                                            palette = palette,
-                                            glassOpacity = glassOpacity,
-                                            fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
-                                            dropletStrength = dropletStrength,
-                                            heightDp = 32,
-                                            distortTextOnSelect = true,
-                                            disabledIndices = takenByOthers
-                                        )
-                                    }
+                                            } else {
+                                                customOffDays[sIdx] = dayIdx
+                                                persistAll(pushCloud = false)
+                                            }
+                                        },
+                                        palette = palette,
+                                        glassOpacity = glassOpacity,
+                                        fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
+                                        dropletStrength = dropletStrength,
+                                        heightDp = 32,
+                                        distortTextOnSelect = true,
+                                        disabledIndices = takenByOthers
+                                    )
                                 }
                             }
-                        },
-                        confirmButton = {
-                            TextButton(onClick = { showOffPickerDialog = false }) {
-                                Text(ui.confirmBtn)
-                            }
                         }
-                    )
+                    }
                 }
 
                 val dayToEdit = editingSummary
                 if (dayToEdit != null) {
                     val targetDateObj = LocalDate.parse(dayToEdit.dateStr)
-                    AlertDialog(
-                        onDismissRequest = { editingSummary = null },
-                        title = {
-                            Text("${ui.modifyScheduleBtn} · ${dayToEdit.shortDay} (${dayToEdit.shortDate})")
-                        },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                (0..3).forEach { sIdx ->
-                                    val sName = staffNames[sIdx]?.trim().takeUnless { it.isNullOrEmpty() } ?: "Staff $sIdx"
-                                    val curVal = shifts["${sIdx}_$targetDateObj"] ?: ""
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(
-                                            text = "$sName: ${curVal.ifBlank { ui.unassigned }}",
-                                            fontSize = (12.5 * fontScale).sp,
-                                            fontWeight = FontWeight.SemiBold
+                    FrostedGlassModal(
+                        title = "${ui.modifyScheduleBtn} · ${dayToEdit.shortDay} (${dayToEdit.shortDate})",
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = ui.confirmBtn,
+                        onDismiss = { editingSummary = null }
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            (0..3).forEach { sIdx ->
+                                val sName = staffNames[sIdx]?.trim().takeUnless { it.isNullOrEmpty() } ?: "Staff $sIdx"
+                                val curVal = shifts["${sIdx}_$targetDateObj"] ?: ""
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "$sName: ${curVal.ifBlank { ui.unassigned }}",
+                                        fontSize = (12.5 * fontScale).sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.text
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        val quickShifts = listOf(
+                                            "full day" to ui.shiftFull,
+                                            "早班" to ui.shiftMorning,
+                                            "晚班" to ui.shiftNight,
+                                            "offday" to ui.shiftOff,
+                                            "MC" to ui.shiftMc,
+                                            "AL" to ui.shiftAl,
+                                            "UL" to ui.shiftUl,
+                                            "" to "-"
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            val quickShifts = listOf(
-                                                "full day" to ui.shiftFull,
-                                                "早班" to ui.shiftMorning,
-                                                "晚班" to ui.shiftNight,
-                                                "offday" to ui.shiftOff,
-                                                "MC" to ui.shiftMc,
-                                                "AL" to ui.shiftAl,
-                                                "UL" to ui.shiftUl,
-                                                "" to "-"
-                                            )
-                                            quickShifts.forEach { (codeVal, shortTxt) ->
-                                                val isActive = curVal == codeVal
-                                                GlassActionButton(
-                                                    text = shortTxt,
-                                                    palette = palette,
-                                                    glassOpacity = glassOpacity,
-                                                    fontScale = (fontScale * 0.85f).coerceAtLeast(0.78f),
-                                                    sheenStrength = dropletStrength,
-                                                    emphasized = isActive,
-                                                    compact = true,
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    setShiftOnDate(sIdx, targetDateObj, codeVal)
-                                                }
+                                        quickShifts.forEach { (codeVal, shortTxt) ->
+                                            val isActive = curVal == codeVal
+                                            GlassActionButton(
+                                                text = shortTxt,
+                                                palette = palette,
+                                                glassOpacity = glassOpacity,
+                                                fontScale = (fontScale * 0.85f).coerceAtLeast(0.78f),
+                                                sheenStrength = dropletStrength,
+                                                emphasized = isActive,
+                                                compact = true,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                setShiftOnDate(sIdx, targetDateObj, codeVal)
                                             }
                                         }
                                     }
                                 }
                             }
-                        },
-                        confirmButton = {
-                            TextButton(onClick = { editingSummary = null }) {
-                                Text(ui.confirmBtn)
-                            }
                         }
-                    )
+                    }
                 }
 
                 if (showUpdateDialog && availableUpdate != null) {
                     val info = availableUpdate!!
-                    AlertDialog(
-                        onDismissRequest = { showUpdateDialog = false },
-                        title = { Text(info.versionName) },
-                        text = {
-                            Text(info.notes.ifBlank { "${info.versionName} (${info.versionCode})" })
-                        },
-                        confirmButton = {
-                            Button(
-                                onClick = { startInAppUpdate(info) },
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.blue)
-                            ) {
-                                Text(ui.checkUpdateBtn, color = androidx.compose.ui.graphics.Color.White)
-                            }
-                        },
-                        dismissButton = {
-                            OutlinedButton(onClick = { showUpdateDialog = false }) {
-                                Text(ui.confirmBtn)
-                            }
-                        }
-                    )
+                    FrostedGlassModal(
+                        title = info.versionName,
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = ui.checkUpdateBtn,
+                        onDismiss = { showUpdateDialog = false },
+                        onConfirm = { startInAppUpdate(info) },
+                        dismissText = ui.confirmBtn,
+                        onDismissAction = { showUpdateDialog = false }
+                    ) {
+                        Text(
+                            info.notes.ifBlank { "${info.versionName} (${info.versionCode})" },
+                            color = palette.text
+                        )
+                    }
                 }
 
                 if (showReleaseNotes) {
-                    AlertDialog(
-                        onDismissRequest = { showReleaseNotes = false },
-                        title = { Text(ui.releaseNotesBtn) },
-                        text = {
-                            Text(
-                                availableUpdate?.notes?.takeIf { it.isNotBlank() }
-                                    ?: "$LOCAL_VERSION_NAME ($LOCAL_VERSION_CODE)"
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(onClick = { showReleaseNotes = false }) {
-                                Text(ui.confirmBtn)
-                            }
-                        }
-                    )
+                    FrostedGlassModal(
+                        title = ui.releaseNotesBtn,
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = ui.confirmBtn,
+                        onDismiss = { showReleaseNotes = false }
+                    ) {
+                        Text(
+                            availableUpdate?.notes?.takeIf { it.isNotBlank() }
+                                ?: "$LOCAL_VERSION_NAME ($LOCAL_VERSION_CODE)",
+                            color = palette.text
+                        )
+                    }
                 }
             }
         }
