@@ -115,8 +115,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-private const val LOCAL_VERSION_CODE = 8
-private const val LOCAL_VERSION_NAME = "v1.3.0"
+private const val LOCAL_VERSION_CODE = 9
+private const val LOCAL_VERSION_NAME = "v1.4.0"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk"
 private const val PREFS_NAME = "vivo_liquid_store_v1"
@@ -216,11 +216,18 @@ private data class UiStrings(
     val shiftMorning: String,
     val shiftNight: String,
     val shiftOff: String,
-    val clearDay: String,
+    val shiftMc: String,
+    val shiftAl: String,
+    val shiftUl: String,
+    val clearLabel: String,
     val autoScheduleLabel: String,
     val scopeDay: String,
     val scopeWeek: String,
     val scopeMonth: String,
+    val ruleStandard: String,
+    val ruleWeeklyOneOff: String,
+    val offModeVaried: String,
+    val offModeFixed: String,
     val weekOverviewTitle: String,
     val copyWeekBtn: String,
     val makeScheduleImgBtn: String,
@@ -291,11 +298,18 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         shiftMorning = "Morning",
         shiftNight = "Night",
         shiftOff = "Off",
-        clearDay = "Clear Day",
+        shiftMc = "MC",
+        shiftAl = "AL",
+        shiftUl = "UL",
+        clearLabel = "Clear",
         autoScheduleLabel = "Auto Schedule",
         scopeDay = "Day",
         scopeWeek = "Week",
         scopeMonth = "Month",
+        ruleStandard = "Cycle",
+        ruleWeeklyOneOff = "1 Off/Wk",
+        offModeVaried = "Varied",
+        offModeFixed = "Fixed",
         weekOverviewTitle = "Weekly Roster",
         copyWeekBtn = "Copy Text",
         makeScheduleImgBtn = "Make Image",
@@ -304,7 +318,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         morningLabel = "Morning",
         nightLabel = "Night",
         monthStatsTitle = "Monthly Stats (%s)",
-        monthWorkOffFmt = "Work: %d d · Off: %d d",
+        monthWorkOffFmt = "Work: %d d · Off/Leave: %d d",
         sheetSyncTitle = "Google Sheets Sync",
         sheetPlaceholder = "Google Apps Script URL (https://script.google.com/...)",
         saveBtn = "Save",
@@ -364,11 +378,18 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         shiftMorning = "Pagi",
         shiftNight = "Malam",
         shiftOff = "Cuti",
-        clearDay = "Kosongkan",
+        shiftMc = "MC",
+        shiftAl = "AL",
+        shiftUl = "UL",
+        clearLabel = "Padam",
         autoScheduleLabel = "Jadual Auto",
         scopeDay = "Hari",
         scopeWeek = "Minggu",
         scopeMonth = "Bulan",
+        ruleStandard = "Kitaran",
+        ruleWeeklyOneOff = "1 Off/Mgg",
+        offModeVaried = "Berbeza",
+        offModeFixed = "Tetap",
         weekOverviewTitle = "Ringkasan Mingguan",
         copyWeekBtn = "Salin Teks",
         makeScheduleImgBtn = "Jana Imej",
@@ -437,11 +458,18 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         shiftMorning = "早班",
         shiftNight = "晚班",
         shiftOff = "休息",
-        clearDay = "清除当天",
+        shiftMc = "MC",
+        shiftAl = "AL",
+        shiftUl = "UL",
+        clearLabel = "清除",
         autoScheduleLabel = "一键排班",
         scopeDay = "日",
         scopeWeek = "周",
         scopeMonth = "月",
+        ruleStandard = "常规轮班",
+        ruleWeeklyOneOff = "每周1天Off",
+        offModeVaried = "自选错开",
+        offModeFixed = "固定星期",
         weekOverviewTitle = "周排班总览",
         copyWeekBtn = "复制周表",
         makeScheduleImgBtn = "制作时间表",
@@ -494,7 +522,7 @@ private fun Modifier.jellyDropletPress(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val scaleX by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 1.13f else 1f,
+        targetValue = if (isPressed && enabled) 1.14f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -502,7 +530,7 @@ private fun Modifier.jellyDropletPress(
         label = "jellyScaleX"
     )
     val scaleY by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.87f else 1f,
+        targetValue = if (isPressed && enabled) 0.86f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -1095,13 +1123,19 @@ private fun shiftBadgeStyle(code: String): Triple<androidx.compose.ui.graphics.C
         "晚班" -> Triple(androidx.compose.ui.graphics.Color(0x4D6366F1), androidx.compose.ui.graphics.Color(0xFFE0E7FF), "晚班")
         "full day" -> Triple(androidx.compose.ui.graphics.Color(0x4D0EA5E9), androidx.compose.ui.graphics.Color.White, "Full")
         "offday" -> Triple(androidx.compose.ui.graphics.Color(0x3894A3B8), androidx.compose.ui.graphics.Color.White, "Off")
-        "unpaid leave" -> Triple(androidx.compose.ui.graphics.Color(0x3864748B), androidx.compose.ui.graphics.Color(0xFFE2E8F0), "无薪")
-        "annual leave" -> Triple(androidx.compose.ui.graphics.Color(0x4DFFFFFF), androidx.compose.ui.graphics.Color.White, "年假")
+        "MC" -> Triple(androidx.compose.ui.graphics.Color(0x4DF59E0B), androidx.compose.ui.graphics.Color.White, "MC")
+        "AL" -> Triple(androidx.compose.ui.graphics.Color(0x4D10B981), androidx.compose.ui.graphics.Color.White, "AL")
+        "UL" -> Triple(androidx.compose.ui.graphics.Color(0x4D8B5CF6), androidx.compose.ui.graphics.Color.White, "UL")
+        "unpaid leave" -> Triple(androidx.compose.ui.graphics.Color(0x4D8B5CF6), androidx.compose.ui.graphics.Color.White, "UL")
+        "annual leave" -> Triple(androidx.compose.ui.graphics.Color(0x4D10B981), androidx.compose.ui.graphics.Color.White, "AL")
         "training" -> Triple(androidx.compose.ui.graphics.Color(0x4D38BDF8), androidx.compose.ui.graphics.Color.White, "培训")
         else -> Triple(androidx.compose.ui.graphics.Color(0x4D3B82F6), androidx.compose.ui.graphics.Color.White, code)
     }
 }
 
+/**
+ * 统一果冻水滴选择组件：支持点按与左右滑动，拖拽时紧跟手指不回弹旧格，松手直接吸附到停靠格。
+ */
 @Composable
 private fun SlidingDropletSelectorRow(
     items: List<String>,
@@ -1112,36 +1146,31 @@ private fun SlidingDropletSelectorRow(
     fontScale: Float,
     dropletStrength: Float,
     heightDp: Int = 36,
+    cornerRadiusDp: Int = 13,
+    capsuleRadiusDp: Int = 10,
     distortTextOnSelect: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val scope = rememberCoroutineScope()
     val shineFactor = dropletStrength.coerceIn(0.2f, 1.5f)
     val stretchX = remember { Animatable(1f) }
     val squashY = remember { Animatable(1f) }
+    val settleOffsetPx = remember { Animatable(0f) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragPosPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
-
-    LaunchedEffect(selectedIndex) {
-        if (selectedIndex >= 0) {
-            stretchX.snapTo(1.14f)
-            squashY.snapTo(0.88f)
-            stretchX.animateTo(
-                1f,
-                animationSpec = spring(dampingRatio = 0.40f, stiffness = Spring.StiffnessMediumLow)
-            )
-            squashY.animateTo(
-                1f,
-                animationSpec = spring(dampingRatio = 0.44f, stiffness = Spring.StiffnessMediumLow)
-            )
-        }
-    }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(heightDp.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .background(palette.surfaceSoft.copy(alpha = (0.12f * glassOpacity).coerceIn(0.03f, 0.35f)))
-            .border(1.dp, palette.surfaceBorder.copy(alpha = (0.35f * glassOpacity).coerceIn(0.12f, 0.65f)), RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(cornerRadiusDp.dp))
+            .background(palette.surfaceSoft.copy(alpha = (0.14f * glassOpacity).coerceIn(0.04f, 0.36f)))
+            .border(
+                1.dp,
+                palette.surfaceBorder.copy(alpha = (0.38f * glassOpacity).coerceIn(0.14f, 0.68f)),
+                RoundedCornerShape(cornerRadiusDp.dp)
+            )
             .padding(3.dp)
     ) {
         val count = items.size.coerceAtLeast(1)
@@ -1151,84 +1180,188 @@ private fun SlidingDropletSelectorRow(
         val totalInnerWidthPx = (constraints.maxWidth.toFloat() - innerPadPx).coerceAtLeast(1f)
         val itemWidthPx = ((totalInnerWidthPx - spacingPx * (count - 1)) / count).coerceAtLeast(1f)
         val itemWidthDp = with(density) { itemWidthPx.toDp() }
-        val safeIndex = selectedIndex.coerceIn(0, count - 1)
-        val targetOffsetPx = safeIndex * (itemWidthPx + spacingPx)
+        val stepPx = (itemWidthPx + spacingPx).coerceAtLeast(1f)
+        val maxOffsetPx = ((count - 1) * stepPx).coerceAtLeast(0f)
+        val safeSelected = selectedIndex.coerceIn(-1, count - 1)
+        val targetOffsetPx = if (safeSelected >= 0) safeSelected * stepPx else 0f
 
-        val animatedOffsetPx by animateFloatAsState(
-            targetValue = targetOffsetPx,
-            animationSpec = spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessLow),
-            label = "chipOffsetPx"
-        )
-
-        if (selectedIndex >= 0) {
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(animatedOffsetPx.roundToInt(), 0) }
-                    .width(itemWidthDp)
-                    .fillMaxHeight()
-                    .graphicsLayer {
-                        scaleX = stretchX.value
-                        scaleY = squashY.value
-                    }
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.22f * shineFactor * glassOpacity).coerceAtMost(0.42f)),
-                                palette.blue.copy(alpha = (0.34f * glassOpacity).coerceIn(0.08f, 0.55f)),
-                                palette.blueAccent.copy(alpha = (0.12f * glassOpacity).coerceIn(0.04f, 0.25f))
-                            ),
-                            radius = (itemWidthPx * 0.65f).coerceAtLeast(48f)
-                        )
-                    )
-                    .border(
-                        1.dp,
-                        Brush.verticalGradient(
-                            listOf(
-                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.85f * shineFactor * glassOpacity).coerceIn(0.2f, 0.95f)),
-                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.22f * glassOpacity).coerceIn(0.05f, 0.45f)),
-                                palette.blueAccent.copy(alpha = (0.50f * glassOpacity).coerceIn(0.12f, 0.75f))
-                            )
-                        ),
-                        RoundedCornerShape(10.dp)
-                    )
-            )
+        LaunchedEffect(safeSelected, targetOffsetPx) {
+            if (!isDragging) {
+                settleOffsetPx.snapTo(targetOffsetPx)
+                stretchX.snapTo(1.13f)
+                squashY.snapTo(0.89f)
+                stretchX.animateTo(
+                    1f,
+                    animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow)
+                )
+                squashY.animateTo(
+                    1f,
+                    animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
+                )
+            }
         }
 
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items.forEachIndexed { idx, label ->
-                val isSelected = idx == selectedIndex
-                val textColor by animateColorAsState(
-                    targetValue = if (isSelected) androidx.compose.ui.graphics.Color.White else palette.text,
-                    label = "chipLabelColor"
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(10.dp))
-                        .jellyDropletPress { onSelect(idx) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = textColor,
-                        fontSize = (11.5 * fontScale).sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer {
-                            if (distortTextOnSelect && isSelected) {
-                                scaleX = 1.09f
-                                scaleY = 0.94f
+        val renderedOffsetPx = if (isDragging) {
+            dragPosPx.coerceIn(0f, maxOffsetPx)
+        } else {
+            settleOffsetPx.value.coerceIn(0f, maxOffsetPx)
+        }
+
+        val hoverIdx = if (count > 1) {
+            (renderedOffsetPx / stepPx).roundToInt().coerceIn(0, count - 1)
+        } else {
+            0
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(count, stepPx, maxOffsetPx, safeSelected) {
+                    if (count <= 1) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            isDragging = true
+                            val startX = if (safeSelected >= 0) safeSelected * stepPx else 0f
+                            dragPosPx = startX
+                            scope.launch {
+                                settleOffsetPx.snapTo(startX)
+                                stretchX.animateTo(
+                                    1.20f,
+                                    animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow)
+                                )
+                                squashY.animateTo(
+                                    0.83f,
+                                    animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow)
+                                )
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val nextPos = (dragPosPx + dragAmount).coerceIn(0f, maxOffsetPx)
+                            dragPosPx = nextPos
+                            scope.launch {
+                                settleOffsetPx.snapTo(nextPos)
+                            }
+                        },
+                        onDragEnd = {
+                            val finalPos = dragPosPx.coerceIn(0f, maxOffsetPx)
+                            val snappedIdx = (finalPos / stepPx).roundToInt().coerceIn(0, count - 1)
+                            val snappedPos = snappedIdx * stepPx
+                            isDragging = false
+                            scope.launch {
+                                settleOffsetPx.snapTo(snappedPos)
+                                stretchX.animateTo(
+                                    1f,
+                                    animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow)
+                                )
+                                squashY.animateTo(
+                                    1f,
+                                    animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
+                                )
+                            }
+                            if (snappedIdx != safeSelected) {
+                                onSelect(snappedIdx)
+                            }
+                        },
+                        onDragCancel = {
+                            val curPos = dragPosPx.coerceIn(0f, maxOffsetPx)
+                            val snappedIdx = (curPos / stepPx).roundToInt().coerceIn(0, count - 1)
+                            isDragging = false
+                            scope.launch {
+                                settleOffsetPx.snapTo(snappedIdx * stepPx)
+                                stretchX.animateTo(1f)
+                                squashY.animateTo(1f)
+                            }
+                            if (snappedIdx != safeSelected) {
+                                onSelect(snappedIdx)
                             }
                         }
                     )
+                }
+        ) {
+            if (safeSelected >= 0 || isDragging) {
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(renderedOffsetPx.roundToInt(), 0) }
+                        .width(itemWidthDp)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = stretchX.value
+                            scaleY = squashY.value
+                        }
+                        .clip(RoundedCornerShape(capsuleRadiusDp.dp))
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    androidx.compose.ui.graphics.Color.White.copy(
+                                        alpha = (0.24f * shineFactor * glassOpacity).coerceIn(0.06f, 0.44f)
+                                    ),
+                                    palette.blue.copy(alpha = (0.36f * glassOpacity).coerceIn(0.10f, 0.56f)),
+                                    palette.blueAccent.copy(alpha = (0.14f * glassOpacity).coerceIn(0.04f, 0.26f))
+                                ),
+                                radius = (itemWidthPx * 0.65f).coerceAtLeast(48f)
+                            )
+                        )
+                        .border(
+                            1.1.dp,
+                            Brush.verticalGradient(
+                                listOf(
+                                    androidx.compose.ui.graphics.Color.White.copy(
+                                        alpha = (0.86f * shineFactor * glassOpacity).coerceIn(0.22f, 0.96f)
+                                    ),
+                                    androidx.compose.ui.graphics.Color.White.copy(
+                                        alpha = (0.22f * glassOpacity).coerceIn(0.05f, 0.45f)
+                                    ),
+                                    palette.blueAccent.copy(
+                                        alpha = (0.52f * glassOpacity).coerceIn(0.14f, 0.78f)
+                                    )
+                                )
+                            ),
+                            RoundedCornerShape(capsuleRadiusDp.dp)
+                        )
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEachIndexed { idx, label ->
+                    val isHighlighted = if (isDragging) idx == hoverIdx else idx == safeSelected
+                    val textColor by animateColorAsState(
+                        targetValue = if (isHighlighted) androidx.compose.ui.graphics.Color.White else palette.text,
+                        label = "chipLabelColor"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(capsuleRadiusDp.dp))
+                            .jellyDropletPress {
+                                scope.launch {
+                                    settleOffsetPx.snapTo(idx * stepPx)
+                                }
+                                onSelect(idx)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = textColor,
+                            fontSize = (11.5 * fontScale).sp,
+                            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.graphicsLayer {
+                                if (distortTextOnSelect && isHighlighted) {
+                                    scaleX = 1.09f
+                                    scaleY = 0.94f
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -1246,46 +1379,23 @@ private fun GlassDropletBottomBar(
     dropletStrength: Float,
     modifier: Modifier = Modifier
 ) {
-    val scope = rememberCoroutineScope()
-    val shineFactor = dropletStrength.coerceIn(0.2f, 1.5f)
-    val dropletStretchX = remember { Animatable(1f) }
-    val dropletSquashY = remember { Animatable(1f) }
-    var isDraggingDroplet by remember { mutableStateOf(false) }
-    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
-    val density = LocalDensity.current
-
     val barBg = if (palette.isDark) {
         Brush.verticalGradient(
             listOf(
-                androidx.compose.ui.graphics.Color(0xFF121212).copy(alpha = (0.72f * glassOpacity).coerceIn(0.18f, 0.92f)),
-                androidx.compose.ui.graphics.Color(0xFF050505).copy(alpha = (0.84f * glassOpacity).coerceIn(0.22f, 0.96f))
+                androidx.compose.ui.graphics.Color(0xFF141414).copy(alpha = (0.76f * glassOpacity).coerceIn(0.20f, 0.94f)),
+                androidx.compose.ui.graphics.Color(0xFF060606).copy(alpha = (0.88f * glassOpacity).coerceIn(0.24f, 0.98f))
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.82f * glassOpacity).coerceIn(0.22f, 0.96f)),
-                androidx.compose.ui.graphics.Color(0xFFE2E8F0).copy(alpha = (0.76f * glassOpacity).coerceIn(0.20f, 0.92f))
+                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.84f * glassOpacity).coerceIn(0.24f, 0.96f)),
+                androidx.compose.ui.graphics.Color(0xFFE2E8F0).copy(alpha = (0.78f * glassOpacity).coerceIn(0.20f, 0.92f))
             )
         )
     }
 
-    LaunchedEffect(selectedIndex) {
-        if (!isDraggingDroplet) {
-            dropletStretchX.snapTo(1.18f)
-            dropletSquashY.snapTo(0.84f)
-            dropletStretchX.animateTo(
-                1f,
-                animationSpec = spring(dampingRatio = 0.38f, stiffness = Spring.StiffnessMediumLow)
-            )
-            dropletSquashY.animateTo(
-                1f,
-                animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow)
-            )
-        }
-    }
-
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(60.dp)
@@ -1296,163 +1406,22 @@ private fun GlassDropletBottomBar(
                 palette.surfaceBorder.copy(alpha = (0.45f * glassOpacity).coerceIn(0.15f, 0.80f)),
                 RoundedCornerShape(30.dp)
             )
-            .padding(5.dp)
+            .padding(2.dp)
     ) {
-        val count = tabs.size.coerceAtLeast(1)
-        val (gapPx, innerPadPx) = with(density) {
-            Pair(6.dp.toPx(), 10.dp.toPx())
-        }
-        val innerWidthPx = (constraints.maxWidth.toFloat() - innerPadPx).coerceAtLeast(1f)
-        val tabWidthPx = ((innerWidthPx - gapPx * (count - 1)) / count).coerceAtLeast(1f)
-        val tabWidthDp = with(density) { tabWidthPx.toDp() }
-        val stepPx = (tabWidthPx + gapPx).coerceAtLeast(1f)
-        val maxOffsetPx = ((count - 1) * stepPx).coerceAtLeast(0f)
-        val safeIndex = selectedIndex.coerceIn(0, count - 1)
-        val targetXPx = safeIndex * stepPx
-
-        val springXPx by animateFloatAsState(
-            targetValue = targetXPx,
-            animationSpec = spring(dampingRatio = 0.54f, stiffness = Spring.StiffnessLow),
-            label = "navDropletXPx"
+        SlidingDropletSelectorRow(
+            items = tabs,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            palette = palette,
+            glassOpacity = glassOpacity,
+            fontScale = (fontScale * 1.12f).coerceIn(0.95f, 1.45f),
+            dropletStrength = dropletStrength,
+            heightDp = 56,
+            cornerRadiusDp = 28,
+            capsuleRadiusDp = 25,
+            distortTextOnSelect = true,
+            modifier = Modifier.fillMaxSize()
         )
-
-        val currentDropletXPx = if (isDraggingDroplet) {
-            dragOffsetPx.coerceIn(0f, maxOffsetPx)
-        } else {
-            springXPx
-        }
-
-        val activeIndexFloat = (currentDropletXPx / stepPx).coerceIn(0f, (count - 1).toFloat())
-        val hoveredIndex = activeIndexFloat.roundToInt().coerceIn(0, count - 1)
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(count, stepPx, maxOffsetPx, selectedIndex) {
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            isDraggingDroplet = true
-                            dragOffsetPx = selectedIndex.coerceIn(0, count - 1) * stepPx
-                            scope.launch {
-                                dropletStretchX.animateTo(
-                                    1.22f,
-                                    animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
-                                )
-                                dropletSquashY.animateTo(
-                                    0.82f,
-                                    animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
-                                )
-                            }
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            dragOffsetPx = (dragOffsetPx + dragAmount).coerceIn(0f, maxOffsetPx)
-                        },
-                        onDragEnd = {
-                            val snapped = (dragOffsetPx / stepPx).roundToInt().coerceIn(0, count - 1)
-                            isDraggingDroplet = false
-                            scope.launch {
-                                dropletStretchX.animateTo(
-                                    1f,
-                                    animationSpec = spring(dampingRatio = 0.40f, stiffness = Spring.StiffnessMediumLow)
-                                )
-                                dropletSquashY.animateTo(
-                                    1f,
-                                    animationSpec = spring(dampingRatio = 0.44f, stiffness = Spring.StiffnessMediumLow)
-                                )
-                            }
-                            if (snapped != selectedIndex) {
-                                onSelect(snapped)
-                            }
-                        },
-                        onDragCancel = {
-                            isDraggingDroplet = false
-                            scope.launch {
-                                dropletStretchX.animateTo(1f)
-                                dropletSquashY.animateTo(1f)
-                            }
-                        }
-                    )
-                }
-        ) {
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(currentDropletXPx.roundToInt(), 0) }
-                    .width(tabWidthDp)
-                    .fillMaxHeight()
-                    .graphicsLayer {
-                        scaleX = dropletStretchX.value
-                        scaleY = dropletSquashY.value
-                    }
-                    .clip(RoundedCornerShape(25.dp))
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                androidx.compose.ui.graphics.Color.White.copy(
-                                    alpha = (0.24f * shineFactor * glassOpacity).coerceIn(0.06f, 0.45f)
-                                ),
-                                palette.blue.copy(
-                                    alpha = (0.34f * glassOpacity).coerceIn(0.10f, 0.55f)
-                                ),
-                                palette.blueAccent.copy(
-                                    alpha = (0.12f * glassOpacity).coerceIn(0.04f, 0.25f)
-                                )
-                            ),
-                            radius = (tabWidthPx * 0.68f).coerceAtLeast(48f)
-                        )
-                    )
-                    .border(
-                        1.2.dp,
-                        Brush.verticalGradient(
-                            listOf(
-                                androidx.compose.ui.graphics.Color.White.copy(
-                                    alpha = (0.88f * shineFactor * glassOpacity).coerceIn(0.25f, 0.96f)
-                                ),
-                                androidx.compose.ui.graphics.Color.White.copy(
-                                    alpha = (0.24f * glassOpacity).coerceIn(0.06f, 0.45f)
-                                ),
-                                palette.blueAccent.copy(
-                                    alpha = (0.55f * glassOpacity).coerceIn(0.15f, 0.80f)
-                                )
-                            )
-                        ),
-                        RoundedCornerShape(25.dp)
-                    )
-            )
-
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                tabs.forEachIndexed { idx, title ->
-                    val isHighlighted = if (isDraggingDroplet) idx == hoveredIndex else idx == selectedIndex
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(25.dp))
-                            .jellyDropletPress { onSelect(idx) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = title,
-                            color = if (isHighlighted) androidx.compose.ui.graphics.Color.White else palette.text,
-                            fontSize = (13.5 * fontScale).sp,
-                            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.graphicsLayer {
-                                if (isHighlighted) {
-                                    scaleX = 1.13f
-                                    scaleY = 1.07f
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1664,6 +1633,10 @@ fun VivoLiquidGlassApp(
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
     var autoScheduleScope by remember { mutableIntStateOf(1) } // 0: 日, 1: 周, 2: 月
+    var autoScheduleRule by remember { mutableIntStateOf(1) } // 0: 常规轮班, 1: 每周1天Off
+    var weeklyOffMode by remember { mutableIntStateOf(0) } // 0: 自选错开不同天, 1: 固定星期
+    var fixedOffDowIndex by remember { mutableIntStateOf(3) } // 0..6 对应 Mon..Sun，默认 Thu(3)
+    var clearScope by remember { mutableIntStateOf(0) } // 0: 日, 1: 周, 2: 月
     var editingSummary by remember { mutableStateOf<DayRosterSummary?>(null) }
 
     val shifts = remember {
@@ -1841,6 +1814,41 @@ fun VivoLiquidGlassApp(
         setShiftOnDate(activeStaff, selectedDate, code)
     }
 
+    fun clearShiftsByScope(scopeIdx: Int, anchor: LocalDate) {
+        val targetDates: List<LocalDate> = when (scopeIdx) {
+            0 -> listOf(anchor)
+            2 -> {
+                val ym = YearMonth.from(anchor)
+                (1..ym.lengthOfMonth()).map { day -> ym.atDay(day) }
+            }
+            else -> {
+                val monday = anchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                (0..6).map { offset -> monday.plusDays(offset.toLong()) }
+            }
+        }
+        val editor = prefs.edit()
+        targetDates.forEach { d ->
+            for (staffIdx in 0..3) {
+                val key = "${staffIdx}_$d"
+                shifts.remove(key)
+                editor.remove("shift_$key")
+            }
+        }
+        editor.apply()
+        val scopeName = when (scopeIdx) {
+            0 -> ui.scopeDay
+            2 -> ui.scopeMonth
+            else -> ui.scopeWeek
+        }
+        rosterHint = "${ui.clearLabel} · $scopeName (${targetDates.size})"
+        Toast.makeText(context, rosterHint, Toast.LENGTH_SHORT).show()
+        if (autoSyncCloud && sheetUrl.trim().isNotEmpty()) {
+            pushGoogleSheetData(sheetUrl, stocks, shifts, staffNames) { _, msg ->
+                stockSyncMsg = msg
+            }
+        }
+    }
+
     fun assignAutoSchedule(scopeIdx: Int, anchor: LocalDate) {
         val activePool = (0..3)
             .map { idx -> idx to (staffNames[idx]?.trim() ?: "") }
@@ -1865,14 +1873,46 @@ fun VivoLiquidGlassApp(
             }
         }
 
-        val codes = listOf("full day", "早班", "晚班", "offday")
+        val workCodes = listOf("full day", "早班", "晚班")
         val editor = prefs.edit()
-        targetDates.forEachIndexed { dIdx, d ->
-            candidates.forEachIndexed { cIdx, (staffIdx, _) ->
-                val picked = codes[(cIdx + dIdx + d.dayOfMonth) % codes.size]
-                val key = "${staffIdx}_$d"
-                shifts[key] = picked
-                editor.putString("shift_$key", picked)
+
+        if (autoScheduleRule == 1) {
+            // 每周 1 天 Off：按周分组，每位员工每周严格 1 天 offday
+            val byWeek = targetDates.groupBy { it.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
+            byWeek.forEach { (monday, weekDays) ->
+                val sortedDays = weekDays.sorted()
+                candidates.forEachIndexed { cIdx, (staffIdx, _) ->
+                    val offDowOffset = if (weeklyOffMode == 1) {
+                        fixedOffDowIndex.coerceIn(0, 6)
+                    } else {
+                        // 自选错开：同周内不同员工/不同周尽量错开不同天
+                        val weekIndex = ((monday.toEpochDay() / 7L) % 7L).toInt().coerceIn(0, 6)
+                        (cIdx * 2 + weekIndex) % 7
+                    }
+                    val targetOffDate = monday.plusDays(offDowOffset.toLong())
+
+                    sortedDays.forEachIndexed { dIdx, d ->
+                        val isOffDay = (scopeIdx == 0 && d == anchor) || (d == targetOffDate)
+                        val picked = if (isOffDay) {
+                            "offday"
+                        } else {
+                            workCodes[(cIdx + dIdx + d.dayOfMonth) % workCodes.size]
+                        }
+                        val key = "${staffIdx}_$d"
+                        shifts[key] = picked
+                        editor.putString("shift_$key", picked)
+                    }
+                }
+            }
+        } else {
+            val codes = listOf("full day", "早班", "晚班", "offday")
+            targetDates.forEachIndexed { dIdx, d ->
+                candidates.forEachIndexed { cIdx, (staffIdx, _) ->
+                    val picked = codes[(cIdx + dIdx + d.dayOfMonth) % codes.size]
+                    val key = "${staffIdx}_$d"
+                    shifts[key] = picked
+                    editor.putString("shift_$key", picked)
+                }
             }
         }
         editor.apply()
@@ -1932,14 +1972,14 @@ fun VivoLiquidGlassApp(
         (0..3).map { idx ->
             val name = namesSnapshot[idx]?.ifBlank { "Staff $idx" } ?: "Staff $idx"
             var workDays = 0
-            var offDays = 0
+            var offOrLeaveDays = 0
             for (d in 1..currentMonth.lengthOfMonth()) {
                 when (shiftsSnapshot["${idx}_${currentMonth.atDay(d)}"]) {
                     "早班", "晚班", "full day", "FULL", "M", "N", "training" -> workDays++
-                    "offday", "OFF", "annual leave", "unpaid leave" -> offDays++
+                    "offday", "OFF", "MC", "AL", "UL", "annual leave", "unpaid leave" -> offOrLeaveDays++
                 }
             }
-            Triple(name, workDays, offDays)
+            Triple(name, workDays, offOrLeaveDays)
         }
     }
 
@@ -2128,17 +2168,17 @@ fun VivoLiquidGlassApp(
                                         fontSize = (12 * fontScale).sp
                                     )
                                     Spacer(Modifier.height(8.dp))
-                                    val shiftOptions = listOf(
+                                    val mainShiftOptions = listOf(
                                         "full day" to ui.shiftFull,
                                         "早班" to ui.shiftMorning,
                                         "晚班" to ui.shiftNight,
                                         "offday" to ui.shiftOff
                                     )
-                                    val selectedShiftIdx = shiftOptions.indexOfFirst { it.first == curShift }.coerceAtLeast(0)
+                                    val mainSelectedIdx = mainShiftOptions.indexOfFirst { it.first == curShift }
                                     SlidingDropletSelectorRow(
-                                        items = shiftOptions.map { it.second },
-                                        selectedIndex = if (curShift == ui.unassigned) -1 else selectedShiftIdx,
-                                        onSelect = { idx -> setShift(shiftOptions[idx].first) },
+                                        items = mainShiftOptions.map { it.second },
+                                        selectedIndex = mainSelectedIdx,
+                                        onSelect = { idx -> setShift(mainShiftOptions[idx].first) },
                                         palette = palette,
                                         glassOpacity = glassOpacity,
                                         fontScale = fontScale,
@@ -2146,8 +2186,26 @@ fun VivoLiquidGlassApp(
                                         heightDp = 36,
                                         distortTextOnSelect = true
                                     )
+                                    Spacer(Modifier.height(6.dp))
+                                    val leaveOptions = listOf(
+                                        "MC" to ui.shiftMc,
+                                        "AL" to ui.shiftAl,
+                                        "UL" to ui.shiftUl
+                                    )
+                                    val leaveSelectedIdx = leaveOptions.indexOfFirst { it.first == curShift }
+                                    SlidingDropletSelectorRow(
+                                        items = leaveOptions.map { it.second },
+                                        selectedIndex = leaveSelectedIdx,
+                                        onSelect = { idx -> setShift(leaveOptions[idx].first) },
+                                        palette = palette,
+                                        glassOpacity = glassOpacity,
+                                        fontScale = fontScale,
+                                        dropletStrength = dropletStrength,
+                                        heightDp = 34,
+                                        distortTextOnSelect = true
+                                    )
 
-                                    Spacer(Modifier.height(8.dp))
+                                    Spacer(Modifier.height(10.dp))
                                     Text(
                                         text = ui.autoScheduleLabel,
                                         color = palette.text,
@@ -2171,7 +2229,7 @@ fun VivoLiquidGlassApp(
                                             dropletStrength = dropletStrength,
                                             heightDp = 36,
                                             distortTextOnSelect = true,
-                                            modifier = Modifier.weight(1.3f)
+                                            modifier = Modifier.weight(1.25f)
                                         )
                                         GlassActionButton(
                                             text = ui.autoScheduleLabel,
@@ -2185,14 +2243,81 @@ fun VivoLiquidGlassApp(
                                     }
 
                                     Spacer(Modifier.height(6.dp))
-                                    GlassActionButton(
-                                        text = ui.clearDay,
+                                    SlidingDropletSelectorRow(
+                                        items = listOf(ui.ruleStandard, ui.ruleWeeklyOneOff),
+                                        selectedIndex = autoScheduleRule,
+                                        onSelect = { autoScheduleRule = it },
                                         palette = palette,
                                         glassOpacity = glassOpacity,
                                         fontScale = fontScale,
-                                        sheenStrength = dropletStrength,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { setShift("") }
+                                        dropletStrength = dropletStrength,
+                                        heightDp = 34,
+                                        distortTextOnSelect = true
+                                    )
+
+                                    if (autoScheduleRule == 1) {
+                                        Spacer(Modifier.height(6.dp))
+                                        SlidingDropletSelectorRow(
+                                            items = listOf(ui.offModeVaried, ui.offModeFixed),
+                                            selectedIndex = weeklyOffMode,
+                                            onSelect = { weeklyOffMode = it },
+                                            palette = palette,
+                                            glassOpacity = glassOpacity,
+                                            fontScale = fontScale,
+                                            dropletStrength = dropletStrength,
+                                            heightDp = 34,
+                                            distortTextOnSelect = true
+                                        )
+                                        if (weeklyOffMode == 1) {
+                                            Spacer(Modifier.height(6.dp))
+                                            SlidingDropletSelectorRow(
+                                                items = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
+                                                selectedIndex = fixedOffDowIndex,
+                                                onSelect = { fixedOffDowIndex = it },
+                                                palette = palette,
+                                                glassOpacity = glassOpacity,
+                                                fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
+                                                dropletStrength = dropletStrength,
+                                                heightDp = 32,
+                                                distortTextOnSelect = true
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        text = ui.clearLabel,
+                                        color = palette.text,
+                                        fontSize = (12.5 * fontScale).sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        SlidingDropletSelectorRow(
+                                            items = listOf(ui.scopeDay, ui.scopeWeek, ui.scopeMonth),
+                                            selectedIndex = clearScope,
+                                            onSelect = { clearScope = it },
+                                            palette = palette,
+                                            glassOpacity = glassOpacity,
+                                            fontScale = fontScale,
+                                            dropletStrength = dropletStrength,
+                                            heightDp = 36,
+                                            distortTextOnSelect = true,
+                                            modifier = Modifier.weight(1.25f)
+                                        )
+                                        GlassActionButton(
+                                            text = ui.clearLabel,
+                                            palette = palette,
+                                            glassOpacity = glassOpacity,
+                                            fontScale = fontScale,
+                                            sheenStrength = dropletStrength,
+                                            modifier = Modifier.weight(1f)
+                                        ) { clearShiftsByScope(clearScope, selectedDate) }
+                                    }
                                 }
                             }
 
@@ -2632,42 +2757,31 @@ fun VivoLiquidGlassApp(
                                         color = palette.text
                                     )
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                        GlassActionButton(
-                                            text = ui.lightBtn,
-                                            palette = palette,
-                                            glassOpacity = glassOpacity,
-                                            fontScale = fontScale,
-                                            sheenStrength = dropletStrength,
-                                            emphasized = !isDark,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            isDark = false
+                                    SlidingDropletSelectorRow(
+                                        items = listOf(ui.lightBtn, ui.darkBtn),
+                                        selectedIndex = if (isDark) 1 else 0,
+                                        onSelect = { idx ->
+                                            isDark = idx == 1
                                             persistAll(pushCloud = false)
-                                        }
-                                        GlassActionButton(
-                                            text = ui.darkBtn,
-                                            palette = palette,
-                                            glassOpacity = glassOpacity,
-                                            fontScale = fontScale,
-                                            sheenStrength = dropletStrength,
-                                            emphasized = isDark,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            isDark = true
-                                            persistAll(pushCloud = false)
-                                        }
-                                        GlassActionButton(
-                                            text = ui.randomBtn,
-                                            palette = palette,
-                                            glassOpacity = glassOpacity,
-                                            fontScale = fontScale,
-                                            sheenStrength = dropletStrength,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            isDark = Random.nextBoolean()
-                                            persistAll(pushCloud = false)
-                                        }
+                                        },
+                                        palette = palette,
+                                        glassOpacity = glassOpacity,
+                                        fontScale = fontScale,
+                                        dropletStrength = dropletStrength,
+                                        heightDp = 38,
+                                        distortTextOnSelect = true
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    GlassActionButton(
+                                        text = ui.randomBtn,
+                                        palette = palette,
+                                        glassOpacity = glassOpacity,
+                                        fontScale = fontScale,
+                                        sheenStrength = dropletStrength,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        isDark = Random.nextBoolean()
+                                        persistAll(pushCloud = false)
                                     }
                                 }
                             }
@@ -3031,12 +3145,15 @@ fun VivoLiquidGlassApp(
                                             fontSize = (12.5 * fontScale).sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                             val quickShifts = listOf(
                                                 "full day" to ui.shiftFull,
                                                 "早班" to ui.shiftMorning,
                                                 "晚班" to ui.shiftNight,
                                                 "offday" to ui.shiftOff,
+                                                "MC" to ui.shiftMc,
+                                                "AL" to ui.shiftAl,
+                                                "UL" to ui.shiftUl,
                                                 "" to "-"
                                             )
                                             quickShifts.forEach { (codeVal, shortTxt) ->
@@ -3045,7 +3162,7 @@ fun VivoLiquidGlassApp(
                                                     text = shortTxt,
                                                     palette = palette,
                                                     glassOpacity = glassOpacity,
-                                                    fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
+                                                    fontScale = (fontScale * 0.85f).coerceAtLeast(0.78f),
                                                     sheenStrength = dropletStrength,
                                                     emphasized = isActive,
                                                     compact = true,
