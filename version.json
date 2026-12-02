@@ -1,6 +1,6 @@
 {
-  "versionCode": 10,
-  "versionName": "v1.5.0",
+  "versionCode": 11,
+  "versionName": "v1.6.0",
   "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk",
-  "notes": "1. 极简界面与顺滑页面过渡，去掉多余选项\n2. 自选Off / 固定Off 弹窗选星期，固定Off 独占不冲突，2人店与3人+店班次规则分离\n3. 库存新增 X / V / Y 系列与配件分类"
+  "notes": "1. 修复 X Fold 5 归类并新增 iQOO 分类\n2. 排班操作分区更清爽，日历新增 Mon-Sun 星期栏\n3. 库存与新增 Stock 拆分，Google Sheets 与调节/链接/日志移入设置弹窗"
 }
