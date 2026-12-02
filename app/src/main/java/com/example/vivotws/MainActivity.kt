@@ -11,8 +11,6 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.RenderEffect
-import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
@@ -89,7 +87,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -126,54 +123,6 @@ private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio
 private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk"
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-
-private const val BOTTOM_BAR_REFRACTION_AGSL = """
-    uniform shader content;
-    uniform float2 uCenter;
-    uniform float2 uHalfSize;
-    uniform float uStrength;
-
-    half4 main(float2 fragCoord) {
-        float2 d = (fragCoord - uCenter) / max(uHalfSize, float2(1.0));
-        float r2 = dot(d, d);
-        if (r2 < 1.35) {
-            float lensMask = smoothstep(1.25, 0.25, r2);
-            float warp = (1.0 - smoothstep(0.0, 1.05, r2)) * 0.22 * uStrength;
-            float2 sampleCoord = fragCoord - (fragCoord - uCenter) * warp;
-
-            float2 chromaOffset = normalize(d + float2(0.0001)) * (1.8 * uStrength * smoothstep(0.35, 1.0, r2));
-            half r = content.eval(sampleCoord + chromaOffset).r;
-            half g = content.eval(sampleCoord).g;
-            half b = content.eval(sampleCoord - chromaOffset).b;
-            half a = content.eval(sampleCoord).a;
-            half3 refracted = half3(r, g, b);
-
-            float rim = smoothstep(0.68, 0.96, r2) * (1.0 - smoothstep(0.96, 1.12, r2));
-            half3 rimHighlight = half3(0.95, 0.98, 1.0) * half(rim * 0.45 * uStrength);
-            half3 baseCol = content.eval(fragCoord).rgb;
-
-            half3 finalRgb = mix(baseCol, refracted + rimHighlight, half(lensMask * 0.88));
-            return half4(finalRgb, max(a, half(rim * 0.35 * uStrength)));
-        }
-        return content.eval(fragCoord);
-    }
-"""
-
-private const val LENS_REFRACTION_AGSL = """
-    uniform float2 iResolution;
-    uniform float iTime;
-
-    half4 main(float2 fragCoord) {
-        float2 uv = fragCoord / max(iResolution, float2(1.0));
-        float2 centered = uv - 0.5;
-        float dist = length(centered);
-        float wave = sin(uv.y * 28.0 + iTime * 4.2) * 0.015 + cos(uv.x * 22.0 - iTime * 3.5) * 0.012;
-        float edgeRim = smoothstep(0.28, 0.49, dist) * (1.0 - smoothstep(0.49, 0.52, dist));
-        half3 tint = mix(half3(0.16, 0.44, 0.96), half3(0.92, 0.97, 1.0), half(edgeRim));
-        float alpha = clamp(0.12 + edgeRim * 0.38 + abs(wave) * 5.0, 0.10, 0.52);
-        return half4(tint * half(alpha), half(alpha));
-    }
-"""
 
 data class DayRosterSummary(
     val dayLabel: String,
@@ -358,27 +307,6 @@ private fun Modifier.jellyDropletPress(
                 Modifier
             }
         )
-}
-
-private fun Modifier.lensDistortionEffect(
-    timeSeconds: Float,
-    widthPx: Float,
-    heightPx: Float,
-    cornerRadiusDp: Float = 24f
-): Modifier = composed {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && widthPx > 1f && heightPx > 1f) {
-        val shader = remember { RuntimeShader(LENS_REFRACTION_AGSL) }
-        shader.setFloatUniform("iResolution", widthPx, heightPx)
-        shader.setFloatUniform("iTime", timeSeconds)
-        val effect = RenderEffect.createRuntimeShaderEffect(shader, "composable")
-        this
-            .clip(RoundedCornerShape(cornerRadiusDp.dp))
-            .graphicsLayer {
-                renderEffect = effect.asComposeRenderEffect()
-            }
-    } else {
-        this.clip(RoundedCornerShape(cornerRadiusDp.dp))
-    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -979,22 +907,13 @@ private fun SlidingDropletSelectorRow(
 
     val infiniteTransition = rememberInfiniteTransition(label = "chipDropletPulse")
     val coreAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.20f,
-        targetValue = 0.38f,
+        initialValue = 0.16f,
+        targetValue = 0.30f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "chipCoreAlpha"
-    )
-    val shaderTime by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.283185f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "chipShaderTime"
     )
 
     BoxWithConstraints(
@@ -1013,7 +932,6 @@ private fun SlidingDropletSelectorRow(
         val totalInnerWidthPx = (constraints.maxWidth.toFloat() - innerPadPx).coerceAtLeast(1f)
         val itemWidthPx = ((totalInnerWidthPx - spacingPx * (count - 1)) / count).coerceAtLeast(1f)
         val itemWidthDp = with(density) { itemWidthPx.toDp() }
-        val innerHeightPx = (constraints.maxHeight.toFloat() - innerPadPx).coerceAtLeast(1f)
         val safeIndex = selectedIndex.coerceIn(0, count - 1)
         val targetOffsetPx = safeIndex * (itemWidthPx + spacingPx)
 
@@ -1033,18 +951,13 @@ private fun SlidingDropletSelectorRow(
                         scaleX = stretchX.value
                         scaleY = squashY.value
                     }
-                    .lensDistortionEffect(
-                        timeSeconds = shaderTime,
-                        widthPx = itemWidthPx,
-                        heightPx = innerHeightPx,
-                        cornerRadiusDp = 10f
-                    )
+                    .clip(RoundedCornerShape(10.dp))
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                androidx.compose.ui.graphics.Color.White.copy(alpha = (coreAlpha * shineFactor).coerceAtMost(0.55f)),
-                                palette.blue.copy(alpha = 0.36f),
-                                palette.blueAccent.copy(alpha = 0.12f)
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = (coreAlpha * shineFactor).coerceAtMost(0.36f)),
+                                palette.blue.copy(alpha = 0.24f),
+                                palette.blueAccent.copy(alpha = 0.08f)
                             ),
                             radius = (itemWidthPx * 0.65f).coerceAtLeast(48f)
                         )
@@ -1053,8 +966,8 @@ private fun SlidingDropletSelectorRow(
                         1.dp,
                         Brush.verticalGradient(
                             listOf(
-                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.80f),
-                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f),
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.78f * shineFactor).coerceAtMost(0.95f)),
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f),
                                 palette.blueAccent.copy(alpha = 0.45f)
                             )
                         ),
@@ -1092,8 +1005,8 @@ private fun SlidingDropletSelectorRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.graphicsLayer {
                             if (distortTextOnSelect && isSelected) {
-                                scaleX = 1.07f
-                                scaleY = 0.94f
+                                scaleX = 1.08f
+                                scaleY = 0.95f
                             }
                         }
                     )
@@ -1188,9 +1101,9 @@ private fun GlassDropletBottomBar(
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.18f * shineFactor).coerceAtMost(0.32f)),
-                                palette.blue.copy(alpha = 0.28f),
-                                palette.blueAccent.copy(alpha = 0.12f)
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.16f * shineFactor).coerceAtMost(0.28f)),
+                                palette.blue.copy(alpha = 0.22f),
+                                palette.blueAccent.copy(alpha = 0.08f)
                             ),
                             radius = (tabWidthPx * 0.65f).coerceAtLeast(48f)
                         )
@@ -1199,7 +1112,7 @@ private fun GlassDropletBottomBar(
                         1.dp,
                         Brush.verticalGradient(
                             listOf(
-                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.80f * shineFactor).coerceAtMost(0.95f)),
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.82f * shineFactor).coerceAtMost(0.95f)),
                                 androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f),
                                 palette.blueAccent.copy(alpha = 0.45f)
                             )
