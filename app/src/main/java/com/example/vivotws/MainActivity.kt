@@ -1117,15 +1117,15 @@ private fun GlassDropletBottomBar(
     val barBg = if (palette.isDark) {
         Brush.verticalGradient(
             listOf(
-                androidx.compose.ui.graphics.Color(0xFF0A0A0A).copy(alpha = 0.65f),
-                androidx.compose.ui.graphics.Color(0xFF000000).copy(alpha = 0.78f)
+                androidx.compose.ui.graphics.Color(0xFF0A0A0A).copy(alpha = 0.72f),
+                androidx.compose.ui.graphics.Color(0xFF000000).copy(alpha = 0.85f)
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f),
-                androidx.compose.ui.graphics.Color(0xFFF1F5F9).copy(alpha = 0.65f)
+                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f),
+                androidx.compose.ui.graphics.Color(0xFFF1F5F9).copy(alpha = 0.72f)
             )
         )
     }
@@ -1165,7 +1165,6 @@ private fun GlassDropletBottomBar(
         val innerWidthPx = (constraints.maxWidth.toFloat() - innerPadPx).coerceAtLeast(1f)
         val tabWidthPx = ((innerWidthPx - gapPx * (count - 1)) / count).coerceAtLeast(1f)
         val tabWidthDp = with(density) { tabWidthPx.toDp() }
-        val innerHeightPx = (constraints.maxHeight.toFloat() - innerPadPx).coerceAtLeast(1f)
         val safeIndex = selectedIndex.coerceIn(0, count - 1)
         val targetXPx = safeIndex * (tabWidthPx + gapPx)
 
@@ -1175,31 +1174,7 @@ private fun GlassDropletBottomBar(
             label = "navDropletXPx"
         )
 
-        val lensCenterX = animatedXPx + tabWidthPx * 0.5f
-        val lensCenterY = innerHeightPx * 0.5f
-
-        val containerRefractionModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val shader = remember { RuntimeShader(BOTTOM_BAR_REFRACTION_AGSL) }
-            shader.setFloatUniform("uCenter", lensCenterX, lensCenterY)
-            shader.setFloatUniform(
-                "uHalfSize",
-                tabWidthPx * 0.5f * dropletStretchX.value,
-                innerHeightPx * 0.5f * dropletSquashY.value
-            )
-            shader.setFloatUniform("uStrength", shineFactor)
-            val effect = RenderEffect.createRuntimeShaderEffect(shader, "content")
-            Modifier.graphicsLayer {
-                renderEffect = effect.asComposeRenderEffect()
-            }
-        } else {
-            Modifier
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(containerRefractionModifier)
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .offset { IntOffset(animatedXPx.roundToInt(), 0) }
@@ -1213,8 +1188,9 @@ private fun GlassDropletBottomBar(
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                androidx.compose.ui.graphics.Color.Transparent,
-                                palette.blueAccent.copy(alpha = (0.10f * shineFactor).coerceAtMost(0.22f))
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.18f * shineFactor).coerceAtMost(0.32f)),
+                                palette.blue.copy(alpha = 0.28f),
+                                palette.blueAccent.copy(alpha = 0.12f)
                             ),
                             radius = (tabWidthPx * 0.65f).coerceAtLeast(48f)
                         )
@@ -1223,9 +1199,9 @@ private fun GlassDropletBottomBar(
                         1.dp,
                         Brush.verticalGradient(
                             listOf(
-                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.75f * shineFactor).coerceAtMost(0.95f)),
-                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f),
-                                palette.blueAccent.copy(alpha = 0.42f)
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.80f * shineFactor).coerceAtMost(0.95f)),
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f),
+                                palette.blueAccent.copy(alpha = 0.45f)
                             )
                         ),
                         RoundedCornerShape(24.dp)
