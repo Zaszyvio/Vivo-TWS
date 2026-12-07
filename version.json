@@ -1,6 +1,6 @@
 {
-  "versionCode": 18,
-  "versionName": "v1.12.0",
+  "versionCode": 19,
+  "versionName": "v1.13.0",
   "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/main/vivo-store-latest.apk",
-  "notes": "升级至 AGP 9.1.1 / API 37 并集成 PrismalAGSL 液态玻璃折射效果。"
+  "notes": "v1.13.0：保留全部排班/库存/表格同步功能，支持液态玻璃连续滑块调节，新增单店长锁定限制与右上角连点10次密码解锁页。"
 }
