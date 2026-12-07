@@ -40,7 +40,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,7 +93,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -134,8 +132,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 20
-private const val LOCAL_VERSION_NAME = "v1.14.0"
+private const val LOCAL_VERSION_CODE = 21
+private const val LOCAL_VERSION_NAME = "v1.14.1"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/main/vivo-store-latest.apk"
@@ -186,36 +184,12 @@ private enum class StockPageMode {
     ACCESSORIES
 }
 
-private enum class TransparencyStage {
-    OPAQUE_SOLID,
-    FROSTED_TRANSLUCENT,
-    DROPLET_REFRACTION
-}
-
-private fun resolveTransparencyStage(opacity: Float): TransparencyStage {
-    val v = opacity.coerceIn(0f, 1f)
-    return when {
-        v < 0.34f -> TransparencyStage.OPAQUE_SOLID
-        v < 0.68f -> TransparencyStage.FROSTED_TRANSLUCENT
-        else -> TransparencyStage.DROPLET_REFRACTION
-    }
-}
-
-private fun transparencyStageLabel(stage: TransparencyStage, lang: String): String = when (stage) {
-    TransparencyStage.OPAQUE_SOLID -> when (lang) {
-        "en" -> "Opaque Solid"
-        "ms" -> "Warna Padu"
-        else -> "不透明 · 纯色"
-    }
-    TransparencyStage.FROSTED_TRANSLUCENT -> when (lang) {
-        "en" -> "Frosted Glass"
-        "ms" -> "Kaca Kabur"
-        else -> "半透明 · 毛玻璃"
-    }
-    TransparencyStage.DROPLET_REFRACTION -> when (lang) {
-        "en" -> "Water Droplet"
-        "ms" -> "Biasan Titisan"
-        else -> "全透明 · 水滴折射"
+private fun glassModeLabel(opacity: Float, lang: String): String {
+    val pct = (opacity.coerceIn(0f, 1f) * 100).roundToInt()
+    return when (lang) {
+        "en" -> "Glass $pct%"
+        "ms" -> "Kaca $pct%"
+        else -> "玻璃通透度 $pct%"
     }
 }
 
@@ -368,8 +342,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         deleteBtn = "Delete",
         themeModeTitle = "Theme & Background",
         lightBtn = "Light",
-        darkBtn = "Black",
-        openAdjustBtn = "Liquid Glass Slider",
+        darkBtn = "Pure Black",
+        openAdjustBtn = "Glass Slider",
         staffTitle = "Staff (4)",
         saveStaff = "Save Staff",
         sheetSyncTitle = "Google Sheet Sync",
@@ -385,9 +359,9 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         clearCacheBtn = "Clear Cache",
         resetStockBtn = "Reset Stock",
         confirmBtn = "OK",
-        a11yTitle = "Liquid Glass & UI Slider",
-        glassOpacityLabel = "Liquid Glass Level",
-        dropletScaleLabel = "Droplet Refraction",
+        a11yTitle = "Glass & Font Slider",
+        glassOpacityLabel = "Glass Clarity",
+        dropletScaleLabel = "Edge Highlight",
         fontScaleLabel = "Font Scale",
         qrTitle = "APK QR & Link",
         apkUrlPlaceholder = "APK URL",
@@ -463,8 +437,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         deleteBtn = "Padam",
         themeModeTitle = "Tema & Latar Belakang",
         lightBtn = "Cerah",
-        darkBtn = "Hitam",
-        openAdjustBtn = "Pelaras Kaca Cecair",
+        darkBtn = "Hitam Tulen",
+        openAdjustBtn = "Pelaras Kaca",
         staffTitle = "Staf (4)",
         saveStaff = "Simpan Staf",
         sheetSyncTitle = "Segerak Google Sheet",
@@ -480,9 +454,9 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         clearCacheBtn = "Bersih Cache",
         resetStockBtn = "Reset Stok",
         confirmBtn = "OK",
-        a11yTitle = "Pelaras Kaca Cecair & Saiz",
-        glassOpacityLabel = "Tahap Kaca Cecair",
-        dropletScaleLabel = "Biasan Titisan",
+        a11yTitle = "Pelaras Kaca & Fon",
+        glassOpacityLabel = "Kejernihan Kaca",
+        dropletScaleLabel = "Kilauan Tepi",
         fontScaleLabel = "Saiz Fon",
         qrTitle = "QR & Pautan APK",
         apkUrlPlaceholder = "URL APK",
@@ -556,10 +530,10 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         plusOneBtn = "+1",
         minusOneBtn = "-1",
         deleteBtn = "删除",
-        themeModeTitle = "主题与背景照片",
+        themeModeTitle = "主题与背景",
         lightBtn = "浅色",
         darkBtn = "纯黑",
-        openAdjustBtn = "液态玻璃滑块调节",
+        openAdjustBtn = "玻璃效果调节",
         staffTitle = "店员名单（4人）",
         saveStaff = "保存店员",
         sheetSyncTitle = "Google Sheet 同步",
@@ -575,9 +549,9 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         clearCacheBtn = "清理缓存",
         resetStockBtn = "重置库存",
         confirmBtn = "确定",
-        a11yTitle = "液态玻璃与界面调节",
-        glassOpacityLabel = "液态玻璃程度",
-        dropletScaleLabel = "水滴折射强度",
+        a11yTitle = "玻璃与字体调节",
+        glassOpacityLabel = "玻璃通透度",
+        dropletScaleLabel = "玻璃边缘高光",
         fontScaleLabel = "字体大小",
         qrTitle = "APK 下载链接与二维码",
         apkUrlPlaceholder = "APK 下载链接",
@@ -609,47 +583,41 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
 private data class LiquidPalette(
     val isDark: Boolean,
     val pageBg: Color,
-    val solidCard: Color,
-    val surface: Color,
-    val surfaceSoft: Color,
-    val surfaceBorder: Color,
+    val glassFill: Color,
+    val glassSubFill: Color,
+    val glassBorder: Color,
     val text: Color,
     val muted: Color,
-    val blue: Color,
-    val blueAccent: Color,
-    val inputBg: Color,
-    val modalBg: Color
+    val accent: Color,
+    val accentSoft: Color,
+    val inputBg: Color
 )
 
 private fun getLiquidPalette(isDark: Boolean): LiquidPalette = if (isDark) {
     LiquidPalette(
         isDark = true,
         pageBg = Color(0xFF000000),
-        solidCard = Color(0xFF12151C),
-        surface = Color(0xFF12151C),
-        surfaceSoft = Color(0xFF191D26),
-        surfaceBorder = Color(0xFF2B313E),
+        glassFill = Color(0xFFFFFFFF),
+        glassSubFill = Color(0xFFFFFFFF),
+        glassBorder = Color(0xFFFFFFFF),
         text = Color(0xFFFFFFFF),
-        muted = Color(0xFF94A3B8),
-        blue = Color(0xFF2563EB),
-        blueAccent = Color(0xFF60A5FA),
-        inputBg = Color(0xFF171B24),
-        modalBg = Color(0xFF10131A)
+        muted = Color(0xFF9CA3AF),
+        accent = Color(0xFF0A84FF),
+        accentSoft = Color(0xFF1C3A5E),
+        inputBg = Color(0xFF0E1116)
     )
 } else {
     LiquidPalette(
         isDark = false,
-        pageBg = Color(0xFFF4F6F9),
-        solidCard = Color(0xFFFFFFFF),
-        surface = Color(0xFFFFFFFF),
-        surfaceSoft = Color(0xFFF8FAFC),
-        surfaceBorder = Color(0xFFCBD5E1),
-        text = Color(0xFF0F172A),
-        muted = Color(0xFF64748B),
-        blue = Color(0xFF2563EB),
-        blueAccent = Color(0xFF1D4ED8),
-        inputBg = Color(0xFFFFFFFF),
-        modalBg = Color(0xFFFFFFFF)
+        pageBg = Color(0xFFF2F2F7),
+        glassFill = Color(0xFFFFFFFF),
+        glassSubFill = Color(0xFFFFFFFF),
+        glassBorder = Color(0xFF000000),
+        text = Color(0xFF111827),
+        muted = Color(0xFF6B7280),
+        accent = Color(0xFF007AFF),
+        accentSoft = Color(0xFFDCEBFF),
+        inputBg = Color(0xFFFFFFFF)
     )
 }
 
@@ -815,7 +783,7 @@ private fun notifyRosterWidgets(context: Context) {
 }
 
 private fun shiftBadgeStyle(code: String): Triple<Color, Color, String> = when (code) {
-    "full day", "FULL", "全天", "早晚" -> Triple(Color(0x333B82F6), Color(0xFF93C5FD), "FULL")
+    "full day", "FULL", "全天", "早晚" -> Triple(Color(0x330A84FF), Color(0xFF70B5FF), "FULL")
     "早班", "M", "Morning" -> Triple(Color(0x3310B981), Color(0xFF6EE7B7), "M")
     "晚班", "N", "Night" -> Triple(Color(0x338B5CF6), Color(0xFFC4B5FD), "N")
     "offday", "OFF", "休息" -> Triple(Color(0x33EF4444), Color(0xFFFCA5A5), "OFF")
@@ -889,15 +857,15 @@ private fun createRosterBitmapAndGetUri(
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
     val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#93C5FD")
+        color = android.graphics.Color.parseColor("#70B5FF")
         textSize = 26f
     }
     val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#E2E8F0")
+        color = android.graphics.Color.parseColor("#E5E7EB")
         textSize = 24f
     }
     val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#141821")
+        color = android.graphics.Color.parseColor("#141416")
     }
 
     canvas.drawText("$storeName · Weekly Roster", 48f, 84f, titlePaint)
@@ -1307,26 +1275,21 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun Modifier.jellyDropletPress(
+private fun Modifier.tapPressFeedback(
     enabled: Boolean = true,
     onClick: () -> Unit
 ): Modifier = composed {
     if (!enabled) return@composed this
     var pressed by remember { mutableStateOf(false) }
-    val scaleX by animateFloatAsState(
-        targetValue = if (pressed) 1.07f else 1f,
-        animationSpec = spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMediumLow),
-        label = "jellyScaleX"
-    )
-    val scaleY by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMediumLow),
-        label = "jellyScaleY"
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "cleanPressScale"
     )
     this
         .graphicsLayer {
-            this.scaleX = scaleX
-            this.scaleY = scaleY
+            scaleX = scale
+            scaleY = scale
         }
         .pointerInput(enabled) {
             detectTapGestures(
@@ -1343,108 +1306,50 @@ private fun Modifier.jellyDropletPress(
         }
 }
 
+/**
+ * 干净的 iOS 风格玻璃容器：
+ * - 纯净的半透明/磨砂填充（无圆圈、无光斑、无杂色）
+ * - 细腻的玻璃高光描边
+ */
 @Composable
-private fun StagedGlassShell(
+private fun CleanGlassSurface(
     palette: LiquidPalette,
-    opacityValue: Float,
-    sheenStrength: Float,
+    glassOpacity: Float,
+    edgeHighlight: Float,
     cornerRadiusDp: Int,
     contentPaddingDp: Int,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val stage = resolveTransparencyStage(opacityValue)
     val shape = RoundedCornerShape(cornerRadiusDp.dp)
-    val strength = sheenStrength.coerceIn(0.2f, 1.5f)
-    val glassRatio = opacityValue.coerceIn(0f, 1f)
-
-    val containerBrush = when (stage) {
-        TransparencyStage.OPAQUE_SOLID -> Brush.verticalGradient(
-            listOf(palette.solidCard, palette.solidCard)
-        )
-        TransparencyStage.FROSTED_TRANSLUCENT -> {
-            val alpha = (0.90f - (glassRatio - 0.34f) * 0.80f).coerceIn(0.45f, 0.90f)
-            Brush.verticalGradient(
-                if (palette.isDark) {
-                    listOf(
-                        Color(0xFF1A2236).copy(alpha = alpha),
-                        Color(0xFF101626).copy(alpha = (alpha - 0.08f).coerceAtLeast(0.38f))
-                    )
-                } else {
-                    listOf(
-                        Color(0xFFFFFFFF).copy(alpha = alpha),
-                        Color(0xFFE2E8F0).copy(alpha = (alpha - 0.08f).coerceAtLeast(0.42f))
-                    )
-                }
-            )
-        }
-        TransparencyStage.DROPLET_REFRACTION -> {
-            val dropletBoost = ((glassRatio - 0.68f) / 0.32f).coerceIn(0f, 1f)
-            Brush.radialGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = ((0.18f + dropletBoost * 0.14f) * strength).coerceAtMost(0.42f)),
-                    palette.blue.copy(alpha = ((0.10f + dropletBoost * 0.10f) * strength).coerceAtMost(0.26f)),
-                    Color.White.copy(alpha = 0.04f)
-                ),
-                radius = 520f
-            )
-        }
+    // glassOpacity 越大越通透（背景透出越多），越小越实（接近纯色卡片）
+    val transparency = glassOpacity.coerceIn(0f, 1f)
+    val fillAlpha = if (palette.isDark) {
+        (0.88f - transparency * 0.68f).coerceIn(0.18f, 0.92f)
+    } else {
+        (0.92f - transparency * 0.62f).coerceIn(0.28f, 0.95f)
     }
-
-    val borderColor = when (stage) {
-        TransparencyStage.OPAQUE_SOLID -> palette.surfaceBorder
-        TransparencyStage.FROSTED_TRANSLUCENT -> palette.surfaceBorder
-        TransparencyStage.DROPLET_REFRACTION -> Color.White.copy(alpha = if (palette.isDark) 0.58f else 0.75f)
+    val baseFillColor = if (palette.isDark) {
+        Color(0xFF141417).copy(alpha = fillAlpha)
+    } else {
+        Color(0xFFFFFFFF).copy(alpha = fillAlpha)
+    }
+    val borderAlpha = ((if (palette.isDark) 0.16f else 0.14f) * edgeHighlight.coerceIn(0.3f, 1.5f))
+        .coerceIn(0.06f, 0.42f)
+    val borderColor = if (palette.isDark) {
+        Color.White.copy(alpha = borderAlpha)
+    } else {
+        Color(0xFF0F172A).copy(alpha = borderAlpha)
     }
 
     Box(
         modifier = modifier
             .clip(shape)
-            .background(containerBrush)
+            .background(baseFillColor)
             .border(1.dp, borderColor, shape)
+            .padding(contentPaddingDp.dp)
     ) {
-        if (stage == TransparencyStage.FROSTED_TRANSLUCENT) {
-            ComposeCanvas(modifier = Modifier.matchParentSize()) {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (palette.isDark) 0.07f else 0.22f),
-                            Color.Transparent,
-                            Color.Black.copy(alpha = if (palette.isDark) 0.14f else 0.04f)
-                        )
-                    )
-                )
-            }
-        } else if (stage == TransparencyStage.DROPLET_REFRACTION) {
-            ComposeCanvas(modifier = Modifier.matchParentSize()) {
-                val r = minOf(size.width, size.height) * 0.42f
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = (0.20f * strength).coerceAtMost(0.35f)),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.22f, size.height * 0.18f),
-                        radius = r.coerceAtLeast(40f)
-                    )
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .padding(contentPaddingDp.dp)
-                .graphicsLayer {
-                    if (stage == TransparencyStage.DROPLET_REFRACTION) {
-                        val k = ((glassRatio - 0.68f) / 0.32f).coerceIn(0f, 1f)
-                        alpha = 1f - k * 0.10f
-                        scaleX = 1f + k * 0.008f
-                        scaleY = 1f - k * 0.005f
-                    }
-                }
-        ) {
-            content()
-        }
+        content()
     }
 }
 
@@ -1469,15 +1374,15 @@ private fun FrostedGlassModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xB3000000))
+                .background(Color(0xB8000000))
                 .padding(horizontal = 18.dp, vertical = 28.dp),
             contentAlignment = Alignment.Center
         ) {
-            StagedGlassShell(
+            CleanGlassSurface(
                 palette = palette,
-                opacityValue = glassOpacity,
-                sheenStrength = dropletStrength,
-                cornerRadiusDp = 26,
+                glassOpacity = (glassOpacity * 0.4f).coerceAtMost(0.35f),
+                edgeHighlight = dropletStrength,
+                cornerRadiusDp = 24,
                 contentPaddingDp = 18,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1562,13 +1467,23 @@ private fun SlidingDropletSelectorRow(
     var isDragging by remember { mutableStateOf(false) }
     var hoverIdx by remember { mutableIntStateOf(safeSelected) }
 
+    val trackBg = if (palette.isDark) {
+        Color(0xFF1C1C20).copy(alpha = (0.92f - glassOpacity * 0.45f).coerceIn(0.45f, 0.94f))
+    } else {
+        Color(0xFFE5E5EA).copy(alpha = (0.92f - glassOpacity * 0.45f).coerceIn(0.5f, 0.95f))
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(heightDp.dp)
             .clip(RoundedCornerShape(cornerRadiusDp.dp))
-            .background(palette.surfaceSoft)
-            .border(1.dp, palette.surfaceBorder, RoundedCornerShape(cornerRadiusDp.dp))
+            .background(trackBg)
+            .border(
+                1.dp,
+                if (palette.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+                RoundedCornerShape(cornerRadiusDp.dp)
+            )
             .padding(2.dp)
     ) {
         val innerWidthPx = with(density) { maxWidth.toPx() }
@@ -1580,8 +1495,8 @@ private fun SlidingDropletSelectorRow(
                 settleOffsetPx.animateTo(
                     targetValue = safeSelected * stepPx,
                     animationSpec = spring(
-                        dampingRatio = 0.68f,
-                        stiffness = Spring.StiffnessMediumLow
+                        dampingRatio = 0.72f,
+                        stiffness = Spring.StiffnessMedium
                     )
                 )
             }
@@ -1612,7 +1527,7 @@ private fun SlidingDropletSelectorRow(
                             scope.launch {
                                 settleOffsetPx.animateTo(
                                     targetValue = targetIdx * stepPx,
-                                    animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
+                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
                                 )
                             }
                             if (targetIdx !in disabledIndices) onSelect(targetIdx)
@@ -1634,17 +1549,10 @@ private fun SlidingDropletSelectorRow(
                         .width(thumbWidthDp)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(capsuleRadiusDp.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    palette.blueAccent,
-                                    palette.blue
-                                )
-                            )
-                        )
+                        .background(palette.accent)
                         .border(
                             1.dp,
-                            Color.White.copy(alpha = if (isDragging) 0.85f else 0.45f),
+                            Color.White.copy(alpha = 0.28f),
                             RoundedCornerShape(capsuleRadiusDp.dp)
                         )
                 )
@@ -1671,7 +1579,7 @@ private fun SlidingDropletSelectorRow(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(capsuleRadiusDp.dp))
-                            .jellyDropletPress(enabled = !isDisabled) {
+                            .tapPressFeedback(enabled = !isDisabled) {
                                 scope.launch {
                                     settleOffsetPx.snapTo(idx * stepPx)
                                 }
@@ -1683,16 +1591,10 @@ private fun SlidingDropletSelectorRow(
                             text = label,
                             color = textColor,
                             fontSize = (11.5 * fontScale).sp,
-                            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (isHighlighted) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.graphicsLayer {
-                                if (distortTextOnSelect && isHighlighted) {
-                                    scaleX = 1.07f
-                                    scaleY = 0.95f
-                                }
-                            }
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1712,10 +1614,10 @@ private fun GlassDropletBottomBar(
     dropletStrength: Float,
     modifier: Modifier = Modifier
 ) {
-    StagedGlassShell(
+    CleanGlassSurface(
         palette = palette,
-        opacityValue = glassOpacity,
-        sheenStrength = dropletStrength,
+        glassOpacity = glassOpacity,
+        edgeHighlight = dropletStrength,
         cornerRadiusDp = 30,
         contentPaddingDp = 2,
         modifier = modifier.height(60.dp)
@@ -1726,12 +1628,12 @@ private fun GlassDropletBottomBar(
             onSelect = onSelect,
             palette = palette,
             glassOpacity = glassOpacity,
-            fontScale = (fontScale * 1.12f).coerceIn(0.95f, 1.45f),
+            fontScale = (fontScale * 1.1f).coerceIn(0.95f, 1.4f),
             dropletStrength = dropletStrength,
             heightDp = 56,
             cornerRadiusDp = 28,
             capsuleRadiusDp = 25,
-            distortTextOnSelect = true,
+            distortTextOnSelect = false,
             modifier = Modifier.fillMaxSize()
         )
     }
@@ -1745,11 +1647,11 @@ private fun GlassCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    StagedGlassShell(
+    CleanGlassSurface(
         palette = palette,
-        opacityValue = glassOpacity,
-        sheenStrength = sheenStrength,
-        cornerRadiusDp = 22,
+        glassOpacity = glassOpacity,
+        edgeHighlight = sheenStrength,
+        cornerRadiusDp = 20,
         contentPaddingDp = 14,
         modifier = modifier,
         content = content
@@ -1768,44 +1670,31 @@ private fun GlassActionButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val stage = resolveTransparencyStage(glassOpacity)
-    val bgBrush = when {
-        emphasized -> Brush.verticalGradient(
-            listOf(
-                palette.blueAccent,
-                palette.blue
-            )
-        )
-        stage == TransparencyStage.OPAQUE_SOLID -> Brush.verticalGradient(
-            listOf(palette.surfaceSoft, palette.surfaceSoft)
-        )
-        stage == TransparencyStage.DROPLET_REFRACTION -> Brush.radialGradient(
-            listOf(
-                Color.White.copy(alpha = 0.22f * sheenStrength.coerceIn(0.3f, 1.4f)),
-                palette.blue.copy(alpha = 0.14f)
-            )
-        )
-        else -> Brush.verticalGradient(
-            listOf(palette.surfaceSoft, palette.surfaceSoft)
-        )
-    }
-    val fgColor = if (emphasized || palette.isDark) {
-        Color.White
+    val bgColor = if (emphasized) {
+        palette.accent
+    } else if (palette.isDark) {
+        Color(0xFF232328).copy(alpha = (0.90f - glassOpacity * 0.45f).coerceIn(0.45f, 0.92f))
     } else {
-        palette.text
+        Color(0xFFE9E9EE).copy(alpha = (0.92f - glassOpacity * 0.45f).coerceIn(0.5f, 0.95f))
     }
+
+    val borderColor = if (emphasized) {
+        Color.White.copy(alpha = 0.25f)
+    } else if (palette.isDark) {
+        Color.White.copy(alpha = (0.14f * sheenStrength.coerceIn(0.4f, 1.4f)).coerceAtMost(0.32f))
+    } else {
+        Color.Black.copy(alpha = 0.10f)
+    }
+
+    val fgColor = if (emphasized || palette.isDark) Color.White else palette.text
 
     Box(
         modifier = modifier
             .height(if (compact) 34.dp else 40.dp)
-            .clip(RoundedCornerShape(if (compact) 11.dp else 14.dp))
-            .background(bgBrush)
-            .border(
-                1.dp,
-                if (emphasized) palette.blueAccent else palette.surfaceBorder,
-                RoundedCornerShape(if (compact) 11.dp else 14.dp)
-            )
-            .jellyDropletPress(onClick = onClick)
+            .clip(RoundedCornerShape(if (compact) 11.dp else 13.dp))
+            .background(bgColor)
+            .border(1.dp, borderColor, RoundedCornerShape(if (compact) 11.dp else 13.dp))
+            .tapPressFeedback(onClick = onClick)
             .padding(horizontal = if (compact) 8.dp else 12.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -1841,9 +1730,9 @@ private fun LiquidInput(
             unfocusedTextColor = palette.text,
             focusedContainerColor = palette.inputBg,
             unfocusedContainerColor = palette.inputBg,
-            focusedBorderColor = palette.blueAccent,
-            unfocusedBorderColor = palette.surfaceBorder,
-            cursorColor = palette.blue
+            focusedBorderColor = palette.accent,
+            unfocusedBorderColor = if (palette.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f),
+            cursorColor = palette.accent
         ),
         modifier = Modifier.fillMaxWidth()
     )
@@ -1857,11 +1746,9 @@ fun VivoLiquidGlassApp(
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
     var lastCrashLog by remember { mutableStateOf(prefs.getString(KEY_LAST_CRASH, "") ?: "") }
-    // 默认纯黑背景模式
     var isDark by remember { mutableStateOf(prefs.getBoolean("is_dark", true)) }
     val palette = getLiquidPalette(isDark)
 
-    // 自定义背景照片路径
     var customBgPath by remember { mutableStateOf(prefs.getString("custom_bg_path", "") ?: "") }
     val customBgBitmap = remember(customBgPath) { loadCustomBackgroundBitmap(customBgPath) }
 
@@ -1882,7 +1769,7 @@ fun VivoLiquidGlassApp(
 
     var lang by remember { mutableStateOf(prefs.getString("app_lang", "zh") ?: "zh") }
     val ui = getUiStrings(lang)
-    var glassOpacity by remember { mutableFloatStateOf(prefs.getFloat("btn_opacity", 0.1f)) }
+    var glassOpacity by remember { mutableFloatStateOf(prefs.getFloat("btn_opacity", 0.2f)) }
     var fontScale by remember { mutableFloatStateOf(prefs.getFloat("font_scale", 1f)) }
     var dropletStrength by remember { mutableFloatStateOf(prefs.getFloat("droplet_strength", 1f)) }
     var autoSyncCloud by remember { mutableStateOf(prefs.getBoolean("auto_sync_cloud", true)) }
@@ -2401,7 +2288,7 @@ fun VivoLiquidGlassApp(
     val colorScheme = remember(isDark, palette) {
         if (isDark) {
             darkColorScheme(
-                primary = palette.blue,
+                primary = palette.accent,
                 background = palette.pageBg,
                 surface = palette.pageBg,
                 onPrimary = Color.White,
@@ -2410,7 +2297,7 @@ fun VivoLiquidGlassApp(
             )
         } else {
             lightColorScheme(
-                primary = palette.blue,
+                primary = palette.accent,
                 background = palette.pageBg,
                 surface = palette.pageBg,
                 onPrimary = Color.White,
@@ -2500,7 +2387,7 @@ fun VivoLiquidGlassApp(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.35f))
+                            .background(Color.Black.copy(alpha = 0.25f))
                     )
                 }
 
@@ -2533,7 +2420,7 @@ fun VivoLiquidGlassApp(
                             val lockBadge = if (isManager && lockedManagerStores[currentStore.id] == true) " [已锁定]" else ""
                             Text(
                                 text = "${currentRole.label(lang)}$lockBadge · ${if (googleEmail.isNotBlank()) googleEmail else "Guest"}",
-                                color = palette.blueAccent,
+                                color = palette.accent,
                                 fontSize = (11 * fontScale).sp,
                                 maxLines = 1,
                                 softWrap = false,
@@ -2635,8 +2522,7 @@ fun VivoLiquidGlassApp(
                                                 glassOpacity = glassOpacity,
                                                 fontScale = fontScale,
                                                 dropletStrength = dropletStrength,
-                                                heightDp = 36,
-                                                distortTextOnSelect = true
+                                                heightDp = 36
                                             )
 
                                             Row(
@@ -2680,25 +2566,15 @@ fun VivoLiquidGlassApp(
                                                                         .height(44.dp)
                                                                         .clip(RoundedCornerShape(10.dp))
                                                                         .background(
-                                                                            if (isPicked) {
-                                                                                Brush.verticalGradient(
-                                                                                    listOf(
-                                                                                        palette.blueAccent.copy(alpha = 0.35f),
-                                                                                        palette.blue.copy(alpha = 0.45f)
-                                                                                    )
-                                                                                )
-                                                                            } else {
-                                                                                Brush.verticalGradient(
-                                                                                    listOf(palette.surfaceSoft, palette.surfaceSoft)
-                                                                                )
-                                                                            }
+                                                                            if (isPicked) palette.accent.copy(alpha = 0.28f)
+                                                                            else if (palette.isDark) Color(0xFF1C1C20) else Color(0xFFF3F4F6)
                                                                         )
                                                                         .border(
                                                                             1.dp,
-                                                                            if (isPicked) palette.blueAccent else palette.surfaceBorder,
+                                                                            if (isPicked) palette.accent else Color.White.copy(alpha = 0.10f),
                                                                             RoundedCornerShape(10.dp)
                                                                         )
-                                                                        .jellyDropletPress { selectedDate = date },
+                                                                        .tapPressFeedback { selectedDate = date },
                                                                     contentAlignment = Alignment.Center
                                                                 ) {
                                                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2757,8 +2633,7 @@ fun VivoLiquidGlassApp(
                                                     glassOpacity = glassOpacity,
                                                     fontScale = fontScale,
                                                     dropletStrength = dropletStrength,
-                                                    heightDp = 34,
-                                                    distortTextOnSelect = true
+                                                    heightDp = 34
                                                 )
 
                                                 val leaveOptions = listOf(
@@ -2775,16 +2650,15 @@ fun VivoLiquidGlassApp(
                                                     glassOpacity = glassOpacity,
                                                     fontScale = fontScale,
                                                     dropletStrength = dropletStrength,
-                                                    heightDp = 34,
-                                                    distortTextOnSelect = true
+                                                    heightDp = 34
                                                 )
 
                                                 Column(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .clip(RoundedCornerShape(14.dp))
-                                                        .background(palette.surfaceSoft)
-                                                        .border(1.dp, palette.surfaceBorder, RoundedCornerShape(14.dp))
+                                                        .background(if (palette.isDark) Color(0xFF19191D) else Color(0xFFF9FAFB))
+                                                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
                                                         .padding(10.dp),
                                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
@@ -2802,7 +2676,6 @@ fun VivoLiquidGlassApp(
                                                             fontScale = fontScale,
                                                             dropletStrength = dropletStrength,
                                                             heightDp = 34,
-                                                            distortTextOnSelect = true,
                                                             modifier = Modifier.weight(1.15f)
                                                         )
                                                         GlassActionButton(
@@ -2854,8 +2727,8 @@ fun VivoLiquidGlassApp(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .clip(RoundedCornerShape(14.dp))
-                                                        .background(palette.surfaceSoft)
-                                                        .border(1.dp, palette.surfaceBorder, RoundedCornerShape(14.dp))
+                                                        .background(if (palette.isDark) Color(0xFF19191D) else Color(0xFFF9FAFB))
+                                                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
                                                         .padding(10.dp),
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                     verticalAlignment = Alignment.CenterVertically
@@ -2869,7 +2742,6 @@ fun VivoLiquidGlassApp(
                                                         fontScale = fontScale,
                                                         dropletStrength = dropletStrength,
                                                         heightDp = 34,
-                                                        distortTextOnSelect = true,
                                                         modifier = Modifier.weight(1.15f)
                                                     )
                                                     GlassActionButton(
@@ -2967,8 +2839,8 @@ fun VivoLiquidGlassApp(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .clip(RoundedCornerShape(12.dp))
-                                                        .background(palette.surfaceSoft)
-                                                        .border(1.dp, palette.surfaceBorder, RoundedCornerShape(12.dp))
+                                                        .background(if (palette.isDark) Color(0xFF19191D) else Color(0xFFF9FAFB))
+                                                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
                                                         .padding(10.dp),
                                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
@@ -2979,7 +2851,7 @@ fun VivoLiquidGlassApp(
                                                     ) {
                                                         Text(
                                                             text = "${day.shortDay} (${day.shortDate})",
-                                                            color = palette.blueAccent,
+                                                            color = palette.accent,
                                                             fontSize = (12.5 * fontScale).sp,
                                                             fontWeight = FontWeight.Bold
                                                         )
@@ -3024,8 +2896,8 @@ fun VivoLiquidGlassApp(
                                                             modifier = Modifier
                                                                 .weight(1f)
                                                                 .clip(RoundedCornerShape(14.dp))
-                                                                .background(palette.surfaceSoft)
-                                                                .border(1.dp, palette.surfaceBorder, RoundedCornerShape(14.dp))
+                                                                .background(if (palette.isDark) Color(0xFF19191D) else Color(0xFFF9FAFB))
+                                                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
                                                                 .padding(10.dp),
                                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                                         ) {
@@ -3060,8 +2932,7 @@ fun VivoLiquidGlassApp(
                                             glassOpacity = glassOpacity,
                                             fontScale = fontScale,
                                             dropletStrength = dropletStrength,
-                                            heightDp = 38,
-                                            distortTextOnSelect = true
+                                            heightDp = 38
                                         )
                                     }
                                 }
@@ -3092,8 +2963,7 @@ fun VivoLiquidGlassApp(
                                                         glassOpacity = glassOpacity,
                                                         fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
                                                         dropletStrength = dropletStrength,
-                                                        heightDp = 34,
-                                                        distortTextOnSelect = true
+                                                        heightDp = 34
                                                     )
                                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                                         Box(modifier = Modifier.weight(1.25f)) {
@@ -3169,8 +3039,7 @@ fun VivoLiquidGlassApp(
                                                     glassOpacity = glassOpacity,
                                                     fontScale = (fontScale * 0.85f).coerceAtLeast(0.75f),
                                                     dropletStrength = dropletStrength,
-                                                    heightDp = 34,
-                                                    distortTextOnSelect = true
+                                                    heightDp = 34
                                                 )
                                                 LiquidInput(
                                                     value = phoneSearch,
@@ -3209,11 +3078,11 @@ fun VivoLiquidGlassApp(
                                                             horizontalAlignment = Alignment.CenterHorizontally,
                                                             modifier = Modifier
                                                                 .clip(RoundedCornerShape(14.dp))
-                                                                .background(Color(0x243B82F6))
-                                                                .border(1.dp, Color(0x5593C5FD), RoundedCornerShape(14.dp))
+                                                                .background(palette.accent.copy(alpha = 0.16f))
+                                                                .border(1.dp, palette.accent.copy(alpha = 0.38f), RoundedCornerShape(14.dp))
                                                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                                                         ) {
-                                                            Text(ui.stockLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = palette.blueAccent)
+                                                            Text(ui.stockLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
                                                             Text("${item.stock}", fontSize = (20 * fontScale).sp, fontWeight = FontWeight.ExtraBold, color = palette.text)
                                                         }
                                                         Column(
@@ -3221,11 +3090,11 @@ fun VivoLiquidGlassApp(
                                                             modifier = Modifier
                                                                 .clip(RoundedCornerShape(14.dp))
                                                                 .background(palette.inputBg)
-                                                                .border(1.dp, palette.surfaceBorder, RoundedCornerShape(14.dp))
+                                                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
                                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                                         ) {
                                                             Text(ui.soldLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.Medium, color = palette.muted)
-                                                            Text("${item.sold}", fontSize = (16 * fontScale).sp, fontWeight = FontWeight.Bold, color = palette.blueAccent)
+                                                            Text("${item.sold}", fontSize = (16 * fontScale).sp, fontWeight = FontWeight.Bold, color = palette.accent)
                                                         }
                                                     }
                                                 }
@@ -3414,11 +3283,11 @@ fun VivoLiquidGlassApp(
                                                             horizontalAlignment = Alignment.CenterHorizontally,
                                                             modifier = Modifier
                                                                 .clip(RoundedCornerShape(14.dp))
-                                                                .background(Color(0x243B82F6))
-                                                                .border(1.dp, Color(0x5593C5FD), RoundedCornerShape(14.dp))
+                                                                .background(palette.accent.copy(alpha = 0.16f))
+                                                                .border(1.dp, palette.accent.copy(alpha = 0.38f), RoundedCornerShape(14.dp))
                                                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                                                         ) {
-                                                            Text(ui.stockLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = palette.blueAccent)
+                                                            Text(ui.stockLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
                                                             Text("${item.stock}", fontSize = (20 * fontScale).sp, fontWeight = FontWeight.ExtraBold, color = palette.text)
                                                         }
                                                         Column(
@@ -3426,11 +3295,11 @@ fun VivoLiquidGlassApp(
                                                             modifier = Modifier
                                                                 .clip(RoundedCornerShape(14.dp))
                                                                 .background(palette.inputBg)
-                                                                .border(1.dp, palette.surfaceBorder, RoundedCornerShape(14.dp))
+                                                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
                                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                                         ) {
                                                             Text(ui.soldLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.Medium, color = palette.muted)
-                                                            Text("${item.sold}", fontSize = (16 * fontScale).sp, fontWeight = FontWeight.Bold, color = palette.blueAccent)
+                                                            Text("${item.sold}", fontSize = (16 * fontScale).sp, fontWeight = FontWeight.Bold, color = palette.accent)
                                                         }
                                                     }
                                                 }
@@ -3515,7 +3384,7 @@ fun VivoLiquidGlassApp(
                                             Text(
                                                 text = "${currentStore.displayName} · ${currentRole.label(lang)}",
                                                 fontSize = (12.5 * fontScale).sp,
-                                                color = palette.blueAccent,
+                                                color = palette.accent,
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                             if (googleEmail.isNotBlank()) {
@@ -3562,8 +3431,7 @@ fun VivoLiquidGlassApp(
                                                 glassOpacity = glassOpacity,
                                                 fontScale = fontScale,
                                                 dropletStrength = dropletStrength,
-                                                heightDp = 36,
-                                                distortTextOnSelect = true
+                                                heightDp = 36
                                             )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -3617,8 +3485,7 @@ fun VivoLiquidGlassApp(
                                                 glassOpacity = glassOpacity,
                                                 fontScale = fontScale,
                                                 dropletStrength = dropletStrength,
-                                                heightDp = 36,
-                                                distortTextOnSelect = true
+                                                heightDp = 36
                                             )
                                             GlassActionButton(
                                                 text = ui.openAdjustBtn,
@@ -3973,7 +3840,6 @@ fun VivoLiquidGlassApp(
                                 fontScale = fontScale,
                                 dropletStrength = dropletStrength,
                                 heightDp = 34,
-                                distortTextOnSelect = true,
                                 disabledIndices = disabledRoles
                             )
                         }
@@ -4040,8 +3906,8 @@ fun VivoLiquidGlassApp(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(palette.surfaceSoft)
-                                        .border(1.dp, palette.surfaceBorder, RoundedCornerShape(12.dp))
+                                        .background(if (palette.isDark) Color(0xFF19191D) else Color(0xFFF9FAFB))
+                                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
                                         .padding(10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
@@ -4056,7 +3922,7 @@ fun VivoLiquidGlassApp(
                                         Text(
                                             text = if (isLocked) "状态：已锁定店长 ${if (lockedEmail.isNotBlank()) "($lockedEmail)" else ""}" else "状态：未锁定",
                                             fontSize = 11.5.sp,
-                                            color = if (isLocked) palette.blueAccent else palette.muted
+                                            color = if (isLocked) palette.accent else palette.muted
                                         )
                                     }
                                     Spacer(Modifier.width(8.dp))
@@ -4084,7 +3950,6 @@ fun VivoLiquidGlassApp(
                 }
 
                 if (showAdjustDialog) {
-                    val activeStage = resolveTransparencyStage(glassOpacity)
                     FrostedGlassModal(
                         title = ui.a11yTitle,
                         palette = palette,
@@ -4096,7 +3961,7 @@ fun VivoLiquidGlassApp(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                "${ui.glassOpacityLabel}: ${(glassOpacity * 100).toInt()}% · ${transparencyStageLabel(activeStage, lang)}",
+                                "${ui.glassOpacityLabel}: ${glassModeLabel(glassOpacity, lang)}",
                                 fontSize = 13.sp,
                                 color = palette.text,
                                 fontWeight = FontWeight.SemiBold
@@ -4112,7 +3977,7 @@ fun VivoLiquidGlassApp(
                                 value = dropletStrength,
                                 onValueChange = { dropletStrength = it },
                                 onValueChangeFinished = { persistAll() },
-                                valueRange = 0.2f..1.5f
+                                valueRange = 0.3f..1.5f
                             )
                             Text("${ui.fontScaleLabel}: ${(fontScale * 100).toInt()}%", fontSize = 13.sp, color = palette.text)
                             Slider(
@@ -4277,7 +4142,6 @@ fun VivoLiquidGlassApp(
                                         fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
                                         dropletStrength = dropletStrength,
                                         heightDp = 32,
-                                        distortTextOnSelect = true,
                                         disabledIndices = takenByOthers
                                     )
                                 }
