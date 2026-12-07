@@ -1,6 +1,6 @@
 {
-  "versionCode": 19,
-  "versionName": "v1.13.0",
+  "versionCode": 20,
+  "versionName": "v1.14.0",
   "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/main/vivo-store-latest.apk",
-  "notes": "v1.13.0：保留全部排班/库存/表格同步功能，支持液态玻璃连续滑块调节，新增单店长锁定限制与右上角连点10次密码解锁页。"
+  "notes": "v1.14.0：默认黑色背景，支持自行选择本地照片作为背景，保留滑块调节、单店长锁定与右上角连点10次密码解锁页。"
 }
