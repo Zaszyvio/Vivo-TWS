@@ -15,8 +15,8 @@ android {
         applicationId = "com.example.vivotws"
         minSdk = 25
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 18
+        versionName = "v1.12.0"
     }
 
     signingConfigs {
