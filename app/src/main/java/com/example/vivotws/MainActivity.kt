@@ -118,10 +118,11 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private const val LOCAL_VERSION_CODE = 13
-private const val LOCAL_VERSION_NAME = "v1.7.0"
+private const val LOCAL_VERSION_CODE = 15
+private const val LOCAL_VERSION_NAME = "v1.9.0"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk"
+private const val DEFAULT_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzm0PSWzj1I8WopXx026Ttcv1ZZUVKJnbrX4hxxuYOXLpltMjv78iKwNiaKPVprmVZg/exec"
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
 
@@ -139,6 +140,11 @@ enum class UserRole(val code: String, val zhLabel: String, val enLabel: String, 
         fun fromCode(raw: String?): UserRole =
             if (raw.equals("STAFF", true)) STAFF else MANAGER
     }
+}
+
+enum class StockPageMode {
+    PHONES,
+    ACCESSORIES
 }
 
 data class StoreBranch(
@@ -176,7 +182,8 @@ data class StoreStockItem(
     val color: String,
     val category: String,
     val stock: Int,
-    val sold: Int
+    val sold: Int,
+    val itemType: String = "ACCESSORY"
 )
 
 data class RemoteUpdateInfo(
@@ -228,6 +235,8 @@ private data class UiStrings(
     val tabRoster: String,
     val tabStock: String,
     val tabSettings: String,
+    val phonePageTab: String,
+    val accPageTab: String,
     val darkBtn: String,
     val lightBtn: String,
     val themeModeTitle: String,
@@ -273,17 +282,20 @@ private data class UiStrings(
     val pullCloudBtn: String,
     val pullingBtn: String,
     val pushCloudBtn: String,
-    val stockHeaderFmt: String,
-    val addStockHeader: String,
+    val phoneStockHeaderFmt: String,
+    val accStockHeaderFmt: String,
+    val addPhoneHeader: String,
+    val addAccHeader: String,
     val catAll: String,
     val catX: String,
     val catV: String,
     val catY: String,
     val catIqoo: String,
-    val catAccessory: String,
     val searchPlaceholder: String,
-    val newModelPlaceholder: String,
+    val newPhoneModelPlaceholder: String,
+    val newAccModelPlaceholder: String,
     val newColorPlaceholder: String,
+    val newItemTypePlaceholder: String,
     val addBtn: String,
     val stockLabel: String,
     val soldLabel: String,
@@ -319,6 +331,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         tabRoster = "Roster",
         tabStock = "Stock",
         tabSettings = "Settings",
+        phonePageTab = "Phone Page",
+        accPageTab = "Accessory Page",
         darkBtn = "Dark",
         lightBtn = "Light",
         themeModeTitle = "Theme",
@@ -364,17 +378,20 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         pullCloudBtn = "Pull",
         pullingBtn = "...",
         pushCloudBtn = "Push",
-        stockHeaderFmt = "Stock (%d)",
-        addStockHeader = "Add Stock",
+        phoneStockHeaderFmt = "Phone Stock (%d)",
+        accStockHeaderFmt = "Accessory Stock (%d)",
+        addPhoneHeader = "Add Phone",
+        addAccHeader = "Add Accessory",
         catAll = "All",
         catX = "X",
         catV = "V",
         catY = "Y",
         catIqoo = "iQOO",
-        catAccessory = "Acc",
         searchPlaceholder = "Model / color...",
-        newModelPlaceholder = "Model",
+        newPhoneModelPlaceholder = "Phone model",
+        newAccModelPlaceholder = "Accessory model",
         newColorPlaceholder = "Color",
+        newItemTypePlaceholder = "Type (e.g. EARPHONE)",
         addBtn = "Add",
         stockLabel = "Stock",
         soldLabel = "Sold",
@@ -408,6 +425,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         tabRoster = "Jadual",
         tabStock = "Stok",
         tabSettings = "Tetapan",
+        phonePageTab = "Halaman Telefon",
+        accPageTab = "Halaman Aksesori",
         darkBtn = "Gelap",
         lightBtn = "Cerah",
         themeModeTitle = "Tema",
@@ -453,17 +472,20 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         pullCloudBtn = "Tarik",
         pullingBtn = "...",
         pushCloudBtn = "Hantar",
-        stockHeaderFmt = "Stok (%d)",
-        addStockHeader = "Tambah Stok",
+        phoneStockHeaderFmt = "Stok Telefon (%d)",
+        accStockHeaderFmt = "Stok Aksesori (%d)",
+        addPhoneHeader = "Tambah Telefon",
+        addAccHeader = "Tambah Aksesori",
         catAll = "Semua",
         catX = "X",
         catV = "V",
         catY = "Y",
         catIqoo = "iQOO",
-        catAccessory = "Aksesori",
         searchPlaceholder = "Model / warna...",
-        newModelPlaceholder = "Model",
+        newPhoneModelPlaceholder = "Model telefon",
+        newAccModelPlaceholder = "Model aksesori",
         newColorPlaceholder = "Warna",
+        newItemTypePlaceholder = "Jenis (cth. EARPHONE)",
         addBtn = "Tambah",
         stockLabel = "Stok",
         soldLabel = "Terjual",
@@ -497,6 +519,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         tabRoster = "排班",
         tabStock = "库存",
         tabSettings = "设置",
+        phonePageTab = "手机页",
+        accPageTab = "配件页",
         darkBtn = "暗黑",
         lightBtn = "浅色",
         themeModeTitle = "外观主题",
@@ -542,17 +566,20 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         pullCloudBtn = "拉取",
         pullingBtn = "拉取中...",
         pushCloudBtn = "推送",
-        stockHeaderFmt = "库存 (%d)",
-        addStockHeader = "新增 Stock",
+        phoneStockHeaderFmt = "手机库存 (%d)",
+        accStockHeaderFmt = "配件库存 (%d)",
+        addPhoneHeader = "新增手机库存",
+        addAccHeader = "新增配件库存",
         catAll = "全部",
         catX = "X系列",
         catV = "V系列",
         catY = "Y系列",
         catIqoo = "iQOO",
-        catAccessory = "配件",
         searchPlaceholder = "搜索型号 / 颜色...",
-        newModelPlaceholder = "型号（如 X Fold 5）",
+        newPhoneModelPlaceholder = "手机型号（如 Y05(4+64)）",
+        newAccModelPlaceholder = "配件名称（如 VIVO BUDS AIR 3）",
         newColorPlaceholder = "颜色",
+        newItemTypePlaceholder = "类型（如 EARPHONE）",
         addBtn = "新增",
         stockLabel = "库存",
         soldLabel = "已售",
@@ -584,22 +611,38 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
     )
 }
 
-private fun normalizeStockCategory(rawCat: String?, modelName: String = ""): String {
+private fun isAccessoryItem(category: String, model: String): Boolean {
+    val c = category.trim().lowercase(Locale.ROOT)
+    val m = model.trim().lowercase(Locale.ROOT)
+    return c == "accessory" ||
+        c == "acc" ||
+        c == "ass" ||
+        c.contains("配件") ||
+        c.contains("earphone") ||
+        c.contains("cable") ||
+        c.contains("charger") ||
+        c.contains("watch") ||
+        c.contains("case") ||
+        c.contains("film") ||
+        c.contains("power bank") ||
+        c.contains("fan") ||
+        c.contains("headphones") ||
+        c.contains("camera kit") ||
+        Regex("\\btws\\b|buds|earbud|watch|charger|cable|case|film|power\\s*bank|fan|headphones|camera\\s*kit", RegexOption.IGNORE_CASE).containsMatchIn(m)
+}
+
+private fun normalizePhoneCategory(rawCat: String?, modelName: String = ""): String {
     val c = rawCat?.trim().orEmpty()
-    val m = modelName.trim()
-    val mLower = m.lowercase(Locale.ROOT)
+    val mLower = modelName.trim().lowercase(Locale.ROOT)
     return when {
         c.equals("iQOO", true) || mLower.contains("iqoo") -> "iQOO"
         c.equals("X", true) || c.contains("X系列", true) -> "X"
         c.equals("V", true) || c.contains("V系列", true) -> "V"
         c.equals("Y", true) || c.contains("Y系列", true) -> "Y"
-        c.equals("Accessory", true) || c.contains("acc", true) || c.contains("tws", true) || c.contains("配件", true) -> "Accessory"
         mLower.contains("x fold") || mLower.contains("xflip") || mLower.contains("x flip") ||
             Regex("(^|[\\s/_-])x\\s*\\d*", RegexOption.IGNORE_CASE).containsMatchIn(mLower) -> "X"
         Regex("(^|[\\s/_-])v\\s*\\d+", RegexOption.IGNORE_CASE).containsMatchIn(mLower) -> "V"
         Regex("(^|[\\s/_-])y\\s*\\d+", RegexOption.IGNORE_CASE).containsMatchIn(mLower) -> "Y"
-        Regex("\\btws\\b|earbud|buds|watch|charger|cable|case", RegexOption.IGNORE_CASE).containsMatchIn(mLower) -> "Accessory"
-        c.equals("Phone", true) || c.contains("手机", true) -> "V"
         else -> "V"
     }
 }
@@ -837,33 +880,46 @@ private fun fetchRemoteUpdate(onResult: (RemoteUpdateInfo?, String?) -> Unit) {
     }.start()
 }
 
-private fun defaultStocks(): List<StoreStockItem> = listOf(
-    StoreStockItem("1", "Vivo X Fold 5", "Titanium Grey", "X", 3, 1),
-    StoreStockItem("2", "Vivo V40 5G", "Stellar Silver", "V", 5, 2),
-    StoreStockItem("3", "Vivo Y28", "Gleaming Orange", "Y", 6, 4),
-    StoreStockItem("4", "iQOO 13", "Legend White", "iQOO", 4, 1),
-    StoreStockItem("5", "Vivo TWS 3e", "Dark Indigo", "Accessory", 8, 5)
+private fun defaultPhoneStocks(): List<StoreStockItem> = listOf(
+    StoreStockItem("p_1", "Y05(4+64)", "BLACK", "V", 1, 0),
+    StoreStockItem("p_2", "Vivo X Fold 5", "Titanium Grey", "X", 3, 1),
+    StoreStockItem("p_3", "Vivo V40 5G", "Stellar Silver", "V", 5, 2),
+    StoreStockItem("p_4", "iQOO 13", "Legend White", "iQOO", 4, 1)
 )
 
-private fun loadStocks(raw: String?): List<StoreStockItem> {
-    if (raw.isNullOrBlank()) return defaultStocks()
+private fun defaultAccessoryStocks(): List<StoreStockItem> = listOf(
+    StoreStockItem("a_1", "VIVO BUDS AIR 3", "BLUE", "Accessory", 8, 0, "EARPHONE"),
+    StoreStockItem("a_2", "VIVO BUDS PRO", "WHITE", "Accessory", 5, 0, "EARPHONE"),
+    StoreStockItem("a_3", "CS-44W FLASH CHARGER", "BLACK", "Accessory", 10, 0, "CHARGER"),
+    StoreStockItem("a_4", "VIVO WATCH GT 2", "BLACK", "Accessory", 4, 0, "WATCH")
+)
+
+private fun loadStockList(
+    raw: String?,
+    forceAccessory: Boolean,
+    fallback: () -> List<StoreStockItem>
+): List<StoreStockItem> {
+    if (raw.isNullOrBlank()) return fallback()
     return try {
         val arr = JSONArray(raw)
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val model = o.optString("model", "").trim()
             if (model.isEmpty()) return@mapNotNull null
+            val rawCat = o.optString("category", "")
+            val cat = if (forceAccessory) "Accessory" else normalizePhoneCategory(rawCat, model)
             StoreStockItem(
-                id = o.optString("id", "$i"),
+                id = o.optString("id", "${if (forceAccessory) "a" else "p"}_$i"),
                 model = model,
-                color = o.optString("color", "Standard"),
-                category = normalizeStockCategory(o.optString("category", ""), model),
+                color = o.optString("color", "Standard").ifBlank { "Standard" },
+                category = cat,
                 stock = o.optInt("stock", 0).coerceAtLeast(0),
-                sold = o.optInt("sold", 0).coerceAtLeast(0)
+                sold = o.optInt("sold", 0).coerceAtLeast(0),
+                itemType = o.optString("itemType", "ACCESSORY").ifBlank { "ACCESSORY" }
             )
-        }.ifEmpty { defaultStocks() }
+        }
     } catch (_: Exception) {
-        defaultStocks()
+        fallback()
     }
 }
 
@@ -878,6 +934,7 @@ private fun saveStocksJson(list: List<StoreStockItem>): String {
                 put("category", item.category)
                 put("stock", item.stock)
                 put("sold", item.sold)
+                put("itemType", item.itemType)
             }
         )
     }
@@ -890,16 +947,18 @@ private fun parseStockArray(arr: JSONArray): List<StoreStockItem> {
         val o = arr.optJSONObject(i) ?: continue
         val model = o.optString("model", o.optString("Model", "")).trim()
         if (model.isEmpty()) continue
-        val rawCat = o.optString("category", o.optString("Category", "")).trim()
+        val rawCat = o.optString("category", o.optString("Category", o.optString("Item Type", ""))).trim()
+        val isAcc = isAccessoryItem(rawCat, model)
         val rowNum = o.optInt("row", i + 1)
         result.add(
             StoreStockItem(
-                id = o.optString("id", "${rowNum}_$i"),
+                id = o.optString("id", "${if (isAcc) "a" else "p"}_${rowNum}_$i"),
                 model = model,
                 color = o.optString("color", o.optString("Color", "Standard")).trim().ifEmpty { "Standard" },
-                category = normalizeStockCategory(rawCat, model),
+                category = if (isAcc) "Accessory" else normalizePhoneCategory(rawCat, model),
                 stock = o.optInt("stock", o.optInt("Stock", 0)).coerceAtLeast(0),
-                sold = o.optInt("sold", o.optInt("Sold", 0)).coerceAtLeast(0)
+                sold = o.optInt("sold", o.optInt("Sold", 0)).coerceAtLeast(0),
+                itemType = o.optString("itemType", rawCat.ifBlank { "ACCESSORY" })
             )
         )
     }
@@ -909,11 +968,11 @@ private fun parseStockArray(arr: JSONArray): List<StoreStockItem> {
 private fun pullGoogleSheetData(
     scriptUrl: String,
     storeId: String,
-    onResult: (List<StoreStockItem>?, Map<String, String>?, Map<Int, String>?, String?) -> Unit
+    onResult: (List<StoreStockItem>?, List<StoreStockItem>?, Map<String, String>?, Map<Int, String>?, String?) -> Unit
 ) {
     val cleanUrl = scriptUrl.trim()
     if (cleanUrl.isEmpty()) {
-        onResult(null, null, null, "请先填写 Google Apps Script URL")
+        onResult(null, null, null, null, "请先填写 Google Apps Script URL")
         return
     }
     Thread {
@@ -934,29 +993,36 @@ private fun pullGoogleSheetData(
             conn.disconnect()
 
             if (code !in 200..299) {
-                Handler(Looper.getMainLooper()).post { onResult(null, null, null, "拉取失败 (HTTP $code)") }
+                Handler(Looper.getMainLooper()).post { onResult(null, null, null, null, "拉取失败 (HTTP $code)") }
                 return@Thread
             }
 
             val token = JSONTokener(body).nextValue()
-            var parsedStocks: List<StoreStockItem>? = null
+            var parsedPhones: List<StoreStockItem>? = null
+            var parsedAccessories: List<StoreStockItem>? = null
             val parsedShifts = mutableMapOf<String, String>()
             val parsedNames = mutableMapOf<Int, String>()
 
             when (token) {
                 is JSONArray -> {
-                    val items = parseStockArray(token)
-                    if (items.isNotEmpty()) parsedStocks = items
+                    val allItems = parseStockArray(token)
+                    if (allItems.isNotEmpty()) {
+                        parsedAccessories = allItems.filter { isAccessoryItem(it.category, it.model) }
+                            .map { it.copy(category = "Accessory") }
+                        parsedPhones = allItems.filter { !isAccessoryItem(it.category, it.model) }
+                    }
                 }
                 is JSONObject -> {
                     val targetObj = token.optJSONObject("stores")?.optJSONObject(storeId) ?: token
-                    val stockArr = targetObj.optJSONArray("stocks")
+                    val combinedArr = targetObj.optJSONArray("stocks")
                         ?: targetObj.optJSONArray("inventory")
                         ?: targetObj.optJSONArray("data")
                         ?: targetObj.optJSONArray("items")
-                    if (stockArr != null) {
-                        val items = parseStockArray(stockArr)
-                        if (items.isNotEmpty()) parsedStocks = items
+                    if (combinedArr != null) {
+                        val allItems = parseStockArray(combinedArr)
+                        parsedPhones = allItems.filter { !isAccessoryItem(it.category, it.model) }
+                        parsedAccessories = allItems.filter { isAccessoryItem(it.category, it.model) }
+                            .map { it.copy(category = "Accessory") }
                     }
 
                     val shiftObj = targetObj.optJSONObject("shifts") ?: targetObj.optJSONObject("schedule")
@@ -981,7 +1047,8 @@ private fun pullGoogleSheetData(
 
             Handler(Looper.getMainLooper()).post {
                 onResult(
-                    parsedStocks,
+                    parsedPhones,
+                    parsedAccessories,
                     parsedShifts.ifEmpty { null },
                     parsedNames.ifEmpty { null },
                     null
@@ -989,7 +1056,7 @@ private fun pullGoogleSheetData(
             }
         } catch (e: Exception) {
             Handler(Looper.getMainLooper()).post {
-                onResult(null, null, null, "同步出错: ${e.localizedMessage ?: "请检查链接或权限"}")
+                onResult(null, null, null, null, "同步出错: ${e.localizedMessage ?: "请检查链接或权限"}")
             }
         }
     }.start()
@@ -998,24 +1065,44 @@ private fun pullGoogleSheetData(
 private fun pushGoogleSheetData(
     scriptUrl: String,
     store: StoreBranch,
-    stocks: List<StoreStockItem>,
-    shifts: Map<String, String>,
-    staffNames: Map<Int, String>,
+    phoneStocks: List<StoreStockItem>,
+    accessoryStocks: List<StoreStockItem>,
     onDone: (Boolean, String) -> Unit
 ) {
     val cleanUrl = scriptUrl.trim()
     if (cleanUrl.isEmpty()) return
+
+    val combined = JSONArray()
+    phoneStocks.forEach { item ->
+        combined.put(
+            JSONObject().apply {
+                put("sheet", "Daily Sales-Phone")
+                put("category", normalizePhoneCategory(item.category, item.model))
+                put("model", item.model)
+                put("color", item.color)
+                put("stock", item.stock)
+                put("sold", item.sold)
+            }
+        )
+    }
+    accessoryStocks.forEach { item ->
+        combined.put(
+            JSONObject().apply {
+                put("sheet", "Daily Sales-ACC")
+                put("category", "Accessory")
+                put("itemType", item.itemType.ifBlank { "ACCESSORY" })
+                put("model", item.model)
+                put("color", item.color)
+                put("stock", item.stock)
+                put("sold", item.sold)
+            }
+        )
+    }
+
     val payload = JSONObject().apply {
-        put("action", "sync")
         put("storeId", store.id)
         put("storeName", store.displayName)
-        put("stocks", JSONArray(saveStocksJson(stocks)))
-        put("shifts", JSONObject().apply {
-            shifts.forEach { (k, v) -> put(k, v) }
-        })
-        put("staffNames", JSONArray().apply {
-            for (i in 0..3) put(staffNames[i] ?: "")
-        })
+        put("stocks", combined)
     }.toString()
 
     Thread {
@@ -1035,7 +1122,7 @@ private fun pushGoogleSheetData(
             conn.disconnect()
             Handler(Looper.getMainLooper()).post {
                 if (code in 200..302) {
-                    onDone(true, "${store.shortTag} OK")
+                    onDone(true, "${store.shortTag} OK (${phoneStocks.size}P / ${accessoryStocks.size}A)")
                 } else {
                     onDone(false, "HTTP $code")
                 }
@@ -1800,13 +1887,16 @@ fun VivoLiquidGlassApp(
     }
 
     var currentTab by remember { mutableIntStateOf(0) }
+    var stockPageMode by remember { mutableStateOf(StockPageMode.PHONES) }
     var showReleaseNotes by remember { mutableStateOf(false) }
     var showAdjustDialog by remember { mutableStateOf(false) }
     var showLinkQrDialog by remember { mutableStateOf(false) }
     var showCrashDialog by remember { mutableStateOf(false) }
     var isDownloadingUpdate by remember { mutableStateOf(false) }
 
-    var sheetUrl by remember { mutableStateOf(prefs.getString("sheet_url", "") ?: "") }
+    var sheetUrl by remember {
+        mutableStateOf(prefs.getString("sheet_url", DEFAULT_SCRIPT_URL)?.ifBlank { DEFAULT_SCRIPT_URL } ?: DEFAULT_SCRIPT_URL)
+    }
     var stockSyncMsg by remember { mutableStateOf("") }
 
     var apkQrUrl by remember {
@@ -1822,7 +1912,10 @@ fun VivoLiquidGlassApp(
     val customOffDays = remember { mutableStateMapOf<Int, Int>() }
     val fixedOffDays = remember { mutableStateMapOf<Int, Int>() }
     val shifts = remember { mutableStateMapOf<String, String>() }
-    val stocks = remember { mutableStateListOf<StoreStockItem>() }
+
+    // 独立的两份库存：手机库存与配件库存完全分开
+    val phoneStocks = remember { mutableStateListOf<StoreStockItem>() }
+    val accessoryStocks = remember { mutableStateListOf<StoreStockItem>() }
 
     var activeStaff by remember { mutableIntStateOf(0) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
@@ -1833,11 +1926,17 @@ fun VivoLiquidGlassApp(
     var clearScope by remember { mutableIntStateOf(0) }
     var editingSummary by remember { mutableStateOf<DayRosterSummary?>(null) }
 
-    var stockSearch by remember { mutableStateOf("") }
-    var stockCatFilter by remember { mutableStateOf("ALL") }
-    var newModel by remember { mutableStateOf("") }
-    var newColor by remember { mutableStateOf("") }
-    var newCategory by remember { mutableStateOf("X") }
+    var phoneSearch by remember { mutableStateOf("") }
+    var phoneCatFilter by remember { mutableStateOf("ALL") }
+    var newPhoneModel by remember { mutableStateOf("") }
+    var newPhoneColor by remember { mutableStateOf("") }
+    var newPhoneCat by remember { mutableStateOf("V") }
+
+    var accSearch by remember { mutableStateOf("") }
+    var newAccModel by remember { mutableStateOf("") }
+    var newAccColor by remember { mutableStateOf("") }
+    var newAccType by remember { mutableStateOf("EARPHONE") }
+
     var rosterHint by remember { mutableStateOf("") }
     var isPullingFromSheet by remember { mutableStateOf(false) }
 
@@ -1862,8 +1961,22 @@ fun VivoLiquidGlassApp(
                 shifts[k.removePrefix(shiftKeyPrefix)] = v
             }
         }
-        stocks.clear()
-        stocks.addAll(loadStocks(prefs.getString("${p}stocks_json", null)))
+        phoneStocks.clear()
+        phoneStocks.addAll(
+            loadStockList(
+                raw = prefs.getString("${p}phone_stocks_json", null) ?: prefs.getString("${p}stocks_json", null),
+                forceAccessory = false,
+                fallback = ::defaultPhoneStocks
+            ).filter { !isAccessoryItem(it.category, it.model) }
+        )
+        accessoryStocks.clear()
+        accessoryStocks.addAll(
+            loadStockList(
+                raw = prefs.getString("${p}acc_stocks_json", null),
+                forceAccessory = true,
+                fallback = ::defaultAccessoryStocks
+            )
+        )
         activeStaff = 0
         rosterHint = ""
     }
@@ -1879,12 +1992,22 @@ fun VivoLiquidGlassApp(
         val toRemove = prefs.all.keys.filter { it.startsWith("${p}shift_") }
         toRemove.forEach { editor.remove(it) }
         shifts.forEach { (k, v) -> editor.putString("${p}shift_$k", v) }
-        editor.putString("${p}stocks_json", saveStocksJson(stocks))
+        editor.putString("${p}phone_stocks_json", saveStocksJson(phoneStocks))
+        editor.putString("${p}acc_stocks_json", saveStocksJson(accessoryStocks))
         editor.apply()
     }
 
     LaunchedEffect(currentStore.id) {
         loadStoreSpaceData(currentStore.id)
+    }
+
+    fun triggerSyncPush() {
+        saveStoreSpaceData(currentStore.id)
+        if (autoSyncCloud && sheetUrl.trim().isNotEmpty()) {
+            pushGoogleSheetData(sheetUrl, currentStore, phoneStocks.toList(), accessoryStocks.toList()) { _, msg ->
+                stockSyncMsg = msg
+            }
+        }
     }
 
     fun openApkDownload(targetUrl: String) {
@@ -1967,7 +2090,7 @@ fun VivoLiquidGlassApp(
             apply()
         }
         if (pushCloud && autoSyncCloud && sheetUrl.trim().isNotEmpty()) {
-            pushGoogleSheetData(sheetUrl, currentStore, stocks, shifts, staffNames) { _, msg ->
+            pushGoogleSheetData(sheetUrl, currentStore, phoneStocks.toList(), accessoryStocks.toList()) { _, msg ->
                 stockSyncMsg = msg
             }
         }
@@ -2015,7 +2138,7 @@ fun VivoLiquidGlassApp(
         }
 
         isPullingFromSheet = true
-        pullGoogleSheetData(targetUrl, currentStore.id) { remoteStocks, remoteShifts, remoteNames, err ->
+        pullGoogleSheetData(targetUrl, currentStore.id) { remotePhones, remoteAcc, remoteShifts, remoteNames, err ->
             isPullingFromSheet = false
             if (err != null) {
                 stockSyncMsg = err
@@ -2023,9 +2146,13 @@ fun VivoLiquidGlassApp(
                 return@pullGoogleSheetData
             }
 
-            if (remoteStocks != null) {
-                stocks.clear()
-                stocks.addAll(remoteStocks)
+            if (remotePhones != null) {
+                phoneStocks.clear()
+                phoneStocks.addAll(remotePhones)
+            }
+            if (remoteAcc != null) {
+                accessoryStocks.clear()
+                accessoryStocks.addAll(remoteAcc)
             }
             if (remoteShifts != null) {
                 shifts.clear()
@@ -2038,7 +2165,7 @@ fun VivoLiquidGlassApp(
             }
 
             persistAll(pushCloud = false)
-            stockSyncMsg = "${currentStore.shortTag}: ${stocks.size}"
+            stockSyncMsg = "${currentStore.shortTag}: ${phoneStocks.size}P / ${accessoryStocks.size}A"
             Toast.makeText(context, "OK", Toast.LENGTH_SHORT).show()
         }
     }
@@ -2057,11 +2184,6 @@ fun VivoLiquidGlassApp(
             shifts[key] = code
         }
         saveStoreSpaceData(currentStore.id)
-        if (autoSyncCloud && sheetUrl.trim().isNotEmpty()) {
-            pushGoogleSheetData(sheetUrl, currentStore, stocks, shifts, staffNames) { _, msg ->
-                stockSyncMsg = msg
-            }
-        }
     }
 
     fun setShift(code: String) {
@@ -2093,11 +2215,6 @@ fun VivoLiquidGlassApp(
         }
         rosterHint = "${ui.clearLabel} · $scopeName"
         Toast.makeText(context, rosterHint, Toast.LENGTH_SHORT).show()
-        if (autoSyncCloud && sheetUrl.trim().isNotEmpty()) {
-            pushGoogleSheetData(sheetUrl, currentStore, stocks, shifts, staffNames) { _, msg ->
-                stockSyncMsg = msg
-            }
-        }
     }
 
     fun assignAutoSchedule(scopeIdx: Int, anchor: LocalDate) {
@@ -2180,12 +2297,6 @@ fun VivoLiquidGlassApp(
         }
         rosterHint = "${ui.autoScheduleLabel} · $scopeName"
         Toast.makeText(context, rosterHint, Toast.LENGTH_SHORT).show()
-
-        if (autoSyncCloud && sheetUrl.trim().isNotEmpty()) {
-            pushGoogleSheetData(sheetUrl, currentStore, stocks, shifts, staffNames) { _, msg ->
-                stockSyncMsg = msg
-            }
-        }
     }
 
     val colorScheme = remember(isDark, palette) {
@@ -2239,20 +2350,34 @@ fun VivoLiquidGlassApp(
         }
     }
 
-    val filteredStocks = remember(stocks.toList(), stockCatFilter, stockSearch) {
-        val q = stockSearch.trim()
-        stocks.filter { item ->
-            val normCat = normalizeStockCategory(item.category, item.model)
-            val matchCat = stockCatFilter == "ALL" || normCat.equals(stockCatFilter, ignoreCase = true)
+    val filteredPhones = remember(phoneStocks.toList(), phoneCatFilter, phoneSearch) {
+        val q = phoneSearch.trim()
+        phoneStocks.filter { item ->
+            val normCat = normalizePhoneCategory(item.category, item.model)
+            val matchCat = phoneCatFilter == "ALL" || normCat.equals(phoneCatFilter, ignoreCase = true)
             val matchQ = q.isEmpty() || item.model.contains(q, true) || item.color.contains(q, true)
             matchCat && matchQ
+        }
+    }
+
+    val filteredAccessories = remember(accessoryStocks.toList(), accSearch) {
+        val q = accSearch.trim()
+        accessoryStocks.filter { item ->
+            q.isEmpty() ||
+                item.model.contains(q, true) ||
+                item.color.contains(q, true) ||
+                item.itemType.contains(q, true)
         }
     }
 
     val isManager = currentRole == UserRole.MANAGER
     val headerTitle = when (currentTab) {
         0 -> "${currentStore.displayName} · ${ui.tabRoster}"
-        1 -> "${currentStore.displayName} · ${ui.tabStock}"
+        1 -> if (stockPageMode == StockPageMode.PHONES) {
+            "${currentStore.displayName} · ${ui.phonePageTab}"
+        } else {
+            "${currentStore.displayName} · ${ui.accPageTab}"
+        }
         else -> "${currentStore.displayName} · ${ui.tabSettings}"
     }
 
@@ -2800,230 +2925,417 @@ fun VivoLiquidGlassApp(
                                     }
                                 }
                             } else if (targetTab == 1) {
-                                if (isManager) {
-                                    item(key = "stock_add_card") {
+                                // 顶部独立页面切换器：手机页 vs 配件页（两个完全分开的视图）
+                                item(key = "stock_mode_switcher") {
+                                    GlassCard(palette, glassOpacity, dropletStrength) {
+                                        SlidingDropletSelectorRow(
+                                            items = listOf(ui.phonePageTab, ui.accPageTab),
+                                            selectedIndex = if (stockPageMode == StockPageMode.PHONES) 0 else 1,
+                                            onSelect = { idx ->
+                                                stockPageMode = if (idx == 0) StockPageMode.PHONES else StockPageMode.ACCESSORIES
+                                            },
+                                            palette = palette,
+                                            glassOpacity = glassOpacity,
+                                            fontScale = fontScale,
+                                            dropletStrength = dropletStrength,
+                                            heightDp = 38,
+                                            distortTextOnSelect = true
+                                        )
+                                    }
+                                }
+
+                                if (stockPageMode == StockPageMode.PHONES) {
+                                    if (isManager) {
+                                        item(key = "phone_add_card") {
+                                            GlassCard(palette, glassOpacity, dropletStrength) {
+                                                Text(
+                                                    text = ui.addPhoneHeader,
+                                                    fontSize = (15 * fontScale).sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.text
+                                                )
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                val phoneCatOptions = listOf(
+                                                    "X" to ui.catX,
+                                                    "V" to ui.catV,
+                                                    "Y" to ui.catY,
+                                                    "iQOO" to ui.catIqoo
+                                                )
+                                                val catIdx = phoneCatOptions.indexOfFirst { it.first == newPhoneCat }.coerceAtLeast(0)
+                                                SlidingDropletSelectorRow(
+                                                    items = phoneCatOptions.map { it.second },
+                                                    selectedIndex = catIdx,
+                                                    onSelect = { idx -> newPhoneCat = phoneCatOptions[idx].first },
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
+                                                    dropletStrength = dropletStrength,
+                                                    heightDp = 34,
+                                                    distortTextOnSelect = true
+                                                )
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    Box(modifier = Modifier.weight(1.25f)) {
+                                                        LiquidInput(
+                                                            value = newPhoneModel,
+                                                            onValueChange = {
+                                                                newPhoneModel = it
+                                                                if (it.isNotBlank()) {
+                                                                    newPhoneCat = normalizePhoneCategory("", it)
+                                                                }
+                                                            },
+                                                            placeholder = ui.newPhoneModelPlaceholder,
+                                                            palette = palette,
+                                                            fontScale = fontScale
+                                                        )
+                                                    }
+                                                    Box(modifier = Modifier.weight(0.85f)) {
+                                                        LiquidInput(
+                                                            value = newPhoneColor,
+                                                            onValueChange = { newPhoneColor = it },
+                                                            placeholder = ui.newColorPlaceholder,
+                                                            palette = palette,
+                                                            fontScale = fontScale
+                                                        )
+                                                    }
+                                                    GlassActionButton(ui.addBtn, palette, glassOpacity, fontScale, dropletStrength, emphasized = true) {
+                                                        if (newPhoneModel.isNotBlank()) {
+                                                            val finalCat = normalizePhoneCategory(newPhoneCat, newPhoneModel)
+                                                            phoneStocks.add(
+                                                                0,
+                                                                StoreStockItem(
+                                                                    id = "p_${System.currentTimeMillis()}",
+                                                                    model = newPhoneModel.trim(),
+                                                                    color = newPhoneColor.trim().ifEmpty { "Standard" },
+                                                                    category = finalCat,
+                                                                    stock = 1,
+                                                                    sold = 0
+                                                                )
+                                                            )
+                                                            newPhoneModel = ""
+                                                            newPhoneColor = ""
+                                                            triggerSyncPush()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    item(key = "phone_filter_card") {
                                         GlassCard(palette, glassOpacity, dropletStrength) {
                                             Text(
-                                                text = ui.addStockHeader,
+                                                text = String.format(ui.phoneStockHeaderFmt, filteredPhones.size),
                                                 fontSize = (15 * fontScale).sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = palette.text
                                             )
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            val addCatOptions = listOf(
+                                            Spacer(Modifier.height(8.dp))
+                                            val catTabs = listOf(
+                                                "ALL" to ui.catAll,
                                                 "X" to ui.catX,
                                                 "V" to ui.catV,
                                                 "Y" to ui.catY,
-                                                "iQOO" to ui.catIqoo,
-                                                "Accessory" to ui.catAccessory
+                                                "iQOO" to ui.catIqoo
                                             )
-                                            val addCatIdx = addCatOptions.indexOfFirst { it.first == newCategory }.coerceAtLeast(0)
+                                            val catIdx = catTabs.indexOfFirst { it.first == phoneCatFilter }.coerceAtLeast(0)
                                             SlidingDropletSelectorRow(
-                                                items = addCatOptions.map { it.second },
-                                                selectedIndex = addCatIdx,
-                                                onSelect = { idx -> newCategory = addCatOptions[idx].first },
+                                                items = catTabs.map { it.second },
+                                                selectedIndex = catIdx,
+                                                onSelect = { idx -> phoneCatFilter = catTabs[idx].first },
                                                 palette = palette,
                                                 glassOpacity = glassOpacity,
-                                                fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
+                                                fontScale = (fontScale * 0.85f).coerceAtLeast(0.76f),
                                                 dropletStrength = dropletStrength,
                                                 heightDp = 34,
                                                 distortTextOnSelect = true
                                             )
                                             Spacer(modifier = Modifier.height(8.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Box(modifier = Modifier.weight(1.25f)) {
-                                                    LiquidInput(
-                                                        value = newModel,
-                                                        onValueChange = {
-                                                            newModel = it
-                                                            if (it.isNotBlank()) {
-                                                                newCategory = normalizeStockCategory("", it)
-                                                            }
-                                                        },
-                                                        placeholder = ui.newModelPlaceholder,
-                                                        palette = palette,
-                                                        fontScale = fontScale
+                                            LiquidInput(
+                                                value = phoneSearch,
+                                                onValueChange = { phoneSearch = it },
+                                                placeholder = ui.searchPlaceholder,
+                                                palette = palette,
+                                                fontScale = fontScale
+                                            )
+                                        }
+                                    }
+
+                                    items(filteredPhones, key = { it.id }) { item ->
+                                        val displayCat = normalizePhoneCategory(item.category, item.model)
+                                        GlassCard(palette, glassOpacity, dropletStrength) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = item.model,
+                                                        fontSize = (15.5 * fontScale).sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = palette.text
+                                                    )
+                                                    Text(
+                                                        text = "${item.color} · $displayCat",
+                                                        fontSize = (12 * fontScale).sp,
+                                                        color = palette.muted
                                                     )
                                                 }
-                                                Box(modifier = Modifier.weight(0.85f)) {
-                                                    LiquidInput(
-                                                        value = newColor,
-                                                        onValueChange = { newColor = it },
-                                                        placeholder = ui.newColorPlaceholder,
-                                                        palette = palette,
-                                                        fontScale = fontScale
-                                                    )
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Column(
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .background(androidx.compose.ui.graphics.Color(0x243B82F6))
+                                                            .border(1.dp, androidx.compose.ui.graphics.Color(0x5593C5FD), RoundedCornerShape(14.dp))
+                                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                                    ) {
+                                                        Text(ui.stockLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = palette.blueAccent)
+                                                        Text("${item.stock}", fontSize = (20 * fontScale).sp, fontWeight = FontWeight.ExtraBold, color = palette.text)
+                                                    }
+                                                    Column(
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .background(palette.inputBg)
+                                                            .border(1.dp, palette.surfaceBorder, RoundedCornerShape(14.dp))
+                                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                    ) {
+                                                        Text(ui.soldLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.Medium, color = palette.muted)
+                                                        Text("${item.sold}", fontSize = (16 * fontScale).sp, fontWeight = FontWeight.Bold, color = palette.blueAccent)
+                                                    }
                                                 }
-                                                GlassActionButton(ui.addBtn, palette, glassOpacity, fontScale, dropletStrength, emphasized = true) {
-                                                    if (newModel.isNotBlank()) {
-                                                        val finalCat = normalizeStockCategory(newCategory, newModel)
-                                                        stocks.add(
-                                                            0,
-                                                            StoreStockItem(
-                                                                id = System.currentTimeMillis().toString(),
-                                                                model = newModel.trim(),
-                                                                color = newColor.trim().ifEmpty { "Standard" },
-                                                                category = finalCat,
-                                                                stock = 1,
-                                                                sold = 0
+                                            }
+
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                                fun updatePhone(updated: StoreStockItem) {
+                                                    val idx = phoneStocks.indexOfFirst { it.id == item.id }
+                                                    if (idx >= 0) {
+                                                        phoneStocks[idx] = updated
+                                                        triggerSyncPush()
+                                                    }
+                                                }
+                                                GlassActionButton(
+                                                    text = ui.returnBtn,
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    updatePhone(item.copy(stock = (item.stock - 1).coerceAtLeast(0)))
+                                                }
+                                                GlassActionButton(
+                                                    text = ui.plusOneBtn,
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    emphasized = true,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    updatePhone(item.copy(stock = item.stock + 1))
+                                                }
+                                                GlassActionButton(
+                                                    text = ui.minusOneBtn,
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    if (item.stock > 0) {
+                                                        updatePhone(
+                                                            item.copy(
+                                                                stock = item.stock - 1,
+                                                                sold = item.sold + 1
                                                             )
                                                         )
-                                                        newModel = ""
-                                                        newColor = ""
-                                                        saveStoreSpaceData(currentStore.id)
-                                                        if (autoSyncCloud && sheetUrl.trim().isNotEmpty()) {
-                                                            pushGoogleSheetData(sheetUrl, currentStore, stocks, shifts, staffNames) { _, msg ->
-                                                                stockSyncMsg = msg
-                                                            }
-                                                        }
                                                     }
                                                 }
                                             }
                                         }
                                     }
-                                }
-
-                                item(key = "stock_filter_card") {
-                                    GlassCard(palette, glassOpacity, dropletStrength) {
-                                        Text(
-                                            text = String.format(ui.stockHeaderFmt, filteredStocks.size),
-                                            fontSize = (15 * fontScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.text
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        val catTabs = listOf(
-                                            "ALL" to ui.catAll,
-                                            "X" to ui.catX,
-                                            "V" to ui.catV,
-                                            "Y" to ui.catY,
-                                            "iQOO" to ui.catIqoo,
-                                            "Accessory" to ui.catAccessory
-                                        )
-                                        val catIdx = catTabs.indexOfFirst { it.first == stockCatFilter }.coerceAtLeast(0)
-                                        SlidingDropletSelectorRow(
-                                            items = catTabs.map { it.second },
-                                            selectedIndex = catIdx,
-                                            onSelect = { idx -> stockCatFilter = catTabs[idx].first },
-                                            palette = palette,
-                                            glassOpacity = glassOpacity,
-                                            fontScale = (fontScale * 0.85f).coerceAtLeast(0.76f),
-                                            dropletStrength = dropletStrength,
-                                            heightDp = 34,
-                                            distortTextOnSelect = true
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        LiquidInput(
-                                            value = stockSearch,
-                                            onValueChange = { stockSearch = it },
-                                            placeholder = ui.searchPlaceholder,
-                                            palette = palette,
-                                            fontScale = fontScale
-                                        )
-                                    }
-                                }
-
-                                items(filteredStocks, key = { it.id }) { item ->
-                                    val displayCat = normalizeStockCategory(item.category, item.model)
-                                    GlassCard(palette, glassOpacity, dropletStrength) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
+                                } else {
+                                    // 独立“配件页”：独立新增与独立列表，写入 Daily Sales-ACC
+                                    if (isManager) {
+                                        item(key = "acc_add_card") {
+                                            GlassCard(palette, glassOpacity, dropletStrength) {
                                                 Text(
-                                                    text = item.model,
-                                                    fontSize = (15.5 * fontScale).sp,
+                                                    text = ui.addAccHeader,
+                                                    fontSize = (15 * fontScale).sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = palette.text
                                                 )
-                                                Text(
-                                                    text = "${item.color} · $displayCat",
-                                                    fontSize = (12 * fontScale).sp,
-                                                    color = palette.muted
-                                                )
-                                            }
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Column(
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(14.dp))
-                                                        .background(androidx.compose.ui.graphics.Color(0x243B82F6))
-                                                        .border(1.dp, androidx.compose.ui.graphics.Color(0x5593C5FD), RoundedCornerShape(14.dp))
-                                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                                ) {
-                                                    Text(ui.stockLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = palette.blueAccent)
-                                                    Text("${item.stock}", fontSize = (20 * fontScale).sp, fontWeight = FontWeight.ExtraBold, color = palette.text)
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    Box(modifier = Modifier.weight(1.3f)) {
+                                                        LiquidInput(
+                                                            value = newAccModel,
+                                                            onValueChange = { newAccModel = it },
+                                                            placeholder = ui.newAccModelPlaceholder,
+                                                            palette = palette,
+                                                            fontScale = fontScale
+                                                        )
+                                                    }
+                                                    Box(modifier = Modifier.weight(0.8f)) {
+                                                        LiquidInput(
+                                                            value = newAccColor,
+                                                            onValueChange = { newAccColor = it },
+                                                            placeholder = ui.newColorPlaceholder,
+                                                            palette = palette,
+                                                            fontScale = fontScale
+                                                        )
+                                                    }
                                                 }
-                                                Column(
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(14.dp))
-                                                        .background(palette.inputBg)
-                                                        .border(1.dp, palette.surfaceBorder, RoundedCornerShape(14.dp))
-                                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                                ) {
-                                                    Text(ui.soldLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.Medium, color = palette.muted)
-                                                    Text("${item.sold}", fontSize = (16 * fontScale).sp, fontWeight = FontWeight.Bold, color = palette.blueAccent)
-                                                }
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            fun updateStockItem(updated: StoreStockItem) {
-                                                val idx = stocks.indexOfFirst { it.id == item.id }
-                                                if (idx >= 0) {
-                                                    stocks[idx] = updated
-                                                    saveStoreSpaceData(currentStore.id)
-                                                    if (autoSyncCloud && sheetUrl.trim().isNotEmpty()) {
-                                                        pushGoogleSheetData(sheetUrl, currentStore, stocks, shifts, staffNames) { _, msg ->
-                                                            stockSyncMsg = msg
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    Box(modifier = Modifier.weight(1f)) {
+                                                        LiquidInput(
+                                                            value = newAccType,
+                                                            onValueChange = { newAccType = it },
+                                                            placeholder = ui.newItemTypePlaceholder,
+                                                            palette = palette,
+                                                            fontScale = fontScale
+                                                        )
+                                                    }
+                                                    GlassActionButton(ui.addBtn, palette, glassOpacity, fontScale, dropletStrength, emphasized = true) {
+                                                        if (newAccModel.isNotBlank()) {
+                                                            accessoryStocks.add(
+                                                                0,
+                                                                StoreStockItem(
+                                                                    id = "a_${System.currentTimeMillis()}",
+                                                                    model = newAccModel.trim(),
+                                                                    color = newAccColor.trim().ifEmpty { "Standard" },
+                                                                    category = "Accessory",
+                                                                    stock = 1,
+                                                                    sold = 0,
+                                                                    itemType = newAccType.trim().ifEmpty { "ACCESSORY" }
+                                                                )
+                                                            )
+                                                            newAccModel = ""
+                                                            newAccColor = ""
+                                                            triggerSyncPush()
                                                         }
                                                     }
                                                 }
                                             }
-                                            GlassActionButton(
-                                                text = ui.returnBtn,
+                                        }
+                                    }
+
+                                    item(key = "acc_filter_card") {
+                                        GlassCard(palette, glassOpacity, dropletStrength) {
+                                            Text(
+                                                text = String.format(ui.accStockHeaderFmt, filteredAccessories.size),
+                                                fontSize = (15 * fontScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.text
+                                            )
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            LiquidInput(
+                                                value = accSearch,
+                                                onValueChange = { accSearch = it },
+                                                placeholder = ui.searchPlaceholder,
                                                 palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                sheenStrength = dropletStrength,
-                                                modifier = Modifier.weight(1f)
+                                                fontScale = fontScale
+                                            )
+                                        }
+                                    }
+
+                                    items(filteredAccessories, key = { it.id }) { item ->
+                                        GlassCard(palette, glassOpacity, dropletStrength) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                updateStockItem(
-                                                    item.copy(
-                                                        stock = (item.stock - 1).coerceAtLeast(0)
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = item.model,
+                                                        fontSize = (15.5 * fontScale).sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = palette.text
                                                     )
-                                                )
+                                                    Text(
+                                                        text = "${item.color} · ${item.itemType}",
+                                                        fontSize = (12 * fontScale).sp,
+                                                        color = palette.muted
+                                                    )
+                                                }
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Column(
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .background(androidx.compose.ui.graphics.Color(0x243B82F6))
+                                                            .border(1.dp, androidx.compose.ui.graphics.Color(0x5593C5FD), RoundedCornerShape(14.dp))
+                                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                                    ) {
+                                                        Text(ui.stockLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = palette.blueAccent)
+                                                        Text("${item.stock}", fontSize = (20 * fontScale).sp, fontWeight = FontWeight.ExtraBold, color = palette.text)
+                                                    }
+                                                    Column(
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .background(palette.inputBg)
+                                                            .border(1.dp, palette.surfaceBorder, RoundedCornerShape(14.dp))
+                                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                    ) {
+                                                        Text(ui.soldLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.Medium, color = palette.muted)
+                                                        Text("${item.sold}", fontSize = (16 * fontScale).sp, fontWeight = FontWeight.Bold, color = palette.blueAccent)
+                                                    }
+                                                }
                                             }
-                                            GlassActionButton(
-                                                text = ui.plusOneBtn,
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                sheenStrength = dropletStrength,
-                                                emphasized = true,
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                updateStockItem(item.copy(stock = item.stock + 1))
-                                            }
-                                            GlassActionButton(
-                                                text = ui.minusOneBtn,
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                sheenStrength = dropletStrength,
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                if (item.stock > 0) {
-                                                    updateStockItem(
-                                                        item.copy(
-                                                            stock = item.stock - 1,
-                                                            sold = item.sold + 1
+
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                                fun updateAcc(updated: StoreStockItem) {
+                                                    val idx = accessoryStocks.indexOfFirst { it.id == item.id }
+                                                    if (idx >= 0) {
+                                                        accessoryStocks[idx] = updated
+                                                        triggerSyncPush()
+                                                    }
+                                                }
+                                                GlassActionButton(
+                                                    text = ui.returnBtn,
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    updateAcc(item.copy(stock = (item.stock - 1).coerceAtLeast(0)))
+                                                }
+                                                GlassActionButton(
+                                                    text = ui.plusOneBtn,
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    emphasized = true,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    updateAcc(item.copy(stock = item.stock + 1))
+                                                }
+                                                GlassActionButton(
+                                                    text = ui.minusOneBtn,
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    if (item.stock > 0) {
+                                                        updateAcc(
+                                                            item.copy(
+                                                                stock = item.stock - 1,
+                                                                sold = item.sold + 1
+                                                            )
                                                         )
-                                                    )
+                                                    }
                                                 }
                                             }
                                         }
@@ -3158,7 +3470,7 @@ fun VivoLiquidGlassApp(
                                                 emphasized = true,
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                persistAll(pushCloud = true)
+                                                persistAll(pushCloud = false)
                                                 Toast.makeText(context, ui.saveStaff, Toast.LENGTH_SHORT).show()
                                             }
                                         }
@@ -3226,7 +3538,7 @@ fun VivoLiquidGlassApp(
                                                     if (sheetUrl.trim().isEmpty()) {
                                                         Toast.makeText(context, ui.sheetPlaceholder, Toast.LENGTH_SHORT).show()
                                                     } else {
-                                                        pushGoogleSheetData(sheetUrl, currentStore, stocks, shifts, staffNames) { _, msg ->
+                                                        pushGoogleSheetData(sheetUrl, currentStore, phoneStocks.toList(), accessoryStocks.toList()) { _, msg ->
                                                             stockSyncMsg = msg
                                                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                                         }
@@ -3326,8 +3638,13 @@ fun VivoLiquidGlassApp(
                                                     compact = true,
                                                     modifier = Modifier.weight(1f)
                                                 ) {
-                                                    stocks.clear()
-                                                    stocks.addAll(defaultStocks())
+                                                    if (stockPageMode == StockPageMode.PHONES) {
+                                                        phoneStocks.clear()
+                                                        phoneStocks.addAll(defaultPhoneStocks())
+                                                    } else {
+                                                        accessoryStocks.clear()
+                                                        accessoryStocks.addAll(defaultAccessoryStocks())
+                                                    }
                                                     saveStoreSpaceData(currentStore.id)
                                                     Toast.makeText(context, ui.resetStockBtn, Toast.LENGTH_SHORT).show()
                                                 }
