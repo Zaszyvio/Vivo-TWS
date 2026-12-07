@@ -22,8 +22,11 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -97,6 +100,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -130,8 +134,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 19
-private const val LOCAL_VERSION_NAME = "v1.13.0"
+private const val LOCAL_VERSION_CODE = 20
+private const val LOCAL_VERSION_NAME = "v1.14.0"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/main/vivo-store-latest.apk"
@@ -362,9 +366,9 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         plusOneBtn = "+1",
         minusOneBtn = "-1",
         deleteBtn = "Delete",
-        themeModeTitle = "Theme & Language",
+        themeModeTitle = "Theme & Background",
         lightBtn = "Light",
-        darkBtn = "Dark",
+        darkBtn = "Black",
         openAdjustBtn = "Liquid Glass Slider",
         staffTitle = "Staff (4)",
         saveStaff = "Save Staff",
@@ -457,9 +461,9 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         plusOneBtn = "+1",
         minusOneBtn = "-1",
         deleteBtn = "Padam",
-        themeModeTitle = "Tema & Bahasa",
+        themeModeTitle = "Tema & Latar Belakang",
         lightBtn = "Cerah",
-        darkBtn = "Gelap",
+        darkBtn = "Hitam",
         openAdjustBtn = "Pelaras Kaca Cecair",
         staffTitle = "Staf (4)",
         saveStaff = "Simpan Staf",
@@ -552,9 +556,9 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         plusOneBtn = "+1",
         minusOneBtn = "-1",
         deleteBtn = "删除",
-        themeModeTitle = "主题与语言",
+        themeModeTitle = "主题与背景照片",
         lightBtn = "浅色",
-        darkBtn = "深色",
+        darkBtn = "纯黑",
         openAdjustBtn = "液态玻璃滑块调节",
         staffTitle = "店员名单（4人）",
         saveStaff = "保存店员",
@@ -620,17 +624,17 @@ private data class LiquidPalette(
 private fun getLiquidPalette(isDark: Boolean): LiquidPalette = if (isDark) {
     LiquidPalette(
         isDark = true,
-        pageBg = Color(0xFF090D16),
-        solidCard = Color(0xFF141923),
-        surface = Color(0xFF141923),
-        surfaceSoft = Color(0xFF1B2230),
-        surfaceBorder = Color(0xFF2D3748),
+        pageBg = Color(0xFF000000),
+        solidCard = Color(0xFF12151C),
+        surface = Color(0xFF12151C),
+        surfaceSoft = Color(0xFF191D26),
+        surfaceBorder = Color(0xFF2B313E),
         text = Color(0xFFFFFFFF),
         muted = Color(0xFF94A3B8),
         blue = Color(0xFF2563EB),
         blueAccent = Color(0xFF60A5FA),
-        inputBg = Color(0xFF1A202C),
-        modalBg = Color(0xFF111622)
+        inputBg = Color(0xFF171B24),
+        modalBg = Color(0xFF10131A)
     )
 } else {
     LiquidPalette(
@@ -647,6 +651,31 @@ private fun getLiquidPalette(isDark: Boolean): LiquidPalette = if (isDark) {
         inputBg = Color(0xFFFFFFFF),
         modalBg = Color(0xFFFFFFFF)
     )
+}
+
+private fun importCustomBackgroundToAppStorage(context: Context, sourceUri: Uri): String? {
+    return try {
+        val outFile = File(context.filesDir, "custom_bg_photo.jpg")
+        context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            FileOutputStream(outFile).use { output ->
+                input.copyTo(output)
+            }
+        } ?: return null
+        if (outFile.exists() && outFile.length() > 0L) outFile.absolutePath else null
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun loadCustomBackgroundBitmap(path: String?): Bitmap? {
+    if (path.isNullOrBlank()) return null
+    return try {
+        val f = File(path)
+        if (!f.exists()) return null
+        BitmapFactory.decodeFile(f.absolutePath)
+    } catch (_: Exception) {
+        null
+    }
 }
 
 private data class StoreStockItem(
@@ -852,7 +881,7 @@ private fun createRosterBitmapAndGetUri(
     val height = 1320
     val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
-    canvas.drawColor(android.graphics.Color.parseColor("#0B1020"))
+    canvas.drawColor(android.graphics.Color.parseColor("#000000"))
 
     val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
@@ -868,7 +897,7 @@ private fun createRosterBitmapAndGetUri(
         textSize = 24f
     }
     val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#162038")
+        color = android.graphics.Color.parseColor("#141821")
     }
 
     canvas.drawText("$storeName · Weekly Roster", 48f, 84f, titlePaint)
@@ -1334,7 +1363,7 @@ private fun StagedGlassShell(
             listOf(palette.solidCard, palette.solidCard)
         )
         TransparencyStage.FROSTED_TRANSLUCENT -> {
-            val alpha = (0.92f - (glassRatio - 0.34f) * 0.85f).coerceIn(0.45f, 0.92f)
+            val alpha = (0.90f - (glassRatio - 0.34f) * 0.80f).coerceIn(0.45f, 0.90f)
             Brush.verticalGradient(
                 if (palette.isDark) {
                     listOf(
@@ -1828,12 +1857,31 @@ fun VivoLiquidGlassApp(
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
     var lastCrashLog by remember { mutableStateOf(prefs.getString(KEY_LAST_CRASH, "") ?: "") }
+    // 默认纯黑背景模式
     var isDark by remember { mutableStateOf(prefs.getBoolean("is_dark", true)) }
     val palette = getLiquidPalette(isDark)
 
+    // 自定义背景照片路径
+    var customBgPath by remember { mutableStateOf(prefs.getString("custom_bg_path", "") ?: "") }
+    val customBgBitmap = remember(customBgPath) { loadCustomBackgroundBitmap(customBgPath) }
+
+    val bgPhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val savedPath = importCustomBackgroundToAppStorage(context, uri)
+            if (!savedPath.isNullOrBlank()) {
+                customBgPath = savedPath
+                prefs.edit().putString("custom_bg_path", savedPath).apply()
+                Toast.makeText(context, "背景照片已设置", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "读取照片失败", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     var lang by remember { mutableStateOf(prefs.getString("app_lang", "zh") ?: "zh") }
     val ui = getUiStrings(lang)
-    // 默认 0.1f（纯色模式），可在滑块里连续拖到毛玻璃/水滴折射
     var glassOpacity by remember { mutableFloatStateOf(prefs.getFloat("btn_opacity", 0.1f)) }
     var fontScale by remember { mutableFloatStateOf(prefs.getFloat("font_scale", 1f)) }
     var dropletStrength by remember { mutableFloatStateOf(prefs.getFloat("droplet_strength", 1f)) }
@@ -1850,11 +1898,9 @@ fun VivoLiquidGlassApp(
         mutableStateOf(UserRole.fromCode(prefs.getString("active_role", UserRole.MANAGER.code)))
     }
 
-    // 单店长锁定状态：key = storeId, value = 是否已有锁定店长
     val lockedManagerStores = remember { mutableStateMapOf<String, Boolean>() }
     val lockedManagerEmails = remember { mutableStateMapOf<String, String>() }
 
-    // 右上角连点 10 次 + 密码进隐藏解锁页
     var topRightTapCount by remember { mutableIntStateOf(0) }
     var lastTopRightTapMs by remember { mutableStateOf(0L) }
     var showAdminPasswordDialog by remember { mutableStateOf(false) }
@@ -2098,6 +2144,7 @@ fun VivoLiquidGlassApp(
         saveStoreSpaceData(currentStore.id)
         prefs.edit().apply {
             putBoolean("is_dark", isDark)
+            putString("custom_bg_path", customBgPath)
             putString("app_lang", lang)
             putFloat("btn_opacity", glassOpacity)
             putFloat("tab_opacity", glassOpacity)
@@ -2129,7 +2176,6 @@ fun VivoLiquidGlassApp(
         val storeHasLockedManager = lockedManagerStores[chosenStore.id] == true
         val storeLockedEmail = lockedManagerEmails[chosenStore.id].orEmpty()
 
-        // 限制 1：若该门店已有店长，店员不能登录/进入店长身份，其他店长也不能抢占
         if (chosenRole == UserRole.MANAGER && storeHasLockedManager) {
             if (storeLockedEmail.isNotBlank() && !storeLockedEmail.equals(cleanEmail, ignoreCase = true)) {
                 Toast.makeText(context, "${chosenStore.displayName} 已有店长（$storeLockedEmail），无法重复登录店长", Toast.LENGTH_LONG).show()
@@ -2141,7 +2187,6 @@ fun VivoLiquidGlassApp(
             }
         }
 
-        // 限制 2：当前已处于锁定店长状态时，不能自行切换到店员或换走
         if (googleLoggedIn && currentRole == UserRole.MANAGER && (lockedManagerStores[currentStore.id] == true)) {
             if (chosenRole != UserRole.MANAGER || chosenStore.id != currentStore.id) {
                 Toast.makeText(context, "店长已锁定，不能自行切换身份或门店；需联系管理员解锁", Toast.LENGTH_LONG).show()
@@ -2438,33 +2483,27 @@ fun VivoLiquidGlassApp(
     MaterialTheme(colorScheme = colorScheme) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = palette.pageBg
+            color = if (customBgBitmap != null) Color.Transparent else palette.pageBg
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        if (resolveTransparencyStage(glassOpacity) == TransparencyStage.OPAQUE_SOLID) {
-                            Brush.verticalGradient(listOf(palette.pageBg, palette.pageBg))
-                        } else {
-                            Brush.verticalGradient(
-                                if (palette.isDark) {
-                                    listOf(
-                                        Color(0xFF0A1226),
-                                        palette.pageBg,
-                                        Color(0xFF090D18)
-                                    )
-                                } else {
-                                    listOf(
-                                        Color(0xFFDBEAFE),
-                                        palette.pageBg,
-                                        Color(0xFFE2E8F0)
-                                    )
-                                }
-                            )
-                        }
-                    )
+                    .background(if (customBgBitmap != null) Color.Transparent else palette.pageBg)
             ) {
+                if (customBgBitmap != null) {
+                    Image(
+                        bitmap = customBgBitmap.asImageBitmap(),
+                        contentDescription = "Custom Background",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.35f))
+                    )
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -2484,7 +2523,7 @@ fun VivoLiquidGlassApp(
                         ) {
                             Text(
                                 text = headerTitle,
-                                color = palette.text,
+                                color = if (customBgBitmap != null) Color.White else palette.text,
                                 fontSize = (18.5 * fontScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -2502,7 +2541,6 @@ fun VivoLiquidGlassApp(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        // 右上角按钮：连点 10 次可触发密码验证进入隐藏解锁页；单点则打开门店/身份切换
                         Box(
                             modifier = Modifier.pointerInput(Unit) {
                                 detectTapGestures(
@@ -3527,6 +3565,43 @@ fun VivoLiquidGlassApp(
                                                 heightDp = 36,
                                                 distortTextOnSelect = true
                                             )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                GlassActionButton(
+                                                    text = if (customBgBitmap != null) "更换背景照片" else "选择背景照片",
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
+                                                    sheenStrength = dropletStrength,
+                                                    emphasized = true,
+                                                    compact = true,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    bgPhotoPicker.launch(
+                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                    )
+                                                }
+                                                GlassActionButton(
+                                                    text = "恢复纯黑背景",
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
+                                                    sheenStrength = dropletStrength,
+                                                    compact = true,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    customBgPath = ""
+                                                    isDark = true
+                                                    try {
+                                                        File(context.filesDir, "custom_bg_photo.jpg").delete()
+                                                    } catch (_: Exception) {
+                                                    }
+                                                    persistAll(pushCloud = false)
+                                                    Toast.makeText(context, "已恢复纯黑背景", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
                                             val langOptions = listOf("zh" to "简体中文", "en" to "English", "ms" to "Bahasa Melayu")
                                             val langIdx = langOptions.indexOfFirst { it.first == lang }.coerceAtLeast(0)
                                             SlidingDropletSelectorRow(
@@ -3876,8 +3951,8 @@ fun VivoLiquidGlassApp(
                                 color = palette.text
                             )
                             val disabledRoles: Set<Int> = when {
-                                currentStoreLockedByMe -> setOf(1) // 已锁定的店长不能切为店员
-                                storeLocked -> setOf(0) // 已有店长的门店，店员不能选店长
+                                currentStoreLockedByMe -> setOf(1)
+                                storeLocked -> setOf(0)
                                 else -> emptySet()
                             }
                             SlidingDropletSelectorRow(
@@ -3905,7 +3980,6 @@ fun VivoLiquidGlassApp(
                     }
                 }
 
-                // 右上角连点 10 次后的密码验证弹窗
                 if (showAdminPasswordDialog) {
                     FrostedGlassModal(
                         title = "管理员解锁验证",
@@ -3943,7 +4017,6 @@ fun VivoLiquidGlassApp(
                     }
                 }
 
-                // 隐藏管理页：查看/解锁各门店的店长锁定
                 if (showAdminUnlockPage) {
                     FrostedGlassModal(
                         title = "隐藏管理页 · 店长锁定控制台",
@@ -4010,7 +4083,6 @@ fun VivoLiquidGlassApp(
                     }
                 }
 
-                // 液态玻璃与界面调节弹窗（纯连续滑块控制）
                 if (showAdjustDialog) {
                     val activeStage = resolveTransparencyStage(glassOpacity)
                     FrostedGlassModal(
