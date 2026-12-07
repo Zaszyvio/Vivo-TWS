@@ -118,8 +118,8 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private const val LOCAL_VERSION_CODE = 15
-private const val LOCAL_VERSION_NAME = "v1.9.0"
+private const val LOCAL_VERSION_CODE = 16
+private const val LOCAL_VERSION_NAME = "v1.10.0"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk"
 private const val DEFAULT_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzm0PSWzj1I8WopXx026Ttcv1ZZUVKJnbrX4hxxuYOXLpltMjv78iKwNiaKPVprmVZg/exec"
@@ -297,6 +297,7 @@ private data class UiStrings(
     val newColorPlaceholder: String,
     val newItemTypePlaceholder: String,
     val addBtn: String,
+    val deleteBtn: String,
     val stockLabel: String,
     val soldLabel: String,
     val returnBtn: String,
@@ -393,6 +394,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         newColorPlaceholder = "Color",
         newItemTypePlaceholder = "Type (e.g. EARPHONE)",
         addBtn = "Add",
+        deleteBtn = "Del",
         stockLabel = "Stock",
         soldLabel = "Sold",
         returnBtn = "Return",
@@ -487,6 +489,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         newColorPlaceholder = "Warna",
         newItemTypePlaceholder = "Jenis (cth. EARPHONE)",
         addBtn = "Tambah",
+        deleteBtn = "Padam",
         stockLabel = "Stok",
         soldLabel = "Terjual",
         returnBtn = "Pulang",
@@ -581,6 +584,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         newColorPlaceholder = "颜色",
         newItemTypePlaceholder = "类型（如 EARPHONE）",
         addBtn = "新增",
+        deleteBtn = "删除",
         stockLabel = "库存",
         soldLabel = "已售",
         returnBtn = "退货",
@@ -1123,6 +1127,56 @@ private fun pushGoogleSheetData(
             Handler(Looper.getMainLooper()).post {
                 if (code in 200..302) {
                     onDone(true, "${store.shortTag} OK (${phoneStocks.size}P / ${accessoryStocks.size}A)")
+                } else {
+                    onDone(false, "HTTP $code")
+                }
+            }
+        } catch (e: Exception) {
+            Handler(Looper.getMainLooper()).post {
+                onDone(false, e.localizedMessage ?: "Error")
+            }
+        }
+    }.start()
+}
+
+private fun deleteGoogleSheetItem(
+    scriptUrl: String,
+    store: StoreBranch,
+    item: StoreStockItem,
+    isAccessory: Boolean,
+    onDone: (Boolean, String) -> Unit
+) {
+    val cleanUrl = scriptUrl.trim()
+    if (cleanUrl.isEmpty()) return
+
+    val payload = JSONObject().apply {
+        put("action", "delete")
+        put("storeId", store.id)
+        put("storeName", store.displayName)
+        put("sheet", if (isAccessory) "Daily Sales-ACC" else "Daily Sales-Phone")
+        put("category", if (isAccessory) "Accessory" else normalizePhoneCategory(item.category, item.model))
+        put("model", item.model)
+        put("color", item.color)
+    }.toString()
+
+    Thread {
+        try {
+            val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 12000
+                readTimeout = 12000
+                requestMethod = "POST"
+                doOutput = true
+                instanceFollowRedirects = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            conn.outputStream.use { os ->
+                os.write(payload.toByteArray(Charsets.UTF_8))
+            }
+            val code = conn.responseCode
+            conn.disconnect()
+            Handler(Looper.getMainLooper()).post {
+                if (code in 200..302) {
+                    onDone(true, "Deleted")
                 } else {
                     onDone(false, "HTTP $code")
                 }
@@ -1913,7 +1967,6 @@ fun VivoLiquidGlassApp(
     val fixedOffDays = remember { mutableStateMapOf<Int, Int>() }
     val shifts = remember { mutableStateMapOf<String, String>() }
 
-    // 独立的两份库存：手机库存与配件库存完全分开
     val phoneStocks = remember { mutableStateListOf<StoreStockItem>() }
     val accessoryStocks = remember { mutableStateListOf<StoreStockItem>() }
 
@@ -2006,6 +2059,21 @@ fun VivoLiquidGlassApp(
         if (autoSyncCloud && sheetUrl.trim().isNotEmpty()) {
             pushGoogleSheetData(sheetUrl, currentStore, phoneStocks.toList(), accessoryStocks.toList()) { _, msg ->
                 stockSyncMsg = msg
+            }
+        }
+    }
+
+    fun deleteStockItem(item: StoreStockItem, isAccessory: Boolean) {
+        if (isAccessory) {
+            accessoryStocks.removeAll { it.id == item.id }
+        } else {
+            phoneStocks.removeAll { it.id == item.id }
+        }
+        saveStoreSpaceData(currentStore.id)
+        Toast.makeText(context, "${ui.deleteBtn}: ${item.model}", Toast.LENGTH_SHORT).show()
+        if (autoSyncCloud && sheetUrl.trim().isNotEmpty()) {
+            deleteGoogleSheetItem(sheetUrl, currentStore, item, isAccessory) { _, msg ->
+                stockSyncMsg = "${item.model} · $msg"
             }
         }
     }
@@ -2925,7 +2993,6 @@ fun VivoLiquidGlassApp(
                                     }
                                 }
                             } else if (targetTab == 1) {
-                                // 顶部独立页面切换器：手机页 vs 配件页（两个完全分开的视图）
                                 item(key = "stock_mode_switcher") {
                                     GlassCard(palette, glassOpacity, dropletStrength) {
                                         SlidingDropletSelectorRow(
@@ -3109,7 +3176,7 @@ fun VivoLiquidGlassApp(
                                             }
 
                                             Spacer(modifier = Modifier.height(10.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                                 fun updatePhone(updated: StoreStockItem) {
                                                     val idx = phoneStocks.indexOfFirst { it.id == item.id }
                                                     if (idx >= 0) {
@@ -3123,6 +3190,7 @@ fun VivoLiquidGlassApp(
                                                     glassOpacity = glassOpacity,
                                                     fontScale = fontScale,
                                                     sheenStrength = dropletStrength,
+                                                    compact = true,
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     updatePhone(item.copy(stock = (item.stock - 1).coerceAtLeast(0)))
@@ -3134,6 +3202,7 @@ fun VivoLiquidGlassApp(
                                                     fontScale = fontScale,
                                                     sheenStrength = dropletStrength,
                                                     emphasized = true,
+                                                    compact = true,
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     updatePhone(item.copy(stock = item.stock + 1))
@@ -3144,6 +3213,7 @@ fun VivoLiquidGlassApp(
                                                     glassOpacity = glassOpacity,
                                                     fontScale = fontScale,
                                                     sheenStrength = dropletStrength,
+                                                    compact = true,
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     if (item.stock > 0) {
@@ -3155,11 +3225,23 @@ fun VivoLiquidGlassApp(
                                                         )
                                                     }
                                                 }
+                                                if (isManager) {
+                                                    GlassActionButton(
+                                                        text = ui.deleteBtn,
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = fontScale,
+                                                        sheenStrength = dropletStrength,
+                                                        compact = true,
+                                                        modifier = Modifier.weight(0.85f)
+                                                    ) {
+                                                        deleteStockItem(item, isAccessory = false)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 } else {
-                                    // 独立“配件页”：独立新增与独立列表，写入 Daily Sales-ACC
                                     if (isManager) {
                                         item(key = "acc_add_card") {
                                             GlassCard(palette, glassOpacity, dropletStrength) {
@@ -3291,7 +3373,7 @@ fun VivoLiquidGlassApp(
                                             }
 
                                             Spacer(modifier = Modifier.height(10.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                                 fun updateAcc(updated: StoreStockItem) {
                                                     val idx = accessoryStocks.indexOfFirst { it.id == item.id }
                                                     if (idx >= 0) {
@@ -3305,6 +3387,7 @@ fun VivoLiquidGlassApp(
                                                     glassOpacity = glassOpacity,
                                                     fontScale = fontScale,
                                                     sheenStrength = dropletStrength,
+                                                    compact = true,
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     updateAcc(item.copy(stock = (item.stock - 1).coerceAtLeast(0)))
@@ -3316,6 +3399,7 @@ fun VivoLiquidGlassApp(
                                                     fontScale = fontScale,
                                                     sheenStrength = dropletStrength,
                                                     emphasized = true,
+                                                    compact = true,
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     updateAcc(item.copy(stock = item.stock + 1))
@@ -3326,6 +3410,7 @@ fun VivoLiquidGlassApp(
                                                     glassOpacity = glassOpacity,
                                                     fontScale = fontScale,
                                                     sheenStrength = dropletStrength,
+                                                    compact = true,
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     if (item.stock > 0) {
@@ -3335,6 +3420,19 @@ fun VivoLiquidGlassApp(
                                                                 sold = item.sold + 1
                                                             )
                                                         )
+                                                    }
+                                                }
+                                                if (isManager) {
+                                                    GlassActionButton(
+                                                        text = ui.deleteBtn,
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = fontScale,
+                                                        sheenStrength = dropletStrength,
+                                                        compact = true,
+                                                        modifier = Modifier.weight(0.85f)
+                                                    ) {
+                                                        deleteStockItem(item, isAccessory = true)
                                                     }
                                                 }
                                             }
