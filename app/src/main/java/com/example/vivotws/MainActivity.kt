@@ -129,8 +129,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 17
-private const val LOCAL_VERSION_NAME = "v1.11.0"
+private const val LOCAL_VERSION_CODE = 18
+private const val LOCAL_VERSION_NAME = "v1.12.0"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/releases/latest/download/app-release.apk"
 private const val DEFAULT_SCRIPT_URL =
