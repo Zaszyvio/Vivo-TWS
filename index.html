@@ -2,102 +2,1227 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vivo TWS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Vivo TWS · 排班与库存</title>
   <style>
+    :root {
+      --bg-a: #0a1226;
+      --bg-b: #050811;
+      --card-bg: rgba(20, 27, 45, 0.62);
+      --card-border: rgba(255, 255, 255, 0.22);
+      --text: #ffffff;
+      --muted: #94a3b8;
+      --blue: #3b82f6;
+      --blue-soft: rgba(59, 130, 246, 0.22);
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --blur: 14px;
+      --font-scale: 1;
+    }
+
+    body.light {
+      --bg-a: #dbeafe;
+      --bg-b: #f1f5f9;
+      --card-bg: rgba(255, 255, 255, 0.72);
+      --card-border: rgba(15, 23, 42, 0.14);
+      --text: #0f172a;
+      --muted: #64748b;
+      --blue: #2563eb;
+      --blue-soft: rgba(37, 99, 235, 0.14);
+    }
+
     * {
       box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
     }
-    body {
+
+    html, body {
       margin: 0;
-      padding: 20px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      background-color: #f5f5f7;
-      color: #1d1d1f;
+      padding: 0;
+      min-height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      font-size: calc(14px * var(--font-scale));
+      color: var(--text);
+      background: linear-gradient(180deg, var(--bg-a) 0%, var(--bg-b) 100%);
+      background-attachment: fixed;
     }
-    .app-container {
+
+    .app {
       max-width: 720px;
       margin: 0 auto;
-      background: #ffffff;
-      border-radius: 14px;
-      padding: 20px;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+      padding: calc(12px + env(safe-area-inset-top)) 14px calc(92px + env(safe-area-inset-bottom));
     }
-    .app-header {
+
+    .topbar {
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding-bottom: 16px;
-      border-bottom: 1px solid #ececef;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
     }
-    .app-title {
-      margin: 0;
-      font-size: 20px;
-      font-weight: 600;
+
+    .topbar-title {
+      font-size: 1.25rem;
+      font-weight: 700;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .btn-update {
-      padding: 10px 16px;
-      font-size: 14px;
+
+    .topbar-sub {
+      font-size: 0.78rem;
+      color: var(--blue);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card {
+      background: var(--card-bg);
+      backdrop-filter: blur(var(--blur));
+      -webkit-backdrop-filter: blur(var(--blur));
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .row-between {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-title {
+      font-weight: 700;
+      font-size: 1.02rem;
+      margin-bottom: 8px;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .btn {
+      border: 1px solid var(--card-border);
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
       font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn.primary {
+      background: var(--blue);
+      border-color: var(--blue);
       color: #ffffff;
-      background-color: #111111;
+    }
+
+    .btn.danger {
+      background: rgba(248, 113, 113, 0.18);
+      border-color: rgba(248, 113, 113, 0.45);
+      color: var(--danger);
+    }
+
+    .btn.sm {
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      border-radius: 10px;
+    }
+
+    .seg {
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 14px;
+      background: rgba(128, 128, 128, 0.12);
+      border: 1px solid var(--card-border);
+      margin-bottom: 10px;
+    }
+
+    .seg button {
+      flex: 1;
       border: none;
-      border-radius: 8px;
+      background: transparent;
+      color: var(--text);
+      padding: 7px 6px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .seg button.active {
+      background: var(--blue);
+      color: #ffffff;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 12px;
+      border: 1px solid var(--card-border);
+      background: rgba(128, 128, 128, 0.1);
+      color: var(--text);
+      font-size: 0.88rem;
+      outline: none;
+    }
+
+    select option {
+      background: #0f172a;
+      color: #ffffff;
+    }
+
+    body.light select option {
+      background: #ffffff;
+      color: #0f172a;
+    }
+
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 5px;
+      margin-top: 6px;
+    }
+
+    .cal-head {
+      text-align: center;
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-weight: 600;
+      padding: 2px 0;
+    }
+
+    .cal-day {
+      min-height: 46px;
+      border-radius: 11px;
+      border: 1px solid var(--card-border);
+      background: rgba(128, 128, 128, 0.08);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      padding: 3px;
+    }
+
+    .cal-day.empty {
+      border-color: transparent;
+      background: transparent;
+      cursor: default;
+    }
+
+    .cal-day.selected {
+      border-color: var(--blue);
+      background: var(--blue-soft);
+    }
+
+    .cal-num {
+      font-weight: 700;
+      font-size: 0.84rem;
+    }
+
+    .badge {
+      font-size: 0.66rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 6px;
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+
+    .week-item {
+      border: 1px solid var(--card-border);
+      background: rgba(128, 128, 128, 0.07);
+      border-radius: 12px;
+      padding: 9px 10px;
+      margin-top: 7px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .stat-box {
+      border: 1px solid var(--card-border);
+      background: rgba(128, 128, 128, 0.07);
+      border-radius: 13px;
+      padding: 10px;
+    }
+
+    .stock-card {
+      border: 1px solid var(--card-border);
+      background: rgba(128, 128, 128, 0.07);
+      border-radius: 15px;
+      padding: 11px;
+      margin-top: 8px;
+    }
+
+    .num-pill {
+      text-align: center;
+      border: 1px solid var(--card-border);
+      background: var(--blue-soft);
+      border-radius: 12px;
+      padding: 5px 10px;
+      min-width: 58px;
+    }
+
+    .num-pill .big {
+      font-size: 1.25rem;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .bottom-nav {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      width: calc(100% - 28px);
+      max-width: 692px;
+      display: flex;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 24px;
+      background: var(--card-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--card-border);
+      z-index: 20;
+    }
+
+    .bottom-nav button {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      padding: 10px 6px;
+      border-radius: 18px;
+      font-size: 0.9rem;
+      font-weight: 700;
       cursor: pointer;
     }
-    .btn-update:active {
-      opacity: 0.85;
+
+    .bottom-nav button.active {
+      background: var(--blue);
+      color: #ffffff;
     }
-    .app-content {
-      padding-top: 18px;
-      line-height: 1.6;
-      font-size: 15px;
-      color: #424245;
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.62);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 50;
     }
-    .status-hint {
-      margin-top: 12px;
-      font-size: 13px;
-      color: #6e6e73;
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 460px;
+      max-height: 82vh;
+      overflow-y: auto;
+      background: var(--card-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--card-border);
+      border-radius: 22px;
+      padding: 16px;
+    }
+
+    .hidden {
+      display: none !important;
     }
   </style>
 </head>
 <body>
-  <div class="app-container">
-    <header class="app-header">
-      <h1 class="app-title">Vivo TWS</h1>
-      <button type="button" class="btn-update" onclick="checkAppUpdate()">检查更新</button>
-    </header>
+  <div class="app">
+    <div class="topbar">
+      <div style="min-width: 0; flex: 1;">
+        <div id="headerTitle" class="topbar-title">Vivo TWS · 排班</div>
+        <div id="headerSub" class="topbar-sub">店长 · Guest</div>
+      </div>
+      <button class="btn sm" onclick="openLoginModal()">切换门店/身份</button>
+    </div>
 
-    <main class="app-content" id="app-content">
-      <p>应用已就绪。你可以在这里放置或保留你的业务页面内容。</p>
-      <p class="status-hint" id="update-status">更新通道：已绑定原生自更新接口</p>
-    </main>
+    <!-- Tab 0: 排班 -->
+    <section id="tabRoster">
+      <div class="card">
+        <div class="row-between">
+          <div id="monthLabel" class="section-title" style="margin: 0;">2026 / 12</div>
+          <div class="row">
+            <button class="btn sm" onclick="changeMonth(-1)">上月</button>
+            <button class="btn sm" onclick="changeMonth(1)">下月</button>
+          </div>
+        </div>
+
+        <div id="staffSeg" class="seg" style="margin-top: 10px;"></div>
+
+        <div class="cal-grid">
+          <div class="cal-head">Mon</div>
+          <div class="cal-head">Tue</div>
+          <div class="cal-head">Wed</div>
+          <div class="cal-head">Thu</div>
+          <div class="cal-head">Fri</div>
+          <div class="cal-head">Sat</div>
+          <div class="cal-head">Sun</div>
+        </div>
+        <div id="calendarGrid" class="cal-grid"></div>
+
+        <div id="selectedDateInfo" class="muted" style="margin-top: 10px;"></div>
+
+        <div id="managerShiftControls" style="margin-top: 8px;">
+          <div class="seg">
+            <button onclick="setShift('full day')">全天</button>
+            <button onclick="setShift('早班')">早班</button>
+            <button onclick="setShift('晚班')">晚班</button>
+            <button onclick="setShift('offday')">休息</button>
+          </div>
+          <div class="seg">
+            <button onclick="setShift('MC')">MC</button>
+            <button onclick="setShift('AL')">AL</button>
+            <button onclick="setShift('UL')">UL</button>
+            <button onclick="setShift('')">清除</button>
+          </div>
+          <div class="row" style="margin-top: 6px;">
+            <select id="autoScopeSelect" style="flex: 1;">
+              <option value="0">当日</option>
+              <option value="1" selected>本周</option>
+              <option value="2">整月</option>
+            </select>
+            <button class="btn primary" onclick="autoSchedule()">一键排班</button>
+            <button class="btn" onclick="clearShifts()">清空</button>
+          </div>
+        </div>
+        <div id="staffHint" class="muted hidden" style="margin-top: 6px;">店员模式：仅可查看排班与更新库存。</div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <div class="section-title" style="margin: 0;">本周排班总览</div>
+          <button class="btn sm primary" onclick="copyWeekText()">复制周表</button>
+        </div>
+        <div id="weekOverviewList"></div>
+      </div>
+
+      <div class="card">
+        <div id="monthStatsTitle" class="section-title">月度统计</div>
+        <div id="monthStatsGrid" class="stats-grid"></div>
+      </div>
+    </section>
+
+    <!-- Tab 1: 库存 -->
+    <section id="tabStock" class="hidden">
+      <div class="card" style="padding: 10px;">
+        <div class="seg" style="margin-bottom: 0;">
+          <button id="modePhoneBtn" class="active" onclick="switchStockMode('PHONES')">手机页</button>
+          <button id="modeAccBtn" onclick="switchStockMode('ACCESSORIES')">配件页</button>
+        </div>
+      </div>
+
+      <div id="addStockCard" class="card">
+        <div id="addStockTitle" class="section-title">新增手机型号</div>
+        <div id="phoneCatFormRow" class="row" style="margin-bottom: 8px;">
+          <select id="newPhoneCat" style="max-width: 130px;">
+            <option value="X">X系列</option>
+            <option value="V" selected>V系列</option>
+            <option value="Y">Y系列</option>
+            <option value="iQOO">iQOO</option>
+          </select>
+          <input id="newModelInput" placeholder="型号 / 配件名称" style="flex: 1;" />
+        </div>
+        <div id="accNameFormRow" class="row hidden" style="margin-bottom: 8px;">
+          <input id="newAccModelInput" placeholder="配件名称" style="flex: 1.3;" />
+          <input id="newAccTypeInput" placeholder="类别 (如 EARPHONE)" style="flex: 1;" />
+        </div>
+        <div class="row">
+          <input id="newColorInput" placeholder="颜色 (如 Titanium Grey)" style="flex: 1;" />
+          <button class="btn primary" onclick="addStockItem()">新增</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div id="stockListHeader" class="section-title">库存列表</div>
+        <div id="phoneFilterSeg" class="seg">
+          <button class="active" onclick="setCatFilter('ALL', this)">全部</button>
+          <button onclick="setCatFilter('X', this)">X系列</button>
+          <button onclick="setCatFilter('V', this)">V系列</button>
+          <button onclick="setCatFilter('Y', this)">Y系列</button>
+          <button onclick="setCatFilter('iQOO', this)">iQOO</button>
+        </div>
+        <input id="stockSearchInput" placeholder="搜索型号、颜色或类别..." oninput="renderStockList()" />
+        <div id="stockItemsContainer"></div>
+      </div>
+    </section>
+
+    <!-- Tab 2: 设置 -->
+    <section id="tabSettings" class="hidden">
+      <div class="card">
+        <div class="section-title">主题与显示</div>
+        <div class="row" style="margin-bottom: 10px;">
+          <button class="btn" style="flex: 1;" onclick="setTheme(false)">浅色</button>
+          <button class="btn" style="flex: 1;" onclick="setTheme(true)">深色</button>
+        </div>
+        <div class="row" style="margin-bottom: 10px;">
+          <button class="btn sm" style="flex: 1;" onclick="setOpacityStage('SOLID')">不透明纯色</button>
+          <button class="btn sm" style="flex: 1;" onclick="setOpacityStage('FROSTED')">半透明毛玻璃</button>
+          <button class="btn sm" style="flex: 1;" onclick="setOpacityStage('DROPLET')">水滴折射感</button>
+        </div>
+        <div class="muted" style="margin-bottom: 4px;">字体缩放 (<span id="fontScaleVal">100%</span>)</div>
+        <input type="range" min="85" max="125" value="100" oninput="setFontScale(this.value)" />
+      </div>
+
+      <div id="managerSettingsCard" class="card">
+        <div class="section-title">店员名单（4人）</div>
+        <div class="row" style="margin-bottom: 8px;">
+          <input id="staffName0" placeholder="店员 1" style="flex: 1;" />
+          <input id="staffName1" placeholder="店员 2" style="flex: 1;" />
+        </div>
+        <div class="row" style="margin-bottom: 8px;">
+          <input id="staffName2" placeholder="店员 3" style="flex: 1;" />
+          <input id="staffName3" placeholder="店员 4" style="flex: 1;" />
+        </div>
+        <button class="btn primary" style="width: 100%; margin-bottom: 14px;" onclick="saveStaffNames()">保存店员</button>
+
+        <div class="section-title">Google Sheet 同步</div>
+        <input id="sheetUrlInput" placeholder="Apps Script Web App URL" style="margin-bottom: 8px;" />
+        <div class="row">
+          <button class="btn" style="flex: 1;" onclick="saveSheetUrl()">保存链接</button>
+          <button class="btn" style="flex: 1;" onclick="pullFromSheet()">拉取表格</button>
+          <button class="btn primary" style="flex: 1;" onclick="pushToSheet()">推送表格</button>
+        </div>
+        <div id="syncStatusText" class="muted" style="margin-top: 6px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">版本检查</div>
+        <div id="versionStatusText" class="muted" style="margin-bottom: 8px;">当前版本: v1.11.0 (17)</div>
+        <button class="btn primary" style="width: 100%;" onclick="checkVersionJson()">检查 version.json 更新</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 底部导航栏 -->
+  <nav class="bottom-nav">
+    <button id="navRoster" class="active" onclick="switchTab(0)">排班</button>
+    <button id="navStock" onclick="switchTab(1)">库存</button>
+    <button id="navSettings" onclick="switchTab(2)">设置</button>
+  </nav>
+
+  <!-- 登录/切换门店弹窗 -->
+  <div id="loginModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="section-title">门店与账号登录</div>
+      <div style="margin-bottom: 8px;">
+        <div class="muted" style="margin-bottom: 4px;">邮箱</div>
+        <input id="loginEmailInput" placeholder="alvis@gmail.com" />
+      </div>
+      <div style="margin-bottom: 8px;">
+        <div class="muted" style="margin-bottom: 4px;">显示名称</div>
+        <input id="loginNameInput" placeholder="Alvis" />
+      </div>
+      <div style="margin-bottom: 8px;">
+        <div class="muted" style="margin-bottom: 4px;">选择门店</div>
+        <select id="loginStoreSelect">
+          <option value="vivo_tws">Vivo TWS</option>
+          <option value="vivo_queensbay">Vivo Queensbay Mall</option>
+          <option value="vivo_alma">Vivo Alma Aeon</option>
+          <option value="vivo_kangar">Vivo Kangar Mall</option>
+          <option value="vivo_gurney">Vivo Gurney Plaza</option>
+        </select>
+      </div>
+      <div style="margin-bottom: 12px;">
+        <div class="muted" style="margin-bottom: 4px;">选择身份</div>
+        <select id="loginRoleSelect">
+          <option value="MANAGER">店长 (MANAGER)</option>
+          <option value="STAFF">店员 (STAFF)</option>
+        </select>
+      </div>
+      <div class="row" style="justify-content: flex-end;">
+        <button class="btn" onclick="closeLoginModal()">取消</button>
+        <button class="btn primary" onclick="confirmLogin()">进入系统</button>
+      </div>
+    </div>
   </div>
 
   <script>
     const VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json";
+    const DEFAULT_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzm0PSWzj1I8WopXx026Ttcv1ZZUVKJnbrX4hxxuYOXLpltMjv78iKwNiaKPVprmVZg/exec";
+    const STORES = {
+      vivo_tws: "Vivo TWS",
+      vivo_queensbay: "Vivo Queensbay Mall",
+      vivo_alma: "Vivo Alma Aeon",
+      vivo_kangar: "Vivo Kangar Mall",
+      vivo_gurney: "Vivo Gurney Plaza"
+    };
 
-    function setUpdateStatus(text) {
-      const el = document.getElementById("update-status");
-      if (el) {
-        el.textContent = text;
-      }
+    const state = {
+      tab: 0,
+      stockMode: "PHONES",
+      catFilter: "ALL",
+      isDark: true,
+      fontScale: 1,
+      storeId: localStorage.getItem("vivo_web_store") || "vivo_tws",
+      role: localStorage.getItem("vivo_web_role") || "MANAGER",
+      email: localStorage.getItem("vivo_web_email") || "alvis@gmail.com",
+      userName: localStorage.getItem("vivo_web_name") || "Alvis",
+      sheetUrl: localStorage.getItem("vivo_web_sheet_url") || DEFAULT_SCRIPT_URL,
+      year: new Date().getFullYear(),
+      month: new Date().getMonth(), // 0-11
+      selectedDate: fmtDate(new Date()),
+      activeStaff: 0,
+      staffNames: ["Alvis", "Kabi", "Staff 2", "Staff 3"],
+      shifts: {},
+      phones: [],
+      accessories: []
+    };
+
+    function fmtDate(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
     }
 
-    function checkAppUpdate() {
-      if (window.AndroidUpdater && typeof window.AndroidUpdater.checkUpdate === "function") {
-        setUpdateStatus("正在检查最新版本...");
-        try {
-          window.AndroidUpdater.checkUpdate(VERSION_JSON_URL);
-        } catch (err) {
-          setUpdateStatus("触发更新失败：" + (err && err.message ? err.message : err));
+    function spaceKey(suffix) {
+      return `vivo_web_${state.storeId}_${suffix}`;
+    }
+
+    function defaultPhones() {
+      return [
+        { id: "p1", model: "Vivo V40 Pro", color: "Titanium Grey", category: "V", stock: 6, sold: 2, itemType: "PHONE" },
+        { id: "p2", model: "Vivo V40", color: "Lotus Purple", category: "V", stock: 8, sold: 3, itemType: "PHONE" },
+        { id: "p3", model: "Vivo Y28", color: "Agate Green", category: "Y", stock: 10, sold: 4, itemType: "PHONE" },
+        { id: "p4", model: "Vivo X100 Pro", color: "Asteroid Black", category: "X", stock: 4, sold: 1, itemType: "PHONE" },
+        { id: "p5", model: "iQOO 12", color: "Legend White", category: "iQOO", stock: 5, sold: 2, itemType: "PHONE" }
+      ];
+    }
+
+    function defaultAccessories() {
+      return [
+        { id: "a1", model: "Vivo TWS 3e", color: "White", category: "Accessory", stock: 9, sold: 3, itemType: "EARPHONE" },
+        { id: "a2", model: "Vivo 80W FlashCharge", color: "White", category: "Accessory", stock: 12, sold: 5, itemType: "CHARGER" },
+        { id: "a3", model: "Vivo V40 Case", color: "Clear", category: "Accessory", stock: 15, sold: 6, itemType: "CASE" }
+      ];
+    }
+
+    function loadSpace() {
+      const defaults = state.storeId === "vivo_tws"
+        ? ["Alvis", "Kabi", "Staff 2", "Staff 3"]
+        : ["Staff 1", "Staff 2", "Staff 3", "Staff 4"];
+      try {
+        state.staffNames = JSON.parse(localStorage.getItem(spaceKey("staff")) || "null") || defaults;
+      } catch (_) {
+        state.staffNames = defaults;
+      }
+      try {
+        state.shifts = JSON.parse(localStorage.getItem(spaceKey("shifts")) || "{}") || {};
+      } catch (_) {
+        state.shifts = {};
+      }
+      try {
+        state.phones = JSON.parse(localStorage.getItem(spaceKey("phones")) || "null") || defaultPhones();
+      } catch (_) {
+        state.phones = defaultPhones();
+      }
+      try {
+        state.accessories = JSON.parse(localStorage.getItem(spaceKey("acc")) || "null") || defaultAccessories();
+      } catch (_) {
+        state.accessories = defaultAccessories();
+      }
+      state.activeStaff = 0;
+    }
+
+    function saveSpace() {
+      localStorage.setItem(spaceKey("staff"), JSON.stringify(state.staffNames));
+      localStorage.setItem(spaceKey("shifts"), JSON.stringify(state.shifts));
+      localStorage.setItem(spaceKey("phones"), JSON.stringify(state.phones));
+      localStorage.setItem(spaceKey("acc"), JSON.stringify(state.accessories));
+    }
+
+    function isManager() {
+      return state.role === "MANAGER";
+    }
+
+    function shiftShort(code) {
+      if (!code) return "-";
+      if (["full day", "FULL", "全天", "早晚"].includes(code)) return "FULL";
+      if (["早班", "M", "Morning"].includes(code)) return "M";
+      if (["晚班", "N", "Night"].includes(code)) return "N";
+      if (["offday", "OFF", "休息"].includes(code)) return "OFF";
+      return code;
+    }
+
+    function renderHeader() {
+      const storeName = STORES[state.storeId] || "Vivo TWS";
+      const roleLabel = isManager() ? "店长" : "店员";
+      const tabName = state.tab === 0 ? "排班" : state.tab === 1 ? (state.stockMode === "PHONES" ? "手机页" : "配件页") : "设置";
+      document.getElementById("headerTitle").textContent = `${storeName} · ${tabName}`;
+      document.getElementById("headerSub").textContent = `${roleLabel} · ${state.userName} (${state.email})`;
+      document.getElementById("managerShiftControls").classList.toggle("hidden", !isManager());
+      document.getElementById("staffHint").classList.toggle("hidden", isManager());
+      document.getElementById("addStockCard").classList.toggle("hidden", !isManager());
+      document.getElementById("managerSettingsCard").classList.toggle("hidden", !isManager());
+    }
+
+    function switchTab(idx) {
+      state.tab = idx;
+      document.getElementById("tabRoster").classList.toggle("hidden", idx !== 0);
+      document.getElementById("tabStock").classList.toggle("hidden", idx !== 1);
+      document.getElementById("tabSettings").classList.toggle("hidden", idx !== 2);
+      document.getElementById("navRoster").classList.toggle("active", idx === 0);
+      document.getElementById("navStock").classList.toggle("active", idx === 1);
+      document.getElementById("navSettings").classList.toggle("active", idx === 2);
+      renderHeader();
+      if (idx === 0) renderRoster();
+      if (idx === 1) renderStockList();
+      if (idx === 2) renderSettingsInputs();
+    }
+
+    function changeMonth(delta) {
+      const d = new Date(state.year, state.month + delta, 1);
+      state.year = d.getFullYear();
+      state.month = d.getMonth();
+      renderRoster();
+    }
+
+    function renderRoster() {
+      document.getElementById("monthLabel").textContent = `${state.year} / ${state.month + 1}`;
+      document.getElementById("monthStatsTitle").textContent = `${state.year}-${String(state.month + 1).padStart(2, "0")} 月度统计`;
+
+      const seg = document.getElementById("staffSeg");
+      seg.innerHTML = "";
+      for (let i = 0; i < 4; i++) {
+        const btn = document.createElement("button");
+        btn.textContent = state.staffNames[i] || `Staff ${i}`;
+        if (i === state.activeStaff) btn.classList.add("active");
+        btn.onclick = () => {
+          state.activeStaff = i;
+          renderRoster();
+        };
+        seg.appendChild(btn);
+      }
+
+      const firstDay = new Date(state.year, state.month, 1);
+      const offset = (firstDay.getDay() + 6) % 7; // Mon=0
+      const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
+      const totalCells = Math.ceil((offset + daysInMonth) / 7) * 7;
+
+      const grid = document.getElementById("calendarGrid");
+      grid.innerHTML = "";
+      for (let c = 0; c < totalCells; c++) {
+        const dayNum = c - offset + 1;
+        const div = document.createElement("div");
+        if (dayNum < 1 || dayNum > daysInMonth) {
+          div.className = "cal-day empty";
+          grid.appendChild(div);
+          continue;
         }
+        const dateStr = `${state.year}-${String(state.month + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
+        const code = state.shifts[`${state.activeStaff}_${dateStr}`] || "";
+        div.className = "cal-day" + (dateStr === state.selectedDate ? " selected" : "");
+        div.innerHTML = `<div class="cal-num">${dayNum}</div>` + (code ? `<div class="badge">${shiftShort(code)}</div>` : "");
+        div.onclick = () => {
+          state.selectedDate = dateStr;
+          renderRoster();
+        };
+        grid.appendChild(div);
+      }
+
+      const curCode = state.shifts[`${state.activeStaff}_${state.selectedDate}`] || "未排班";
+      document.getElementById("selectedDateInfo").textContent = `${state.selectedDate} · ${curCode}`;
+
+      renderWeekOverview();
+      renderMonthStats(daysInMonth);
+    }
+
+    function setShift(code) {
+      if (!isManager()) return;
+      const key = `${state.activeStaff}_${state.selectedDate}`;
+      if (!code) delete state.shifts[key];
+      else state.shifts[key] = code;
+      saveSpace();
+      renderRoster();
+    }
+
+    function getTargetDates(scope) {
+      const anchor = new Date(state.selectedDate + "T00:00:00");
+      if (scope === "0") return [fmtDate(anchor)];
+      if (scope === "2") {
+        const y = anchor.getFullYear();
+        const m = anchor.getMonth();
+        const count = new Date(y, m + 1, 0).getDate();
+        return Array.from({ length: count }, (_, idx) => `${y}-${String(m + 1).padStart(2, "0")}-${String(idx + 1).padStart(2, "0")}`);
+      }
+      const dow = (anchor.getDay() + 6) % 7;
+      const mon = new Date(anchor);
+      mon.setDate(anchor.getDate() - dow);
+      return Array.from({ length: 7 }, (_, idx) => {
+        const d = new Date(mon);
+        d.setDate(mon.getDate() + idx);
+        return fmtDate(d);
+      });
+    }
+
+    function autoSchedule() {
+      if (!isManager()) return;
+      const scope = document.getElementById("autoScopeSelect").value;
+      const dates = getTargetDates(scope);
+      dates.forEach((ds, dIdx) => {
+        const dObj = new Date(ds + "T00:00:00");
+        const dow = (dObj.getDay() + 6) % 7;
+        for (let i = 0; i < 4; i++) {
+          const isOff = (i * 2 + Math.floor(dIdx / 7)) % 7 === dow;
+          if (isOff) {
+            state.shifts[`${i}_${ds}`] = "offday";
+          } else {
+            state.shifts[`${i}_${ds}`] = (i + dIdx) % 2 === 0 ? "早班" : "晚班";
+          }
+        }
+      });
+      saveSpace();
+      renderRoster();
+    }
+
+    function clearShifts() {
+      if (!isManager()) return;
+      const scope = document.getElementById("autoScopeSelect").value;
+      const dates = getTargetDates(scope);
+      dates.forEach(ds => {
+        for (let i = 0; i < 4; i++) {
+          delete state.shifts[`${i}_${ds}`];
+        }
+      });
+      saveSpace();
+      renderRoster();
+    }
+
+    function buildWeekLines() {
+      const anchor = new Date(state.selectedDate + "T00:00:00");
+      const dow = (anchor.getDay() + 6) % 7;
+      const mon = new Date(anchor);
+      mon.setDate(anchor.getDate() - dow);
+      const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+      return Array.from({ length: 7 }, (_, idx) => {
+        const d = new Date(mon);
+        d.setDate(mon.getDate() + idx);
+        const ds = fmtDate(d);
+        const full = [];
+        const m = [];
+        const n = [];
+        const off = [];
+        for (let i = 0; i < 4; i++) {
+          const nm = state.staffNames[i] || `Staff ${i}`;
+          const code = state.shifts[`${i}_${ds}`] || "";
+          if (["full day", "FULL", "全天", "早晚"].includes(code)) full.push(nm);
+          else if (["早班", "M", "Morning"].includes(code)) m.push(nm);
+          else if (["晚班", "N", "Night"].includes(code)) n.push(nm);
+          else if (["offday", "OFF", "休息", "MC", "AL", "UL"].includes(code)) off.push(nm);
+        }
+        return {
+          label: `${dayNames[idx]} (${ds.slice(5)})`,
+          full: full.join(", ") || "-",
+          m: m.join(", ") || "-",
+          n: n.join(", ") || "-",
+          off: off.join(", ") || "-"
+        };
+      });
+    }
+
+    function renderWeekOverview() {
+      const list = buildWeekLines();
+      const box = document.getElementById("weekOverviewList");
+      box.innerHTML = list.map(item => `
+        <div class="week-item">
+          <div style="font-weight:700; color:var(--blue); font-size:0.86rem;">${item.label}</div>
+          <div style="font-size:0.8rem; margin-top:3px;">全天: ${item.full} | 早班: ${item.m} | 晚班: ${item.n}</div>
+          <div class="muted" style="margin-top:2px;">休息/假: ${item.off}</div>
+        </div>
+      `).join("");
+    }
+
+    function copyWeekText() {
+      const storeName = STORES[state.storeId] || "Vivo TWS";
+      const list = buildWeekLines();
+      const text = `${storeName} 本周排班\n` + list.map(i =>
+        `${i.label}: 全天=${i.full} | 早=${i.m} | 晚=${i.n} | 休=${i.off}`
+      ).join("\n");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => alert("已复制本周排班")).catch(() => prompt("复制排班文本：", text));
       } else {
-        setUpdateStatus("当前不在包含 AndroidUpdater 的 App 内运行");
-        alert("当前不在 App 内运行");
+        prompt("复制排班文本：", text);
       }
     }
+
+    function renderMonthStats(daysInMonth) {
+      const ym = `${state.year}-${String(state.month + 1).padStart(2, "0")}`;
+      const grid = document.getElementById("monthStatsGrid");
+      let html = "";
+      for (let i = 0; i < 4; i++) {
+        let work = 0;
+        let off = 0;
+        for (let d = 1; d <= daysInMonth; d++) {
+          const ds = `${ym}-${String(d).padStart(2, "0")}`;
+          const code = state.shifts[`${i}_${ds}`] || "";
+          if (["早班", "晚班", "full day", "FULL", "M", "N"].includes(code)) work++;
+          else if (["offday", "OFF", "MC", "AL", "UL"].includes(code)) off++;
+        }
+        html += `
+          <div class="stat-box">
+            <div style="font-weight:700;">${state.staffNames[i] || `Staff ${i}`}</div>
+            <div class="muted" style="margin-top:4px;">上班 ${work}天 · 休/假 ${off}天</div>
+          </div>
+        `;
+      }
+      grid.innerHTML = html;
+    }
+
+    function switchStockMode(mode) {
+      state.stockMode = mode;
+      document.getElementById("modePhoneBtn").classList.toggle("active", mode === "PHONES");
+      document.getElementById("modeAccBtn").classList.toggle("active", mode === "ACCESSORIES");
+      document.getElementById("addStockTitle").textContent = mode === "PHONES" ? "新增手机型号" : "新增配件";
+      document.getElementById("phoneCatFormRow").classList.toggle("hidden", mode !== "PHONES");
+      document.getElementById("accNameFormRow").classList.toggle("hidden", mode === "PHONES");
+      document.getElementById("phoneFilterSeg").classList.toggle("hidden", mode !== "PHONES");
+      renderHeader();
+      renderStockList();
+    }
+
+    function setCatFilter(cat, btnEl) {
+      state.catFilter = cat;
+      document.querySelectorAll("#phoneFilterSeg button").forEach(b => b.classList.remove("active"));
+      if (btnEl) btnEl.classList.add("active");
+      renderStockList();
+    }
+
+    function addStockItem() {
+      if (!isManager()) return;
+      const color = (document.getElementById("newColorInput").value || "").trim() || "Standard";
+      if (state.stockMode === "PHONES") {
+        const model = (document.getElementById("newModelInput").value || "").trim();
+        const cat = document.getElementById("newPhoneCat").value;
+        if (!model) return;
+        state.phones.unshift({
+          id: "p_" + Date.now(),
+          model,
+          color,
+          category: cat,
+          stock: 1,
+          sold: 0,
+          itemType: "PHONE"
+        });
+        document.getElementById("newModelInput").value = "";
+      } else {
+        const model = (document.getElementById("newAccModelInput").value || "").trim();
+        const itemType = (document.getElementById("newAccTypeInput").value || "").trim() || "ACCESSORY";
+        if (!model) return;
+        state.accessories.unshift({
+          id: "a_" + Date.now(),
+          model,
+          color,
+          category: "Accessory",
+          stock: 1,
+          sold: 0,
+          itemType
+        });
+        document.getElementById("newAccModelInput").value = "";
+        document.getElementById("newAccTypeInput").value = "";
+      }
+      document.getElementById("newColorInput").value = "";
+      saveSpace();
+      renderStockList();
+      autoPushIfConfigured();
+    }
+
+    function mutateStock(id, action) {
+      const list = state.stockMode === "PHONES" ? state.phones : state.accessories;
+      const idx = list.findIndex(x => x.id === id);
+      if (idx < 0) return;
+      const item = list[idx];
+      if (action === "return") {
+        item.stock = Math.max(0, item.stock - 1);
+      } else if (action === "plus") {
+        item.stock += 1;
+      } else if (action === "sell") {
+        if (item.stock > 0) {
+          item.stock -= 1;
+          item.sold += 1;
+        }
+      } else if (action === "delete") {
+        if (!isManager()) return;
+        list.splice(idx, 1);
+      }
+      saveSpace();
+      renderStockList();
+      autoPushIfConfigured();
+    }
+
+    function renderStockList() {
+      const q = (document.getElementById("stockSearchInput").value || "").trim().toLowerCase();
+      const isPhone = state.stockMode === "PHONES";
+      const source = isPhone ? state.phones : state.accessories;
+      const filtered = source.filter(item => {
+        const matchCat = !isPhone || state.catFilter === "ALL" || (item.category || "").toUpperCase() === state.catFilter.toUpperCase();
+        const matchQ = !q ||
+          (item.model || "").toLowerCase().includes(q) ||
+          (item.color || "").toLowerCase().includes(q) ||
+          (item.itemType || "").toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      document.getElementById("stockListHeader").textContent =
+        (isPhone ? "手机库存" : "配件库存") + ` (${filtered.length})`;
+
+      const container = document.getElementById("stockItemsContainer");
+      container.innerHTML = filtered.map(item => `
+        <div class="stock-card">
+          <div class="row-between">
+            <div style="min-width:0; flex:1;">
+              <div style="font-weight:700; font-size:1rem;">${item.model}</div>
+              <div class="muted">${item.color} · ${isPhone ? item.category : item.itemType}</div>
+            </div>
+            <div class="row">
+              <div class="num-pill">
+                <div class="muted" style="font-size:0.68rem;">库存</div>
+                <div class="big">${item.stock}</div>
+              </div>
+              <div class="num-pill" style="background:rgba(128,128,128,0.12);">
+                <div class="muted" style="font-size:0.68rem;">已售</div>
+                <div class="big" style="color:var(--blue);">${item.sold}</div>
+              </div>
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <button class="btn sm" style="flex:1;" onclick="mutateStock('${item.id}', 'return')">退货</button>
+            <button class="btn sm primary" style="flex:1;" onclick="mutateStock('${item.id}', 'plus')">+1</button>
+            <button class="btn sm" style="flex:1;" onclick="mutateStock('${item.id}', 'sell')">-1</button>
+            ${isManager() ? `<button class="btn sm danger" onclick="mutateStock('${item.id}', 'delete')">删除</button>` : ""}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function setTheme(dark) {
+      state.isDark = dark;
+      document.body.classList.toggle("light", !dark);
+    }
+
+    function setOpacityStage(stage) {
+      const root = document.documentElement.style;
+      if (stage === "SOLID") {
+        root.setProperty("--blur", "0px");
+        root.setProperty("--card-bg", state.isDark ? "#121622" : "#ffffff");
+      } else if (stage === "FROSTED") {
+        root.setProperty("--blur", "14px");
+        root.setProperty("--card-bg", state.isDark ? "rgba(20, 27, 45, 0.62)" : "rgba(255, 255, 255, 0.72)");
+      } else {
+        root.setProperty("--blur", "6px");
+        root.setProperty("--card-bg", state.isDark ? "rgba(59, 130, 246, 0.14)" : "rgba(255, 255, 255, 0.36)");
+      }
+    }
+
+    function setFontScale(pct) {
+      state.fontScale = Number(pct) / 100;
+      document.documentElement.style.setProperty("--font-scale", String(state.fontScale));
+      document.getElementById("fontScaleVal").textContent = `${pct}%`;
+    }
+
+    function renderSettingsInputs() {
+      for (let i = 0; i < 4; i++) {
+        document.getElementById("staffName" + i).value = state.staffNames[i] || "";
+      }
+      document.getElementById("sheetUrlInput").value = state.sheetUrl || "";
+    }
+
+    function saveStaffNames() {
+      if (!isManager()) return;
+      for (let i = 0; i < 4; i++) {
+        state.staffNames[i] = (document.getElementById("staffName" + i).value || "").trim() || `Staff ${i}`;
+      }
+      saveSpace();
+      renderRoster();
+      alert("店员名单已保存");
+    }
+
+    function saveSheetUrl() {
+      state.sheetUrl = (document.getElementById("sheetUrlInput").value || "").trim();
+      localStorage.setItem("vivo_web_sheet_url", state.sheetUrl);
+      document.getElementById("syncStatusText").textContent = "已保存 Sheet 链接";
+    }
+
+    function pushToSheet() {
+      if (!state.sheetUrl) {
+        alert("请先填写 Apps Script Web App URL");
+        return;
+      }
+      const payload = {
+        storeId: state.storeId,
+        storeName: STORES[state.storeId] || state.storeId,
+        stocks: [
+          ...state.phones.map(p => ({ ...p, storeId: state.storeId, sheet: "Daily Sales-Phone" })),
+          ...state.accessories.map(a => ({ ...a, storeId: state.storeId, sheet: "Daily Sales-ACC" }))
+        ]
+      };
+      document.getElementById("syncStatusText").textContent = "推送中...";
+      fetch(state.sheetUrl, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      }).then(() => {
+        document.getElementById("syncStatusText").textContent = "已发送推送请求";
+      }).catch(err => {
+        document.getElementById("syncStatusText").textContent = "推送失败: " + err.message;
+      });
+    }
+
+    function autoPushIfConfigured() {
+      if (state.sheetUrl && isManager()) {
+        pushToSheet();
+      }
+    }
+
+    function pullFromSheet() {
+      if (!state.sheetUrl) {
+        alert("请先填写 Apps Script Web App URL");
+        return;
+      }
+      const sep = state.sheetUrl.includes("?") ? "&" : "?";
+      const url = `${state.sheetUrl}${sep}action=pull&storeId=${encodeURIComponent(state.storeId)}&t=${Date.now()}`;
+      document.getElementById("syncStatusText").textContent = "拉取中...";
+      fetch(url)
+        .then(r => r.text())
+        .then(txt => {
+          const data = JSON.parse(txt);
+          const list = Array.isArray(data) ? data : (data.stocks || data.data || []);
+          const pList = [];
+          const aList = [];
+          list.forEach((row, idx) => {
+            const model = String(row.model || row.Model || "").trim();
+            if (!model) return;
+            const color = String(row.color || row.Color || "Standard").trim();
+            const cat = String(row.category || row.Category || "V").trim();
+            const stock = Math.max(0, Number(row.stock ?? row.Stock ?? 0) || 0);
+            const sold = Math.max(0, Number(row.sold ?? row.Sold ?? 0) || 0);
+            const isAcc = ["accessory", "accessories", "acc", "ass", "配件"].includes(cat.toLowerCase());
+            const obj = {
+              id: `s_${idx}_${model}`,
+              model,
+              color,
+              category: isAcc ? "Accessory" : cat,
+              stock,
+              sold,
+              itemType: isAcc ? "ACCESSORY" : "PHONE"
+            };
+            if (isAcc) aList.push(obj);
+            else pList.push(obj);
+          });
+          if (pList.length) state.phones = pList;
+          if (aList.length) state.accessories = aList;
+          if (data.shifts && typeof data.shifts === "object") state.shifts = data.shifts;
+          if (Array.isArray(data.staffNames) && data.staffNames.length >= 4) {
+            state.staffNames = data.staffNames.slice(0, 4);
+          }
+          saveSpace();
+          renderStockList();
+          renderRoster();
+          document.getElementById("syncStatusText").textContent = `拉取成功: ${state.phones.length} 手机 / ${state.accessories.length} 配件`;
+        })
+        .catch(err => {
+          document.getElementById("syncStatusText").textContent = "拉取失败: " + err.message;
+        });
+    }
+
+    function checkVersionJson() {
+      document.getElementById("versionStatusText").textContent = "正在检查 version.json...";
+      fetch(`${VERSION_JSON_URL}?t=${Date.now()}`)
+        .then(r => r.json())
+        .then(info => {
+          document.getElementById("versionStatusText").textContent =
+            `远程版本: ${info.versionName || "-"} (${info.versionCode || "-"}) · ${info.notes || ""}`;
+        })
+        .catch(err => {
+          document.getElementById("versionStatusText").textContent = "检查失败: " + err.message;
+        });
+    }
+
+    function openLoginModal() {
+      document.getElementById("loginEmailInput").value = state.email;
+      document.getElementById("loginNameInput").value = state.userName;
+      document.getElementById("loginStoreSelect").value = state.storeId;
+      document.getElementById("loginRoleSelect").value = state.role;
+      document.getElementById("loginModal").classList.add("open");
+    }
+
+    function closeLoginModal() {
+      document.getElementById("loginModal").classList.remove("open");
+    }
+
+    function confirmLogin() {
+      const email = (document.getElementById("loginEmailInput").value || "").trim() || "alvis@gmail.com";
+      const name = (document.getElementById("loginNameInput").value || "").trim() || email.split("@")[0];
+      const storeId = document.getElementById("loginStoreSelect").value;
+      const role = document.getElementById("loginRoleSelect").value;
+
+      saveSpace();
+      state.email = email;
+      state.userName = name;
+      state.storeId = storeId;
+      state.role = role;
+
+      localStorage.setItem("vivo_web_email", email);
+      localStorage.setItem("vivo_web_name", name);
+      localStorage.setItem("vivo_web_store", storeId);
+      localStorage.setItem("vivo_web_role", role);
+
+      loadSpace();
+      closeLoginModal();
+      renderHeader();
+      renderRoster();
+      renderStockList();
+      renderSettingsInputs();
+    }
+
+    // 初始化
+    loadSpace();
+    renderHeader();
+    renderRoster();
+    renderStockList();
+    renderSettingsInputs();
   </script>
 </body>
 </html>
