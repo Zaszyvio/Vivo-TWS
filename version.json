@@ -1,6 +1,6 @@
 {
-  "versionCode": 16,
-  "versionName": "v1.10.0",
-  "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk",
-  "notes": "1. 库存页新增删除按键并同步删除 Google Sheet 对应行\n2. 手机页与配件页独立拆分，配件写入 Daily Sales-ACC\n3. 保留凌晨自动刷新销量触发器与多门店空间"
+  "versionCode": 17,
+  "versionName": "v1.11.0",
+  "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/releases/latest/download/app-release.apk",
+  "notes": "三段式透明度（纯色/毛玻璃/水滴折射）、库存删除同步表格、桌面排班 Widget 与 iPhone 网页版同步。"
 }
