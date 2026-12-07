@@ -9,12 +9,12 @@ val hasKeystore = keystoreEnvFile != null && keystoreEnvFile.exists() && keystor
 
 android {
     namespace = "com.example.vivotws"
-    compileSdk = 37
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.example.vivotws"
         minSdk = 25
-        targetSdk = 37
+        targetSdk = 35
         versionCode = 3
         versionName = "1.1.0"
     }
