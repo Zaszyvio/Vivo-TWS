@@ -1,6 +1,6 @@
 {
-  "versionCode": 17,
-  "versionName": "v1.11.0",
-  "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/releases/latest/download/app-release.apk",
-  "notes": "三段式透明度（纯色/毛玻璃/水滴折射）、库存删除同步表格、桌面排班 Widget 与 iPhone 网页版同步。"
+  "versionCode": 18,
+  "versionName": "v1.12.0",
+  "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/main/vivo-store-latest.apk",
+  "notes": "升级至 AGP 9.1.1 / API 37 并集成 PrismalAGSL 液态玻璃折射效果。"
 }
