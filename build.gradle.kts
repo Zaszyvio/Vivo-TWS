@@ -44,14 +44,16 @@ kotlin {
     }
 }
 
-dependencies {
-    implementation("androidx.core:core:1.15.0") {
-        version { strictly("1.15.0") }
+configurations.all {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "androidx.core" && (requested.name == "core" || requested.name == "core-ktx")) {
+            useVersion("1.15.0")
+            because("AGP 8.7.3 does not support androidx.core 1.19.0 which requires AGP 9.1.0+")
+        }
     }
-    implementation("androidx.core:core-ktx:1.15.0") {
-        version { strictly("1.15.0") }
-    }
+}
 
+dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
