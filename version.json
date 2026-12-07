@@ -1,6 +1,6 @@
 {
-  "versionCode": 20,
-  "versionName": "v1.14.0",
+  "versionCode": 21,
+  "versionName": "v1.14.1",
   "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/main/vivo-store-latest.apk",
-  "notes": "v1.14.0：默认黑色背景，支持自行选择本地照片作为背景，保留滑块调节、单店长锁定与右上角连点10次密码解锁页。"
+  "notes": "v1.14.1：移除圆圈光晕与杂色渐变，采用干净 iOS 风格玻璃质感与纯黑背景，支持自定义背景照片与清晰排版。"
 }
