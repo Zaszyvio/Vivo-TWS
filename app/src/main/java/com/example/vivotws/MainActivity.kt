@@ -1,26 +1,29 @@
 package com.example.vivotws
 
+import android.app.DownloadManager
+import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Shader
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -34,13 +37,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,6 +54,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -60,7 +63,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -68,7 +73,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -84,13 +88,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,56 +106,39 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-import org.json.JSONTokener
+import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.text.SimpleDateFormat
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private const val LOCAL_VERSION_CODE = 16
-private const val LOCAL_VERSION_NAME = "v1.10.0"
-private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
-private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk"
-private const val DEFAULT_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzm0PSWzj1I8WopXx026Ttcv1ZZUVKJnbrX4hxxuYOXLpltMjv78iKwNiaKPVprmVZg/exec"
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
+private const val LOCAL_VERSION_CODE = 17
+private const val LOCAL_VERSION_NAME = "v1.11.0"
+private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
+private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/releases/latest/download/app-release.apk"
+private const val DEFAULT_SCRIPT_URL =
+    "https://script.google.com/macros/s/AKfycbzm0PSWzj1I8WopXx026Ttcv1ZZUVKJnbrX4hxxuYOXLpltMjv78iKwNiaKPVprmVZg/exec"
 
-enum class UserRole(val code: String, val zhLabel: String, val enLabel: String, val msLabel: String) {
-    MANAGER("MANAGER", "店长空间", "Manager Space", "Ruang Pengurus"),
-    STAFF("STAFF", "员工空间", "Staff Space", "Ruang Staf");
+private val WEEK_SHORT_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
-    fun label(lang: String): String = when (lang) {
-        "en" -> enLabel
-        "ms" -> msLabel
-        else -> zhLabel
-    }
-
-    companion object {
-        fun fromCode(raw: String?): UserRole =
-            if (raw.equals("STAFF", true)) STAFF else MANAGER
-    }
-}
-
-enum class StockPageMode {
-    PHONES,
-    ACCESSORIES
-}
-
-data class StoreBranch(
+private data class StoreBranch(
     val id: String,
     val displayName: String,
     val shortTag: String
@@ -156,103 +147,82 @@ data class StoreBranch(
 private val ALLOWED_STORES = listOf(
     StoreBranch("vivo_tws", "Vivo TWS", "TWS"),
     StoreBranch("vivo_queensbay", "Vivo Queensbay Mall", "Queensbay"),
-    StoreBranch("vivo_alma", "Vivo Alma Aeon", "Alma Aeon"),
+    StoreBranch("vivo_alma", "Vivo Alma Aeon", "Alma"),
     StoreBranch("vivo_kangar", "Vivo Kangar Mall", "Kangar"),
     StoreBranch("vivo_gurney", "Vivo Gurney Plaza", "Gurney")
 )
 
+private enum class UserRole(val code: String) {
+    MANAGER("MANAGER"),
+    STAFF("STAFF");
+
+    fun label(lang: String): String = when (this) {
+        MANAGER -> when (lang) {
+            "en" -> "Manager"
+            "ms" -> "Pengurus"
+            else -> "店长"
+        }
+        STAFF -> when (lang) {
+            "en" -> "Staff"
+            "ms" -> "Staf"
+            else -> "店员"
+        }
+    }
+
+    companion object {
+        fun fromCode(code: String?): UserRole =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: MANAGER
+    }
+}
+
+private enum class StockPageMode {
+    PHONES,
+    ACCESSORIES
+}
+
+private enum class TransparencyStage {
+    OPAQUE_SOLID,        // 不透明：纯颜色
+    FROSTED_TRANSLUCENT, // 半透明：模糊毛玻璃
+    DROPLET_REFRACTION   // 全透明水滴折射感：看得清字与轮廓，但像隔着水滴折射漫射
+}
+
+private fun resolveTransparencyStage(opacity: Float): TransparencyStage {
+    val v = opacity.coerceIn(0f, 1f)
+    return when {
+        v < 0.34f -> TransparencyStage.OPAQUE_SOLID
+        v < 0.68f -> TransparencyStage.FROSTED_TRANSLUCENT
+        else -> TransparencyStage.DROPLET_REFRACTION
+    }
+}
+
+private fun transparencyStageLabel(stage: TransparencyStage, lang: String): String = when (stage) {
+    TransparencyStage.OPAQUE_SOLID -> when (lang) {
+        "en" -> "Opaque Solid"
+        "ms" -> "Warna Padu"
+        else -> "不透明 · 纯色"
+    }
+    TransparencyStage.FROSTED_TRANSLUCENT -> when (lang) {
+        "en" -> "Frosted Glass"
+        "ms" -> "Kaca Kabur"
+        else -> "半透明 · 毛玻璃"
+    }
+    TransparencyStage.DROPLET_REFRACTION -> when (lang) {
+        "en" -> "Water Droplet"
+        "ms" -> "Biasan Titisan"
+        else -> "全透明 · 水滴折射"
+    }
+}
+
 private fun findStoreById(id: String?): StoreBranch =
     ALLOWED_STORES.firstOrNull { it.id == id } ?: ALLOWED_STORES.first()
-
-private val WEEK_SHORT_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-
-data class DayRosterSummary(
-    val shortDay: String,
-    val dayLabel: String,
-    val dateStr: String,
-    val shortDate: String,
-    val fullDay: List<String>,
-    val morning: List<String>,
-    val night: List<String>
-)
-
-data class StoreStockItem(
-    val id: String,
-    val model: String,
-    val color: String,
-    val category: String,
-    val stock: Int,
-    val sold: Int,
-    val itemType: String = "ACCESSORY"
-)
-
-data class RemoteUpdateInfo(
-    val versionCode: Int,
-    val versionName: String,
-    val apkUrl: String,
-    val notes: String
-)
-
-private data class LiquidPalette(
-    val isDark: Boolean,
-    val pageBg: androidx.compose.ui.graphics.Color,
-    val text: androidx.compose.ui.graphics.Color,
-    val muted: androidx.compose.ui.graphics.Color,
-    val blue: androidx.compose.ui.graphics.Color,
-    val blueAccent: androidx.compose.ui.graphics.Color,
-    val surfaceSoft: androidx.compose.ui.graphics.Color,
-    val surfaceBorder: androidx.compose.ui.graphics.Color,
-    val inputBg: androidx.compose.ui.graphics.Color
-)
-
-private fun getLiquidPalette(isDark: Boolean): LiquidPalette = if (isDark) {
-    LiquidPalette(
-        isDark = true,
-        pageBg = androidx.compose.ui.graphics.Color(0xFF000000),
-        text = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
-        muted = androidx.compose.ui.graphics.Color(0xFFA1A1AA),
-        blue = androidx.compose.ui.graphics.Color(0xFF3B82F6),
-        blueAccent = androidx.compose.ui.graphics.Color(0xFF93C5FD),
-        surfaceSoft = androidx.compose.ui.graphics.Color(0x08FFFFFF),
-        surfaceBorder = androidx.compose.ui.graphics.Color(0x33FFFFFF),
-        inputBg = androidx.compose.ui.graphics.Color(0x0AFFFFFF)
-    )
-} else {
-    LiquidPalette(
-        isDark = false,
-        pageBg = androidx.compose.ui.graphics.Color(0xFFF8FAFC),
-        text = androidx.compose.ui.graphics.Color(0xFF09090B),
-        muted = androidx.compose.ui.graphics.Color(0xFF64748B),
-        blue = androidx.compose.ui.graphics.Color(0xFF2563EB),
-        blueAccent = androidx.compose.ui.graphics.Color(0xFF1D4ED8),
-        surfaceSoft = androidx.compose.ui.graphics.Color(0x100F172A),
-        surfaceBorder = androidx.compose.ui.graphics.Color(0x2B0F172A),
-        inputBg = androidx.compose.ui.graphics.Color(0x14FFFFFF)
-    )
-}
 
 private data class UiStrings(
     val tabRoster: String,
     val tabStock: String,
     val tabSettings: String,
-    val phonePageTab: String,
-    val accPageTab: String,
-    val darkBtn: String,
-    val lightBtn: String,
-    val themeModeTitle: String,
-    val staffTitle: String,
-    val saveStaff: String,
-    val a11yTitle: String,
-    val glassOpacityLabel: String,
-    val fontScaleLabel: String,
-    val dropletScaleLabel: String,
-    val releaseNotesBtn: String,
-    val checkUpdateBtn: String,
-    val latestVersionFmt: String,
     val prevMonth: String,
     val nextMonth: String,
     val selectedDateFmt: String,
-    val unassigned: String,
     val shiftFull: String,
     val shiftMorning: String,
     val shiftNight: String,
@@ -260,13 +230,7 @@ private data class UiStrings(
     val shiftMc: String,
     val shiftAl: String,
     val shiftUl: String,
-    val clearLabel: String,
-    val autoScheduleLabel: String,
-    val scopeDay: String,
-    val scopeWeek: String,
-    val scopeMonth: String,
-    val offModeVaried: String,
-    val offModeFixed: String,
+    val unassigned: String,
     val weekOverviewTitle: String,
     val copyWeekBtn: String,
     val makeScheduleImgBtn: String,
@@ -276,35 +240,52 @@ private data class UiStrings(
     val nightLabel: String,
     val monthStatsTitle: String,
     val monthWorkOffFmt: String,
+    val phonePageTab: String,
+    val accPageTab: String,
+    val addPhoneHeader: String,
+    val addAccHeader: String,
+    val phoneStockHeaderFmt: String,
+    val accStockHeaderFmt: String,
+    val catAll: String,
+    val catX: String,
+    val catV: String,
+    val catY: String,
+    val catIqoo: String,
+    val newPhoneModelPlaceholder: String,
+    val newAccModelPlaceholder: String,
+    val newColorPlaceholder: String,
+    val newItemTypePlaceholder: String,
+    val addBtn: String,
+    val searchPlaceholder: String,
+    val stockLabel: String,
+    val soldLabel: String,
+    val returnBtn: String,
+    val plusOneBtn: String,
+    val minusOneBtn: String,
+    val deleteBtn: String,
+    val themeModeTitle: String,
+    val lightBtn: String,
+    val darkBtn: String,
+    val openAdjustBtn: String,
+    val staffTitle: String,
+    val saveStaff: String,
     val sheetSyncTitle: String,
     val sheetPlaceholder: String,
     val saveBtn: String,
     val pullCloudBtn: String,
     val pullingBtn: String,
     val pushCloudBtn: String,
-    val phoneStockHeaderFmt: String,
-    val accStockHeaderFmt: String,
-    val addPhoneHeader: String,
-    val addAccHeader: String,
-    val catAll: String,
-    val catX: String,
-    val catV: String,
-    val catY: String,
-    val catIqoo: String,
-    val searchPlaceholder: String,
-    val newPhoneModelPlaceholder: String,
-    val newAccModelPlaceholder: String,
-    val newColorPlaceholder: String,
-    val newItemTypePlaceholder: String,
-    val addBtn: String,
-    val deleteBtn: String,
-    val stockLabel: String,
-    val soldLabel: String,
-    val returnBtn: String,
-    val plusOneBtn: String,
-    val minusOneBtn: String,
+    val checkUpdateBtn: String,
+    val releaseNotesBtn: String,
+    val latestVersionFmt: String,
+    val openLinkQrBtn: String,
     val clearCacheBtn: String,
     val resetStockBtn: String,
+    val confirmBtn: String,
+    val a11yTitle: String,
+    val glassOpacityLabel: String,
+    val dropletScaleLabel: String,
+    val fontScaleLabel: String,
     val qrTitle: String,
     val apkUrlPlaceholder: String,
     val genQrBtn: String,
@@ -313,9 +294,13 @@ private data class UiStrings(
     val crashLogEmpty: String,
     val copyLogBtn: String,
     val clearLogBtn: String,
-    val openAdjustBtn: String,
-    val openLinkQrBtn: String,
-    val confirmBtn: String,
+    val autoScheduleLabel: String,
+    val offModeVaried: String,
+    val offModeFixed: String,
+    val scopeDay: String,
+    val scopeWeek: String,
+    val scopeMonth: String,
+    val clearLabel: String,
     val googleLoginTitle: String,
     val googleLoginDesc: String,
     val googleEmailPlaceholder: String,
@@ -332,214 +317,199 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         tabRoster = "Roster",
         tabStock = "Stock",
         tabSettings = "Settings",
-        phonePageTab = "Phone Page",
-        accPageTab = "Accessory Page",
-        darkBtn = "Dark",
-        lightBtn = "Light",
-        themeModeTitle = "Theme",
-        staffTitle = "Store Staff",
-        saveStaff = "Save",
-        a11yTitle = "Display & Glass",
-        glassOpacityLabel = "Glass",
-        fontScaleLabel = "Font",
-        dropletScaleLabel = "Droplet",
-        releaseNotesBtn = "Notes",
-        checkUpdateBtn = "Update",
-        latestVersionFmt = "Latest (%s)",
         prevMonth = "Prev",
         nextMonth = "Next",
         selectedDateFmt = "%s · %s",
-        unassigned = "-",
-        shiftFull = "Full",
+        shiftFull = "Full day",
         shiftMorning = "Morning",
         shiftNight = "Night",
         shiftOff = "Off",
         shiftMc = "MC",
         shiftAl = "AL",
         shiftUl = "UL",
-        clearLabel = "Clear",
-        autoScheduleLabel = "Auto",
-        scopeDay = "Day",
-        scopeWeek = "Week",
-        scopeMonth = "Month",
-        offModeVaried = "Pick Off",
-        offModeFixed = "Fixed Off",
+        unassigned = "Unassigned",
         weekOverviewTitle = "Weekly Roster",
         copyWeekBtn = "Copy",
-        makeScheduleImgBtn = "Image",
-        modifyScheduleBtn = "Change",
+        makeScheduleImgBtn = "Share PNG",
+        modifyScheduleBtn = "Edit",
         fullDayLabel = "Full day",
         morningLabel = "Morning",
         nightLabel = "Night",
-        monthStatsTitle = "Monthly (%s)",
-        monthWorkOffFmt = "Work %d · Off %d",
-        sheetSyncTitle = "Google Sheets",
-        sheetPlaceholder = "Apps Script URL",
-        saveBtn = "Save",
-        pullCloudBtn = "Pull",
-        pullingBtn = "...",
-        pushCloudBtn = "Push",
-        phoneStockHeaderFmt = "Phone Stock (%d)",
-        accStockHeaderFmt = "Accessory Stock (%d)",
+        monthStatsTitle = "%s Monthly Summary",
+        monthWorkOffFmt = "Work %dd · Off/Leave %dd",
+        phonePageTab = "Phones",
+        accPageTab = "Accessories",
         addPhoneHeader = "Add Phone",
         addAccHeader = "Add Accessory",
+        phoneStockHeaderFmt = "Phones (%d)",
+        accStockHeaderFmt = "Accessories (%d)",
         catAll = "All",
         catX = "X",
         catV = "V",
         catY = "Y",
         catIqoo = "iQOO",
-        searchPlaceholder = "Model / color...",
-        newPhoneModelPlaceholder = "Phone model",
-        newAccModelPlaceholder = "Accessory model",
+        newPhoneModelPlaceholder = "Model",
+        newAccModelPlaceholder = "Accessory",
         newColorPlaceholder = "Color",
-        newItemTypePlaceholder = "Type (e.g. EARPHONE)",
+        newItemTypePlaceholder = "Type",
         addBtn = "Add",
-        deleteBtn = "Del",
-        stockLabel = "Stock",
-        soldLabel = "Sold",
+        searchPlaceholder = "Search...",
+        stockLabel = "STOCK",
+        soldLabel = "SOLD",
         returnBtn = "Return",
         plusOneBtn = "+1",
         minusOneBtn = "-1",
+        deleteBtn = "Delete",
+        themeModeTitle = "Theme & Language",
+        lightBtn = "Light",
+        darkBtn = "Dark",
+        openAdjustBtn = "Opacity & Droplet",
+        staffTitle = "Staff (4)",
+        saveStaff = "Save Staff",
+        sheetSyncTitle = "Google Sheet Sync",
+        sheetPlaceholder = "Apps Script Web App URL",
+        saveBtn = "Save",
+        pullCloudBtn = "Pull Sheet",
+        pullingBtn = "Pulling...",
+        pushCloudBtn = "Push Sheet",
+        checkUpdateBtn = "Check Update",
+        releaseNotesBtn = "Release Notes",
+        latestVersionFmt = "Latest: %s",
+        openLinkQrBtn = "QR & Link",
         clearCacheBtn = "Clear Cache",
         resetStockBtn = "Reset Stock",
-        qrTitle = "Link & QR",
-        apkUrlPlaceholder = ".apk URL",
-        genQrBtn = "QR",
-        directDownloadBtn = "Download APK",
-        crashLogTitle = "Crash Log",
-        crashLogEmpty = "No crash log.",
-        copyLogBtn = "Copy",
-        clearLogBtn = "Clear",
-        openAdjustBtn = "Adjust",
-        openLinkQrBtn = "Link & QR",
         confirmBtn = "OK",
-        googleLoginTitle = "Google Sign-In & Store",
-        googleLoginDesc = "Sign in with Google, pick your store, and enter Manager or Staff space.",
-        googleEmailPlaceholder = "Google Email (e.g. store@gmail.com)",
-        googleNamePlaceholder = "Your Name",
+        a11yTitle = "Transparency & Droplet",
+        glassOpacityLabel = "Opacity Stage",
+        dropletScaleLabel = "Droplet Refraction",
+        fontScaleLabel = "Font Scale",
+        qrTitle = "APK QR & Link",
+        apkUrlPlaceholder = "APK URL",
+        genQrBtn = "QR Code",
+        directDownloadBtn = "Open Link",
+        crashLogTitle = "Crash Log",
+        crashLogEmpty = "No crash log",
+        copyLogBtn = "Copy Log",
+        clearLogBtn = "Clear Log",
+        autoScheduleLabel = "Auto Roster",
+        offModeVaried = "Varied Off",
+        offModeFixed = "Fixed Off",
+        scopeDay = "Day",
+        scopeWeek = "Week",
+        scopeMonth = "Month",
+        clearLabel = "Clear",
+        googleLoginTitle = "Store Sign-In",
+        googleLoginDesc = "Choose store branch and role.",
+        googleEmailPlaceholder = "Email",
+        googleNamePlaceholder = "Display Name",
         selectStoreLabel = "Store",
-        selectRoleLabel = "Space Role",
-        googleSignInBtn = "Continue with Google",
-        switchAccountBtn = "Account / Store",
-        staffReadOnlyHint = "Staff space: view & stock return/sale only"
+        selectRoleLabel = "Role",
+        googleSignInBtn = "Enter",
+        switchAccountBtn = "Store / Role",
+        staffReadOnlyHint = "Staff mode: view only."
     )
     "ms" -> UiStrings(
         tabRoster = "Jadual",
         tabStock = "Stok",
         tabSettings = "Tetapan",
-        phonePageTab = "Halaman Telefon",
-        accPageTab = "Halaman Aksesori",
-        darkBtn = "Gelap",
-        lightBtn = "Cerah",
-        themeModeTitle = "Tema",
-        staffTitle = "Staf Cawangan",
-        saveStaff = "Simpan",
-        a11yTitle = "Paparan & Kaca",
-        glassOpacityLabel = "Kaca",
-        fontScaleLabel = "Fon",
-        dropletScaleLabel = "Titisan",
-        releaseNotesBtn = "Nota",
-        checkUpdateBtn = "Kemas Kini",
-        latestVersionFmt = "Terkini (%s)",
-        prevMonth = "Lalu",
-        nextMonth = "Depan",
+        prevMonth = "Sblm",
+        nextMonth = "Slps",
         selectedDateFmt = "%s · %s",
-        unassigned = "-",
         shiftFull = "Penuh",
         shiftMorning = "Pagi",
         shiftNight = "Malam",
-        shiftOff = "Off",
+        shiftOff = "Cuti",
         shiftMc = "MC",
         shiftAl = "AL",
         shiftUl = "UL",
-        clearLabel = "Padam",
-        autoScheduleLabel = "Auto",
-        scopeDay = "Hari",
-        scopeWeek = "Minggu",
-        scopeMonth = "Bulan",
-        offModeVaried = "Pilih Off",
-        offModeFixed = "Off Tetap",
-        weekOverviewTitle = "Jadual Minggu",
+        unassigned = "Belum set",
+        weekOverviewTitle = "Jadual Mingguan",
         copyWeekBtn = "Salin",
-        makeScheduleImgBtn = "Imej",
-        modifyScheduleBtn = "Tukar",
-        fullDayLabel = "Full day",
-        morningLabel = "Morning",
-        nightLabel = "Night",
-        monthStatsTitle = "Bulanan (%s)",
-        monthWorkOffFmt = "Kerja %d · Off %d",
-        sheetSyncTitle = "Google Sheets",
-        sheetPlaceholder = "URL Apps Script",
-        saveBtn = "Simpan",
-        pullCloudBtn = "Tarik",
-        pullingBtn = "...",
-        pushCloudBtn = "Hantar",
-        phoneStockHeaderFmt = "Stok Telefon (%d)",
-        accStockHeaderFmt = "Stok Aksesori (%d)",
+        makeScheduleImgBtn = "Kongsi PNG",
+        modifyScheduleBtn = "Ubah",
+        fullDayLabel = "Penuh",
+        morningLabel = "Pagi",
+        nightLabel = "Malam",
+        monthStatsTitle = "Ringkasan %s",
+        monthWorkOffFmt = "Kerja %dh · Cuti %dh",
+        phonePageTab = "Telefon",
+        accPageTab = "Aksesori",
         addPhoneHeader = "Tambah Telefon",
         addAccHeader = "Tambah Aksesori",
+        phoneStockHeaderFmt = "Telefon (%d)",
+        accStockHeaderFmt = "Aksesori (%d)",
         catAll = "Semua",
         catX = "X",
         catV = "V",
         catY = "Y",
         catIqoo = "iQOO",
-        searchPlaceholder = "Model / warna...",
-        newPhoneModelPlaceholder = "Model telefon",
-        newAccModelPlaceholder = "Model aksesori",
+        newPhoneModelPlaceholder = "Model",
+        newAccModelPlaceholder = "Aksesori",
         newColorPlaceholder = "Warna",
-        newItemTypePlaceholder = "Jenis (cth. EARPHONE)",
+        newItemTypePlaceholder = "Jenis",
         addBtn = "Tambah",
-        deleteBtn = "Padam",
-        stockLabel = "Stok",
-        soldLabel = "Terjual",
+        searchPlaceholder = "Cari...",
+        stockLabel = "STOK",
+        soldLabel = "TERJUAL",
         returnBtn = "Pulang",
         plusOneBtn = "+1",
         minusOneBtn = "-1",
-        clearCacheBtn = "Padam Cache",
-        resetStockBtn = "Set Semula",
-        qrTitle = "Pautan & QR",
-        apkUrlPlaceholder = "Pautan .apk",
-        genQrBtn = "QR",
-        directDownloadBtn = "Muat Turun APK",
-        crashLogTitle = "Log Ralat",
-        crashLogEmpty = "Tiada log ralat.",
-        copyLogBtn = "Salin",
-        clearLogBtn = "Padam",
-        openAdjustBtn = "Laraskan",
-        openLinkQrBtn = "Pautan & QR",
+        deleteBtn = "Padam",
+        themeModeTitle = "Tema & Bahasa",
+        lightBtn = "Cerah",
+        darkBtn = "Gelap",
+        openAdjustBtn = "Ketelusan & Titisan",
+        staffTitle = "Staf (4)",
+        saveStaff = "Simpan Staf",
+        sheetSyncTitle = "Segerak Google Sheet",
+        sheetPlaceholder = "URL Apps Script",
+        saveBtn = "Simpan",
+        pullCloudBtn = "Tarik Sheet",
+        pullingBtn = "Menarik...",
+        pushCloudBtn = "Hantar Sheet",
+        checkUpdateBtn = "Semak Kemas Kini",
+        releaseNotesBtn = "Nota Versi",
+        latestVersionFmt = "Terkini: %s",
+        openLinkQrBtn = "QR & Pautan",
+        clearCacheBtn = "Bersih Cache",
+        resetStockBtn = "Reset Stok",
         confirmBtn = "OK",
-        googleLoginTitle = "Log Masuk Google & Cawangan",
-        googleLoginDesc = "Log masuk Google, pilih cawangan dan masuk ruang Pengurus atau Staf.",
-        googleEmailPlaceholder = "Emel Google (cth. kedai@gmail.com)",
-        googleNamePlaceholder = "Nama Anda",
+        a11yTitle = "Ketelusan & Biasan",
+        glassOpacityLabel = "Tahap Ketelusan",
+        dropletScaleLabel = "Biasan Titisan",
+        fontScaleLabel = "Saiz Fon",
+        qrTitle = "QR & Pautan APK",
+        apkUrlPlaceholder = "URL APK",
+        genQrBtn = "Kod QR",
+        directDownloadBtn = "Buka Pautan",
+        crashLogTitle = "Log Ralat",
+        crashLogEmpty = "Tiada log ralat",
+        copyLogBtn = "Salin Log",
+        clearLogBtn = "Padam Log",
+        autoScheduleLabel = "Jadual Auto",
+        offModeVaried = "Cuti Bergilir",
+        offModeFixed = "Cuti Tetap",
+        scopeDay = "Hari",
+        scopeWeek = "Minggu",
+        scopeMonth = "Bulan",
+        clearLabel = "Padam",
+        googleLoginTitle = "Log Masuk Kedai",
+        googleLoginDesc = "Pilih cawangan kedai dan peranan.",
+        googleEmailPlaceholder = "E-mel",
+        googleNamePlaceholder = "Nama",
         selectStoreLabel = "Cawangan",
-        selectRoleLabel = "Peranan Ruang",
-        googleSignInBtn = "Teruskan dengan Google",
-        switchAccountBtn = "Akaun / Cawangan",
-        staffReadOnlyHint = "Ruang Staf: lihat jadual & kemas kini stok"
+        selectRoleLabel = "Peranan",
+        googleSignInBtn = "Masuk",
+        switchAccountBtn = "Kedai / Peranan",
+        staffReadOnlyHint = "Mod staf: lihat sahaja."
     )
     else -> UiStrings(
         tabRoster = "排班",
         tabStock = "库存",
         tabSettings = "设置",
-        phonePageTab = "手机页",
-        accPageTab = "配件页",
-        darkBtn = "暗黑",
-        lightBtn = "浅色",
-        themeModeTitle = "外观主题",
-        staffTitle = "本店人员名单",
-        saveStaff = "保存",
-        a11yTitle = "显示与玻璃",
-        glassOpacityLabel = "玻璃透明度",
-        fontScaleLabel = "字体大小",
-        dropletScaleLabel = "水滴光泽",
-        releaseNotesBtn = "日志",
-        checkUpdateBtn = "检查更新",
-        latestVersionFmt = "已是最新 (%s)",
-        prevMonth = "上一月",
-        nextMonth = "下一月",
+        prevMonth = "上月",
+        nextMonth = "下月",
         selectedDateFmt = "%s · %s",
-        unassigned = "未排班",
         shiftFull = "全天",
         shiftMorning = "早班",
         shiftNight = "晚班",
@@ -547,389 +517,200 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         shiftMc = "MC",
         shiftAl = "AL",
         shiftUl = "UL",
-        clearLabel = "清除",
-        autoScheduleLabel = "一键排班",
-        scopeDay = "日",
-        scopeWeek = "周",
-        scopeMonth = "月",
-        offModeVaried = "自选Off",
-        offModeFixed = "固定Off",
-        weekOverviewTitle = "周排班表",
+        unassigned = "未排班",
+        weekOverviewTitle = "本周排班总览",
         copyWeekBtn = "复制",
         makeScheduleImgBtn = "生成图片",
-        modifyScheduleBtn = "更改",
+        modifyScheduleBtn = "修改",
         fullDayLabel = "全天",
         morningLabel = "早班",
         nightLabel = "晚班",
-        monthStatsTitle = "月度统计 (%s)",
-        monthWorkOffFmt = "上班 %d 天 · 休假 %d 天",
-        sheetSyncTitle = "Google Sheets",
-        sheetPlaceholder = "Google Apps Script URL",
-        saveBtn = "保存",
-        pullCloudBtn = "拉取",
-        pullingBtn = "拉取中...",
-        pushCloudBtn = "推送",
+        monthStatsTitle = "%s 月度统计",
+        monthWorkOffFmt = "上班 %d天 · 休/假 %d天",
+        phonePageTab = "手机页",
+        accPageTab = "配件页",
+        addPhoneHeader = "新增手机型号",
+        addAccHeader = "新增配件",
         phoneStockHeaderFmt = "手机库存 (%d)",
         accStockHeaderFmt = "配件库存 (%d)",
-        addPhoneHeader = "新增手机库存",
-        addAccHeader = "新增配件库存",
         catAll = "全部",
         catX = "X系列",
         catV = "V系列",
         catY = "Y系列",
         catIqoo = "iQOO",
-        searchPlaceholder = "搜索型号 / 颜色...",
-        newPhoneModelPlaceholder = "手机型号（如 Y05(4+64)）",
-        newAccModelPlaceholder = "配件名称（如 VIVO BUDS AIR 3）",
+        newPhoneModelPlaceholder = "型号",
+        newAccModelPlaceholder = "配件名称",
         newColorPlaceholder = "颜色",
-        newItemTypePlaceholder = "类型（如 EARPHONE）",
+        newItemTypePlaceholder = "类别",
         addBtn = "新增",
-        deleteBtn = "删除",
+        searchPlaceholder = "搜索型号或颜色...",
         stockLabel = "库存",
         soldLabel = "已售",
         returnBtn = "退货",
         plusOneBtn = "+1",
         minusOneBtn = "-1",
+        deleteBtn = "删除",
+        themeModeTitle = "主题与语言",
+        lightBtn = "浅色",
+        darkBtn = "深色",
+        openAdjustBtn = "透明度与水滴折射",
+        staffTitle = "店员名单（4人）",
+        saveStaff = "保存店员",
+        sheetSyncTitle = "Google Sheet 同步",
+        sheetPlaceholder = "Apps Script Web App URL",
+        saveBtn = "保存",
+        pullCloudBtn = "拉取表格",
+        pullingBtn = "拉取中...",
+        pushCloudBtn = "推送表格",
+        checkUpdateBtn = "检查更新",
+        releaseNotesBtn = "更新日志",
+        latestVersionFmt = "已是最新版本: %s",
+        openLinkQrBtn = "链接与二维码",
         clearCacheBtn = "清理缓存",
-        resetStockBtn = "恢复默认",
-        qrTitle = "下载链接与二维码",
-        apkUrlPlaceholder = ".apk 下载链接",
-        genQrBtn = "生成二维码",
-        directDownloadBtn = "下载 APK",
-        crashLogTitle = "崩溃诊断日志",
-        crashLogEmpty = "暂无崩溃记录",
-        copyLogBtn = "复制",
-        clearLogBtn = "清除",
-        openAdjustBtn = "调节大小与效果",
-        openLinkQrBtn = "链接与下载二维码",
+        resetStockBtn = "重置库存",
         confirmBtn = "确定",
-        googleLoginTitle = "Google 登录与门店空间",
-        googleLoginDesc = "使用 Google 账号登录并选择所属门店，不同门店与店长/员工空间相互独立。",
-        googleEmailPlaceholder = "Google 账号邮箱（如 store@gmail.com）",
-        googleNamePlaceholder = "你的名字（如 Alvis）",
+        a11yTitle = "透明度与水滴折射调节",
+        glassOpacityLabel = "透明度阶梯",
+        dropletScaleLabel = "水滴折射强度",
+        fontScaleLabel = "字体大小",
+        qrTitle = "APK 下载链接与二维码",
+        apkUrlPlaceholder = "APK 下载链接",
+        genQrBtn = "生成二维码",
+        directDownloadBtn = "浏览器打开",
+        crashLogTitle = "崩溃日志",
+        crashLogEmpty = "暂无崩溃日志",
+        copyLogBtn = "复制日志",
+        clearLogBtn = "清空日志",
+        autoScheduleLabel = "一键排班",
+        offModeVaried = "轮休模式",
+        offModeFixed = "固定休息",
+        scopeDay = "当日",
+        scopeWeek = "本周",
+        scopeMonth = "整月",
+        clearLabel = "清除",
+        googleLoginTitle = "门店与账号登录",
+        googleLoginDesc = "选择当前门店与登录身份。",
+        googleEmailPlaceholder = "Google 邮箱",
+        googleNamePlaceholder = "显示名称",
         selectStoreLabel = "选择门店",
-        selectRoleLabel = "选择空间身份",
-        googleSignInBtn = "使用 Google 登录",
-        switchAccountBtn = "切换账号 / 门店",
-        staffReadOnlyHint = "员工空间：可查看排班与办理库存增减/退货，排班与名单由店长管理"
+        selectRoleLabel = "选择身份",
+        googleSignInBtn = "进入系统",
+        switchAccountBtn = "切换门店/身份",
+        staffReadOnlyHint = "店员模式：仅可查看排班与更新库存。"
     )
 }
+
+private data class LiquidPalette(
+    val isDark: Boolean,
+    val pageBg: Color,
+    val solidCard: Color,
+    val surface: Color,
+    val surfaceSoft: Color,
+    val surfaceBorder: Color,
+    val text: Color,
+    val muted: Color,
+    val blue: Color,
+    val blueAccent: Color,
+    val inputBg: Color,
+    val modalBg: Color
+)
+
+private fun getLiquidPalette(isDark: Boolean): LiquidPalette = if (isDark) {
+    LiquidPalette(
+        isDark = true,
+        pageBg = Color(0xFF050811),
+        solidCard = Color(0xFF121622),
+        surface = Color(0xFF141B2D),
+        surfaceSoft = Color(0x1CFFFFFF),
+        surfaceBorder = Color(0x36FFFFFF),
+        text = Color(0xFFFFFFFF),
+        muted = Color(0xFF94A3B8),
+        blue = Color(0xFF3B82F6),
+        blueAccent = Color(0xFF93C5FD),
+        inputBg = Color(0x18FFFFFF),
+        modalBg = Color(0xFF10172A)
+    )
+} else {
+    LiquidPalette(
+        isDark = false,
+        pageBg = Color(0xFFF1F5F9),
+        solidCard = Color(0xFFFFFFFF),
+        surface = Color(0xFFFFFFFF),
+        surfaceSoft = Color(0x99FFFFFF),
+        surfaceBorder = Color(0x260F172A),
+        text = Color(0xFF09090B),
+        muted = Color(0xFF64748B),
+        blue = Color(0xFF2563EB),
+        blueAccent = Color(0xFF1D4ED8),
+        inputBg = Color(0xCCFFFFFF),
+        modalBg = Color(0xFFF8FAFC)
+    )
+}
+
+private data class StoreStockItem(
+    val id: String,
+    val model: String,
+    val color: String,
+    val category: String,
+    val stock: Int,
+    val sold: Int,
+    val itemType: String = "PHONE"
+)
+
+private data class RemoteUpdateInfo(
+    val versionCode: Int,
+    val versionName: String,
+    val apkUrl: String,
+    val notes: String
+)
+
+private data class DayRosterSummary(
+    val dateStr: String,
+    val shortDay: String,
+    val shortDate: String,
+    val fullDay: List<String>,
+    val morning: List<String>,
+    val night: List<String>,
+    val offDay: List<String>
+)
 
 private fun isAccessoryItem(category: String, model: String): Boolean {
     val c = category.trim().lowercase(Locale.ROOT)
     val m = model.trim().lowercase(Locale.ROOT)
-    return c == "accessory" ||
-        c == "acc" ||
-        c == "ass" ||
-        c.contains("配件") ||
-        c.contains("earphone") ||
-        c.contains("cable") ||
-        c.contains("charger") ||
-        c.contains("watch") ||
-        c.contains("case") ||
-        c.contains("film") ||
-        c.contains("power bank") ||
-        c.contains("fan") ||
-        c.contains("headphones") ||
-        c.contains("camera kit") ||
-        Regex("\\btws\\b|buds|earbud|watch|charger|cable|case|film|power\\s*bank|fan|headphones|camera\\s*kit", RegexOption.IGNORE_CASE).containsMatchIn(m)
+    if (c == "accessory" || c == "accessories" || c == "acc" || c == "ass" || c == "配件") return true
+    return Regex("""\b(tws|buds|earbud|earphone|headset|watch|band|charger|adapter|cable|powerbank|case|cover|film|glass)\b|耳机|充电器|数据线|保护壳|钢化膜|手表""")
+        .containsMatchIn(m)
 }
 
-private fun normalizePhoneCategory(rawCat: String?, modelName: String = ""): String {
-    val c = rawCat?.trim().orEmpty()
-    val mLower = modelName.trim().lowercase(Locale.ROOT)
+private fun normalizePhoneCategory(category: String, model: String): String {
+    val c = category.trim().uppercase(Locale.ROOT)
+    val m = model.trim().uppercase(Locale.ROOT)
+    if (c == "X" || c == "V" || c == "Y" || c == "IQOO") return c
     return when {
-        c.equals("iQOO", true) || mLower.contains("iqoo") -> "iQOO"
-        c.equals("X", true) || c.contains("X系列", true) -> "X"
-        c.equals("V", true) || c.contains("V系列", true) -> "V"
-        c.equals("Y", true) || c.contains("Y系列", true) -> "Y"
-        mLower.contains("x fold") || mLower.contains("xflip") || mLower.contains("x flip") ||
-            Regex("(^|[\\s/_-])x\\s*\\d*", RegexOption.IGNORE_CASE).containsMatchIn(mLower) -> "X"
-        Regex("(^|[\\s/_-])v\\s*\\d+", RegexOption.IGNORE_CASE).containsMatchIn(mLower) -> "V"
-        Regex("(^|[\\s/_-])y\\s*\\d+", RegexOption.IGNORE_CASE).containsMatchIn(mLower) -> "Y"
+        m.contains("IQOO") -> "iQOO"
+        m.startsWith("X") -> "X"
+        m.startsWith("Y") -> "Y"
         else -> "V"
     }
 }
 
-@Composable
-private fun Modifier.jellyDropletPress(
-    enabled: Boolean = true,
-    onClick: (() -> Unit)? = null
-): Modifier {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val scaleX by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 1.12f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "jellyScaleX"
-    )
-    val scaleY by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.88f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "jellyScaleY"
-    )
-
-    return this
-        .graphicsLayer {
-            this.scaleX = scaleX
-            this.scaleY = scaleY
-        }
-        .then(
-            if (onClick != null) {
-                Modifier.clickable(
-                    enabled = enabled,
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = onClick
-                )
-            } else {
-                Modifier
-            }
-        )
-}
-
-class MainActivity : ComponentActivity() {
-    private var pendingApkFile: File? = null
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        installCrashRecorder()
-        super.onCreate(savedInstanceState)
-        setContent {
-            VivoLiquidGlassApp(
-                onDownloadAndInstallApk = { apkUrl, onProgress, onFinish ->
-                    downloadAndInstallApk(apkUrl, onProgress, onFinish)
-                }
-            )
-        }
-    }
-
-    private fun installCrashRecorder() {
-        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            try {
-                val timeStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
-                val stackLines = throwable.stackTrace.take(8).joinToString("\n") { "  at $it" }
-                val summary = buildString {
-                    append("时间: $timeStr\n")
-                    append("线程: ${thread.name}\n")
-                    append("异常: ${throwable.javaClass.name}: ${throwable.message ?: "无详细信息"}\n")
-                    append(stackLines)
-                }
-                getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_LAST_CRASH, summary)
-                    .commit()
-            } catch (_: Exception) {
-            }
-            previousHandler?.uncaughtException(thread, throwable)
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        val file = pendingApkFile
-        if (file != null && file.exists() && canInstallFromUnknownSources()) {
-            pendingApkFile = null
-            installApkFile(file)
-        }
-    }
-
-    private fun canInstallFromUnknownSources(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            packageManager.canRequestPackageInstalls()
-        } else {
-            true
-        }
-    }
-
-    fun installApkFile(apkFile: File) {
-        if (!apkFile.exists()) {
-            Toast.makeText(this, "安装包不存在", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-            pendingApkFile = apkFile
-            Toast.makeText(this, "请先允许此应用安装未知应用", Toast.LENGTH_LONG).show()
-            try {
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:$packageName")
-                )
-                startActivity(intent)
-            } catch (_: Exception) {
-                Toast.makeText(this, "请在设置中开启未知来源安装权限", Toast.LENGTH_LONG).show()
-            }
-            return
-        }
-
-        try {
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            startActivity(intent)
-        } catch (e: Exception) {
-            Toast.makeText(this, "调起安装失败: ${e.localizedMessage ?: "未知错误"}", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    fun downloadAndInstallApk(
-        apkUrl: String,
-        onProgress: (String) -> Unit,
-        onFinish: (Boolean, String) -> Unit
-    ) {
-        val safeUrl = sanitizeApkUrl(apkUrl)
-        Thread {
-            try {
-                val conn = (URL(safeUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 20000
-                    readTimeout = 60000
-                    instanceFollowRedirects = true
-                    useCaches = false
-                }
-                val code = conn.responseCode
-                if (code !in 200..299) {
-                    conn.disconnect()
-                    Handler(Looper.getMainLooper()).post {
-                        onFinish(false, "下载失败 (HTTP $code)")
-                    }
-                    return@Thread
-                }
-
-                val total = conn.contentLength.toLong()
-                val dir = File(cacheDir, "updates").apply { mkdirs() }
-                val outFile = File(dir, "vivo-store-latest.apk")
-
-                conn.inputStream.use { input ->
-                    FileOutputStream(outFile).use { output ->
-                        val buf = ByteArray(8192)
-                        var downloaded = 0L
-                        var read: Int
-                        while (input.read(buf).also { read = it } != -1) {
-                            output.write(buf, 0, read)
-                            downloaded += read
-                            if (total > 0) {
-                                val pct = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
-                                Handler(Looper.getMainLooper()).post {
-                                    onProgress("正在下载更新 $pct%...")
-                                }
-                            }
-                        }
-                        output.flush()
-                    }
-                }
-                conn.disconnect()
-
-                Handler(Looper.getMainLooper()).post {
-                    onFinish(true, "下载完成，正在调起安装...")
-                    installApkFile(outFile)
-                }
-            } catch (e: Exception) {
-                Handler(Looper.getMainLooper()).post {
-                    onFinish(false, "下载失败: ${e.localizedMessage ?: "网络异常"}")
-                }
-            }
-        }.start()
-    }
-}
-
-private fun sanitizeApkUrl(rawUrl: String): String {
-    val trimmed = rawUrl.trim()
-    if (trimmed.isEmpty() || trimmed.contains("你的域名") || trimmed.contains("仓库网址")) {
-        return DEFAULT_APK_URL
-    }
-    return trimmed
-}
-
-private fun fetchRemoteUpdate(onResult: (RemoteUpdateInfo?, String?) -> Unit) {
-    Thread {
-        try {
-            val conn = (URL(VERSION_JSON_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 8000
-                requestMethod = "GET"
-                useCaches = false
-            }
-            val code = conn.responseCode
-            if (code == 200) {
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                val json = JSONObject(body)
-                val info = RemoteUpdateInfo(
-                    versionCode = json.optInt("versionCode", LOCAL_VERSION_CODE),
-                    versionName = json.optString("versionName", LOCAL_VERSION_NAME),
-                    apkUrl = sanitizeApkUrl(
-                        json.optString("apkUrl", json.optString("downloadUrl", DEFAULT_APK_URL))
-                    ),
-                    notes = json.optString("notes", json.optString("changelog", ""))
-                )
-                Handler(Looper.getMainLooper()).post { onResult(info, null) }
-            } else {
-                Handler(Looper.getMainLooper()).post { onResult(null, "检查失败 (HTTP $code)") }
-            }
-            conn.disconnect()
-        } catch (e: Exception) {
-            Handler(Looper.getMainLooper()).post {
-                onResult(null, "网络错误: ${e.localizedMessage ?: "无法连接"}")
-            }
-        }
-    }.start()
-}
-
 private fun defaultPhoneStocks(): List<StoreStockItem> = listOf(
-    StoreStockItem("p_1", "Y05(4+64)", "BLACK", "V", 1, 0),
-    StoreStockItem("p_2", "Vivo X Fold 5", "Titanium Grey", "X", 3, 1),
-    StoreStockItem("p_3", "Vivo V40 5G", "Stellar Silver", "V", 5, 2),
-    StoreStockItem("p_4", "iQOO 13", "Legend White", "iQOO", 4, 1)
+    StoreStockItem("p1", "Vivo V40 Pro", "Titanium Grey", "V", 6, 2, "PHONE"),
+    StoreStockItem("p2", "Vivo V40", "Lotus Purple", "V", 8, 3, "PHONE"),
+    StoreStockItem("p3", "Vivo Y28", "Agate Green", "Y", 10, 4, "PHONE"),
+    StoreStockItem("p4", "Vivo X100 Pro", "Asteroid Black", "X", 4, 1, "PHONE"),
+    StoreStockItem("p5", "iQOO 12", "Legend White", "iQOO", 5, 2, "PHONE")
 )
 
 private fun defaultAccessoryStocks(): List<StoreStockItem> = listOf(
-    StoreStockItem("a_1", "VIVO BUDS AIR 3", "BLUE", "Accessory", 8, 0, "EARPHONE"),
-    StoreStockItem("a_2", "VIVO BUDS PRO", "WHITE", "Accessory", 5, 0, "EARPHONE"),
-    StoreStockItem("a_3", "CS-44W FLASH CHARGER", "BLACK", "Accessory", 10, 0, "CHARGER"),
-    StoreStockItem("a_4", "VIVO WATCH GT 2", "BLACK", "Accessory", 4, 0, "WATCH")
+    StoreStockItem("a1", "Vivo TWS 3e", "White", "Accessory", 9, 3, "EARPHONE"),
+    StoreStockItem("a2", "Vivo 80W FlashCharge", "White", "Accessory", 12, 5, "CHARGER"),
+    StoreStockItem("a3", "Vivo V40 Case", "Clear", "Accessory", 15, 6, "CASE")
 )
 
-private fun loadStockList(
-    raw: String?,
-    forceAccessory: Boolean,
-    fallback: () -> List<StoreStockItem>
-): List<StoreStockItem> {
-    if (raw.isNullOrBlank()) return fallback()
-    return try {
-        val arr = JSONArray(raw)
-        (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val model = o.optString("model", "").trim()
-            if (model.isEmpty()) return@mapNotNull null
-            val rawCat = o.optString("category", "")
-            val cat = if (forceAccessory) "Accessory" else normalizePhoneCategory(rawCat, model)
-            StoreStockItem(
-                id = o.optString("id", "${if (forceAccessory) "a" else "p"}_$i"),
-                model = model,
-                color = o.optString("color", "Standard").ifBlank { "Standard" },
-                category = cat,
-                stock = o.optInt("stock", 0).coerceAtLeast(0),
-                sold = o.optInt("sold", 0).coerceAtLeast(0),
-                itemType = o.optString("itemType", "ACCESSORY").ifBlank { "ACCESSORY" }
-            )
-        }
-    } catch (_: Exception) {
-        fallback()
-    }
-}
-
-private fun saveStocksJson(list: List<StoreStockItem>): String {
+private fun saveStocksJson(items: List<StoreStockItem>): String {
     val arr = JSONArray()
-    list.forEach { item ->
+    items.forEach { item ->
         arr.put(
             JSONObject().apply {
                 put("id", item.id)
@@ -945,425 +726,692 @@ private fun saveStocksJson(list: List<StoreStockItem>): String {
     return arr.toString()
 }
 
-private fun parseStockArray(arr: JSONArray): List<StoreStockItem> {
-    val result = mutableListOf<StoreStockItem>()
-    for (i in 0 until arr.length()) {
-        val o = arr.optJSONObject(i) ?: continue
-        val model = o.optString("model", o.optString("Model", "")).trim()
-        if (model.isEmpty()) continue
-        val rawCat = o.optString("category", o.optString("Category", o.optString("Item Type", ""))).trim()
-        val isAcc = isAccessoryItem(rawCat, model)
-        val rowNum = o.optInt("row", i + 1)
-        result.add(
-            StoreStockItem(
-                id = o.optString("id", "${if (isAcc) "a" else "p"}_${rowNum}_$i"),
-                model = model,
-                color = o.optString("color", o.optString("Color", "Standard")).trim().ifEmpty { "Standard" },
-                category = if (isAcc) "Accessory" else normalizePhoneCategory(rawCat, model),
-                stock = o.optInt("stock", o.optInt("Stock", 0)).coerceAtLeast(0),
-                sold = o.optInt("sold", o.optInt("Sold", 0)).coerceAtLeast(0),
-                itemType = o.optString("itemType", rawCat.ifBlank { "ACCESSORY" })
+private fun loadStockList(
+    raw: String?,
+    forceAccessory: Boolean,
+    fallback: () -> List<StoreStockItem>
+): List<StoreStockItem> {
+    if (raw.isNullOrBlank()) return fallback()
+    return try {
+        val arr = JSONArray(raw)
+        val result = mutableListOf<StoreStockItem>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val model = obj.optString("model").trim()
+            if (model.isEmpty()) continue
+            val color = obj.optString("color").trim().ifEmpty { "Standard" }
+            val rawCat = obj.optString("category").trim()
+            val isAcc = forceAccessory || isAccessoryItem(rawCat, model)
+            val cat = if (isAcc) "Accessory" else normalizePhoneCategory(rawCat, model)
+            result.add(
+                StoreStockItem(
+                    id = obj.optString("id").ifBlank { "${if (isAcc) "a" else "p"}_${i}_$model" },
+                    model = model,
+                    color = color,
+                    category = cat,
+                    stock = obj.optInt("stock", 0).coerceAtLeast(0),
+                    sold = obj.optInt("sold", 0).coerceAtLeast(0),
+                    itemType = obj.optString("itemType").ifBlank { if (isAcc) "ACCESSORY" else "PHONE" }
+                )
             )
-        )
+        }
+        if (result.isEmpty()) fallback() else result
+    } catch (_: Exception) {
+        fallback()
     }
-    return result
 }
 
-private fun pullGoogleSheetData(
-    scriptUrl: String,
-    storeId: String,
-    onResult: (List<StoreStockItem>?, List<StoreStockItem>?, Map<String, String>?, Map<Int, String>?, String?) -> Unit
-) {
-    val cleanUrl = scriptUrl.trim()
-    if (cleanUrl.isEmpty()) {
-        onResult(null, null, null, null, "请先填写 Google Apps Script URL")
-        return
+private fun sanitizeApkUrl(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return DEFAULT_APK_URL
+    if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) return trimmed
+    return DEFAULT_APK_URL
+}
+
+private fun notifyRosterWidgets(context: Context) {
+    try {
+        val mgr = AppWidgetManager.getInstance(context)
+        val ids = mgr.getAppWidgetIds(ComponentName(context, RosterWidgetProvider::class.java))
+        if (ids.isNotEmpty()) {
+            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
+                component = ComponentName(context, RosterWidgetProvider::class.java)
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            }
+            context.sendBroadcast(intent)
+        }
+    } catch (_: Exception) {
     }
+}
+
+private fun shiftBadgeStyle(code: String): Triple<Color, Color, String> = when (code) {
+    "full day", "FULL", "全天", "早晚" -> Triple(Color(0x333B82F6), Color(0xFF93C5FD), "FULL")
+    "早班", "M", "Morning" -> Triple(Color(0x3310B981), Color(0xFF6EE7B7), "M")
+    "晚班", "N", "Night" -> Triple(Color(0x338B5CF6), Color(0xFFC4B5FD), "N")
+    "offday", "OFF", "休息" -> Triple(Color(0x33EF4444), Color(0xFFFCA5A5), "OFF")
+    "MC" -> Triple(Color(0x33F59E0B), Color(0xFFFCD34D), "MC")
+    "AL" -> Triple(Color(0x3306B6D4), Color(0xFF67E8F9), "AL")
+    "UL" -> Triple(Color(0x33EC4899), Color(0xFFF9A8D4), "UL")
+    else -> Triple(Color.Transparent, Color.Transparent, "")
+}
+
+private fun buildWeekRosterSummaries(
+    selectedDate: LocalDate,
+    staffNames: Map<Int, String>,
+    shifts: Map<String, String>
+): List<DayRosterSummary> {
+    val monday = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    val shortFormatter = DateTimeFormatter.ofPattern("MM/dd")
+    return (0..6).map { offset ->
+        val d = monday.plusDays(offset.toLong())
+        val full = mutableListOf<String>()
+        val morning = mutableListOf<String>()
+        val night = mutableListOf<String>()
+        val off = mutableListOf<String>()
+        for (i in 0..3) {
+            val sName = staffNames[i]?.trim().takeUnless { it.isNullOrEmpty() } ?: "Staff $i"
+            when (shifts["${i}_$d"] ?: "") {
+                "full day", "FULL", "全天", "早晚" -> full.add(sName)
+                "早班", "M", "Morning" -> morning.add(sName)
+                "晚班", "N", "Night" -> night.add(sName)
+                "offday", "OFF", "休息", "MC", "AL", "UL" -> off.add(sName)
+            }
+        }
+        DayRosterSummary(
+            dateStr = d.toString(),
+            shortDay = WEEK_SHORT_NAMES[offset],
+            shortDate = d.format(shortFormatter),
+            fullDay = full,
+            morning = morning,
+            night = night,
+            offDay = off
+        )
+    }
+}
+
+private fun formatWeekRosterText(storeName: String, summaries: List<DayRosterSummary>): String {
+    return buildString {
+        append("$storeName Weekly Roster\n")
+        summaries.forEach { day ->
+            append("${day.shortDay} (${day.shortDate}): ")
+            append("Full=${if (day.fullDay.isEmpty()) "-" else day.fullDay.joinToString("/")} | ")
+            append("M=${if (day.morning.isEmpty()) "-" else day.morning.joinToString("/")} | ")
+            append("N=${if (day.night.isEmpty()) "-" else day.night.joinToString("/")} | ")
+            append("Off=${if (day.offDay.isEmpty()) "-" else day.offDay.joinToString("/")}\n")
+        }
+    }.trim()
+}
+
+private fun createRosterBitmapAndGetUri(
+    context: Context,
+    storeName: String,
+    summaries: List<DayRosterSummary>
+): Uri {
+    val width = 1080
+    val height = 1320
+    val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    canvas.drawColor(android.graphics.Color.parseColor("#0B1020"))
+
+    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textSize = 42f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#93C5FD")
+        textSize = 26f
+    }
+    val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#E2E8F0")
+        textSize = 24f
+    }
+    val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#162038")
+    }
+
+    canvas.drawText("$storeName · Weekly Roster", 48f, 84f, titlePaint)
+    canvas.drawText("${summaries.firstOrNull()?.shortDate ?: ""} - ${summaries.lastOrNull()?.shortDate ?: ""}", 48f, 124f, subPaint)
+
+    var y = 160f
+    summaries.forEach { day ->
+        canvas.drawRoundRect(48f, y, width - 48f, y + 146f, 24f, 24f, cardPaint)
+        canvas.drawText("${day.shortDay} (${day.shortDate})", 72f, y + 40f, subPaint)
+        canvas.drawText(
+            "Full: ${if (day.fullDay.isEmpty()) "-" else day.fullDay.joinToString(", ")}  |  Off: ${if (day.offDay.isEmpty()) "-" else day.offDay.joinToString(", ")}",
+            72f,
+            y + 78f,
+            bodyPaint
+        )
+        canvas.drawText(
+            "Morning: ${if (day.morning.isEmpty()) "-" else day.morning.joinToString(", ")}  |  Night: ${if (day.night.isEmpty()) "-" else day.night.joinToString(", ")}",
+            72f,
+            y + 116f,
+            bodyPaint
+        )
+        y += 162f
+    }
+
+    val outFile = File(context.cacheDir, "shared_schedule.png")
+    FileOutputStream(outFile).use { fos ->
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+    }
+    bmp.recycle()
+    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+}
+
+private fun fetchRemoteUpdate(onResult: (RemoteUpdateInfo?, String?) -> Unit) {
     Thread {
         try {
-            val sep = if (cleanUrl.contains("?")) "&" else "?"
-            val encodedStore = URLEncoder.encode(storeId, "UTF-8")
-            val reqUrl = URL("${cleanUrl}${sep}action=pull&storeId=$encodedStore&t=${System.currentTimeMillis()}")
-            val conn = (reqUrl.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 12000
-                readTimeout = 12000
+            val conn = (URL("$VERSION_JSON_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 8000
                 requestMethod = "GET"
-                instanceFollowRedirects = true
-                useCaches = false
             }
             val code = conn.responseCode
-            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                ?.bufferedReader()?.use { it.readText() } ?: ""
+            val text = BufferedReader(InputStreamReader(if (code in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
             conn.disconnect()
-
             if (code !in 200..299) {
-                Handler(Looper.getMainLooper()).post { onResult(null, null, null, null, "拉取失败 (HTTP $code)") }
+                Handler(Looper.getMainLooper()).post { onResult(null, "HTTP $code") }
                 return@Thread
             }
-
-            val token = JSONTokener(body).nextValue()
-            var parsedPhones: List<StoreStockItem>? = null
-            var parsedAccessories: List<StoreStockItem>? = null
-            val parsedShifts = mutableMapOf<String, String>()
-            val parsedNames = mutableMapOf<Int, String>()
-
-            when (token) {
-                is JSONArray -> {
-                    val allItems = parseStockArray(token)
-                    if (allItems.isNotEmpty()) {
-                        parsedAccessories = allItems.filter { isAccessoryItem(it.category, it.model) }
-                            .map { it.copy(category = "Accessory") }
-                        parsedPhones = allItems.filter { !isAccessoryItem(it.category, it.model) }
-                    }
-                }
-                is JSONObject -> {
-                    val targetObj = token.optJSONObject("stores")?.optJSONObject(storeId) ?: token
-                    val combinedArr = targetObj.optJSONArray("stocks")
-                        ?: targetObj.optJSONArray("inventory")
-                        ?: targetObj.optJSONArray("data")
-                        ?: targetObj.optJSONArray("items")
-                    if (combinedArr != null) {
-                        val allItems = parseStockArray(combinedArr)
-                        parsedPhones = allItems.filter { !isAccessoryItem(it.category, it.model) }
-                        parsedAccessories = allItems.filter { isAccessoryItem(it.category, it.model) }
-                            .map { it.copy(category = "Accessory") }
-                    }
-
-                    val shiftObj = targetObj.optJSONObject("shifts") ?: targetObj.optJSONObject("schedule")
-                    if (shiftObj != null) {
-                        val keys = shiftObj.keys()
-                        while (keys.hasNext()) {
-                            val k = keys.next()
-                            val v = shiftObj.optString(k, "")
-                            if (v.isNotEmpty()) parsedShifts[k] = v
-                        }
-                    }
-
-                    val namesArr = targetObj.optJSONArray("staffNames") ?: targetObj.optJSONArray("names")
-                    if (namesArr != null) {
-                        for (i in 0 until minOf(4, namesArr.length())) {
-                            val n = namesArr.optString(i, "").trim()
-                            if (n.isNotEmpty()) parsedNames[i] = n
-                        }
-                    }
-                }
-            }
-
-            Handler(Looper.getMainLooper()).post {
-                onResult(
-                    parsedPhones,
-                    parsedAccessories,
-                    parsedShifts.ifEmpty { null },
-                    parsedNames.ifEmpty { null },
-                    null
-                )
-            }
+            val obj = JSONObject(text)
+            val info = RemoteUpdateInfo(
+                versionCode = obj.optInt("versionCode", LOCAL_VERSION_CODE),
+                versionName = obj.optString("versionName", LOCAL_VERSION_NAME),
+                apkUrl = obj.optString("apkUrl", DEFAULT_APK_URL),
+                notes = obj.optString("notes", "")
+            )
+            Handler(Looper.getMainLooper()).post { onResult(info, null) }
         } catch (e: Exception) {
-            Handler(Looper.getMainLooper()).post {
-                onResult(null, null, null, null, "同步出错: ${e.localizedMessage ?: "请检查链接或权限"}")
+            Handler(Looper.getMainLooper()).post { onResult(null, e.message ?: "Network error") }
+        }
+    }.start()
+}
+
+private fun fetchQrBitmap(targetUrl: String, onResult: (Bitmap?) -> Unit) {
+    Thread {
+        try {
+            val encoded = URLEncoder.encode(sanitizeApkUrl(targetUrl), "UTF-8")
+            val qrApi = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=$encoded"
+            val conn = (URL(qrApi).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 8000
             }
+            val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
+            conn.disconnect()
+            Handler(Looper.getMainLooper()).post { onResult(bmp) }
+        } catch (_: Exception) {
+            Handler(Looper.getMainLooper()).post { onResult(null) }
         }
     }.start()
 }
 
 private fun pushGoogleSheetData(
-    scriptUrl: String,
+    rawUrl: String,
     store: StoreBranch,
-    phoneStocks: List<StoreStockItem>,
-    accessoryStocks: List<StoreStockItem>,
-    onDone: (Boolean, String) -> Unit
+    phones: List<StoreStockItem>,
+    accessories: List<StoreStockItem>,
+    onResult: (Boolean, String) -> Unit
 ) {
-    val cleanUrl = scriptUrl.trim()
-    if (cleanUrl.isEmpty()) return
-
-    val combined = JSONArray()
-    phoneStocks.forEach { item ->
-        combined.put(
-            JSONObject().apply {
-                put("sheet", "Daily Sales-Phone")
-                put("category", normalizePhoneCategory(item.category, item.model))
-                put("model", item.model)
-                put("color", item.color)
-                put("stock", item.stock)
-                put("sold", item.sold)
-            }
-        )
-    }
-    accessoryStocks.forEach { item ->
-        combined.put(
-            JSONObject().apply {
-                put("sheet", "Daily Sales-ACC")
-                put("category", "Accessory")
-                put("itemType", item.itemType.ifBlank { "ACCESSORY" })
-                put("model", item.model)
-                put("color", item.color)
-                put("stock", item.stock)
-                put("sold", item.sold)
-            }
-        )
-    }
-
-    val payload = JSONObject().apply {
-        put("storeId", store.id)
-        put("storeName", store.displayName)
-        put("stocks", combined)
-    }.toString()
-
     Thread {
         try {
-            val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 12000
-                readTimeout = 12000
-                requestMethod = "POST"
-                doOutput = true
-                instanceFollowRedirects = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            val payload = JSONObject().apply {
+                put("storeId", store.id)
+                put("storeName", store.displayName)
+                val arr = JSONArray()
+                phones.forEach { p ->
+                    arr.put(
+                        JSONObject().apply {
+                            put("id", p.id)
+                            put("storeId", store.id)
+                            put("sheet", "Daily Sales-Phone")
+                            put("category", normalizePhoneCategory(p.category, p.model))
+                            put("model", p.model)
+                            put("color", p.color)
+                            put("stock", p.stock)
+                            put("sold", p.sold)
+                        }
+                    )
+                }
+                accessories.forEach { a ->
+                    arr.put(
+                        JSONObject().apply {
+                            put("id", a.id)
+                            put("storeId", store.id)
+                            put("sheet", "Daily Sales-ACC")
+                            put("category", "Accessory")
+                            put("model", a.model)
+                            put("color", a.color)
+                            put("stock", a.stock)
+                            put("sold", a.sold)
+                        }
+                    )
+                }
+                put("stocks", arr)
             }
-            conn.outputStream.use { os ->
-                os.write(payload.toByteArray(Charsets.UTF_8))
+
+            val conn = (URL(rawUrl.trim()).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 10000
+                readTimeout = 10000
+                doOutput = true
+                setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(payload.toString())
+                writer.flush()
             }
             val code = conn.responseCode
             conn.disconnect()
             Handler(Looper.getMainLooper()).post {
-                if (code in 200..302) {
-                    onDone(true, "${store.shortTag} OK (${phoneStocks.size}P / ${accessoryStocks.size}A)")
-                } else {
-                    onDone(false, "HTTP $code")
-                }
+                if (code in 200..299) onResult(true, "Synced (${store.shortTag})")
+                else onResult(false, "HTTP $code")
             }
         } catch (e: Exception) {
-            Handler(Looper.getMainLooper()).post {
-                onDone(false, e.localizedMessage ?: "Error")
-            }
+            Handler(Looper.getMainLooper()).post { onResult(false, e.message ?: "Push failed") }
         }
     }.start()
 }
 
 private fun deleteGoogleSheetItem(
-    scriptUrl: String,
+    rawUrl: String,
     store: StoreBranch,
     item: StoreStockItem,
     isAccessory: Boolean,
-    onDone: (Boolean, String) -> Unit
+    onResult: (Boolean, String) -> Unit
 ) {
-    val cleanUrl = scriptUrl.trim()
-    if (cleanUrl.isEmpty()) return
-
-    val payload = JSONObject().apply {
-        put("action", "delete")
-        put("storeId", store.id)
-        put("storeName", store.displayName)
-        put("sheet", if (isAccessory) "Daily Sales-ACC" else "Daily Sales-Phone")
-        put("category", if (isAccessory) "Accessory" else normalizePhoneCategory(item.category, item.model))
-        put("model", item.model)
-        put("color", item.color)
-    }.toString()
-
     Thread {
         try {
-            val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 12000
-                readTimeout = 12000
-                requestMethod = "POST"
-                doOutput = true
-                instanceFollowRedirects = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            val payload = JSONObject().apply {
+                put("action", "delete")
+                put("storeId", store.id)
+                put("storeName", store.displayName)
+                put("sheet", if (isAccessory) "Daily Sales-ACC" else "Daily Sales-Phone")
+                put("category", if (isAccessory) "Accessory" else normalizePhoneCategory(item.category, item.model))
+                put("model", item.model)
+                put("color", item.color)
             }
-            conn.outputStream.use { os ->
-                os.write(payload.toByteArray(Charsets.UTF_8))
+            val conn = (URL(rawUrl.trim()).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 10000
+                readTimeout = 10000
+                doOutput = true
+                setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(payload.toString())
+                writer.flush()
             }
             val code = conn.responseCode
             conn.disconnect()
             Handler(Looper.getMainLooper()).post {
-                if (code in 200..302) {
-                    onDone(true, "Deleted")
-                } else {
-                    onDone(false, "HTTP $code")
+                if (code in 200..299) onResult(true, "Deleted")
+                else onResult(false, "HTTP $code")
+            }
+        } catch (e: Exception) {
+            Handler(Looper.getMainLooper()).post { onResult(false, e.message ?: "Delete failed") }
+        }
+    }.start()
+}
+
+private fun pullGoogleSheetData(
+    rawUrl: String,
+    storeId: String,
+    onResult: (List<StoreStockItem>?, List<StoreStockItem>?, Map<String, String>?, Map<Int, String>?, String?) -> Unit
+) {
+    Thread {
+        try {
+            val sep = if (rawUrl.contains("?")) "&" else "?"
+            val fullUrl = "$rawUrl${sep}action=pull&storeId=${URLEncoder.encode(storeId, "UTF-8")}&t=${System.currentTimeMillis()}"
+            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10000
+                readTimeout = 10000
+                instanceFollowRedirects = true
+            }
+            val code = conn.responseCode
+            val body = BufferedReader(InputStreamReader(if (code in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
+            conn.disconnect()
+            if (code !in 200..299) {
+                Handler(Looper.getMainLooper()).post { onResult(null, null, null, null, "HTTP $code") }
+                return@Thread
+            }
+
+            val phones = mutableListOf<StoreStockItem>()
+            val accs = mutableListOf<StoreStockItem>()
+            val shiftsMap = mutableMapOf<String, String>()
+            val namesMap = mutableMapOf<Int, String>()
+
+            val trimmed = body.trim()
+            val arr: JSONArray? = when {
+                trimmed.startsWith("[") -> JSONArray(trimmed)
+                trimmed.startsWith("{") -> {
+                    val root = JSONObject(trimmed)
+                    root.optJSONArray("stocks") ?: root.optJSONArray("data")
                 }
+                else -> null
+            }
+
+            arr?.let { list ->
+                for (i in 0 until list.length()) {
+                    val obj = list.optJSONObject(i) ?: continue
+                    val model = obj.optString("model").ifBlank { obj.optString("Model") }.trim()
+                    if (model.isEmpty()) continue
+                    val color = obj.optString("color").ifBlank { obj.optString("Color") }.trim().ifEmpty { "Standard" }
+                    val rawCat = obj.optString("category").ifBlank { obj.optString("Category") }.trim()
+                    val stock = obj.optInt("stock", obj.optInt("Stock", 0)).coerceAtLeast(0)
+                    val sold = obj.optInt("sold", obj.optInt("Sold", 0)).coerceAtLeast(0)
+                    val isAcc = isAccessoryItem(rawCat, model)
+                    val row = StoreStockItem(
+                        id = "s_${i}_${model}_${color}",
+                        model = model,
+                        color = color,
+                        category = if (isAcc) "Accessory" else normalizePhoneCategory(rawCat, model),
+                        stock = stock,
+                        sold = sold,
+                        itemType = if (isAcc) "ACCESSORY" else "PHONE"
+                    )
+                    if (isAcc) accs.add(row) else phones.add(row)
+                }
+            }
+
+            if (trimmed.startsWith("{")) {
+                val root = JSONObject(trimmed)
+                root.optJSONObject("shifts")?.let { sh ->
+                    val keys = sh.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        shiftsMap[k] = sh.optString(k)
+                    }
+                }
+                root.optJSONArray("staffNames")?.let { sn ->
+                    for (i in 0 until minOf(4, sn.length())) {
+                        val v = sn.optString(i).trim()
+                        if (v.isNotEmpty()) namesMap[i] = v
+                    }
+                }
+            }
+
+            Handler(Looper.getMainLooper()).post {
+                onResult(phones, accs, shiftsMap.ifEmpty { null }, namesMap.ifEmpty { null }, null)
             }
         } catch (e: Exception) {
             Handler(Looper.getMainLooper()).post {
-                onDone(false, e.localizedMessage ?: "Error")
+                onResult(null, null, null, null, e.message ?: "Pull failed")
             }
         }
     }.start()
 }
 
-private fun fetchQrBitmap(urlText: String, onLoaded: (Bitmap?) -> Unit) {
-    val clean = sanitizeApkUrl(urlText)
-    val encoded = URLEncoder.encode(clean, "UTF-8")
-    val api = "https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=$encoded"
-    Thread {
-        try {
-            val conn = (URL(api).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 8000
+class MainActivity : ComponentActivity() {
+
+    private var activeDownloadId: Long = -1L
+    private var onDownloadDoneCallback: ((Boolean, String) -> Unit)? = null
+    private var onDownloadProgressCallback: ((String) -> Unit)? = null
+
+    private val downloadReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+            val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            if (id == -1L || id != activeDownloadId) return
+
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val query = DownloadManager.Query().setFilterById(id)
+            dm.query(query)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                    val uriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
+                    val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
+                    val localUriStr = if (uriIdx >= 0) cursor.getString(uriIdx) else null
+
+                    if (status == DownloadManager.STATUS_SUCCESSFUL && !localUriStr.isNullOrBlank()) {
+                        val installed = triggerApkInstall(context, Uri.parse(localUriStr))
+                        if (installed) {
+                            onDownloadDoneCallback?.invoke(true, "APK Ready")
+                        } else {
+                            onDownloadDoneCallback?.invoke(false, "Install failed")
+                        }
+                    } else {
+                        onDownloadDoneCallback?.invoke(false, "Download failed ($status)")
+                    }
+                }
             }
-            val bmp = if (conn.responseCode == 200) BitmapFactory.decodeStream(conn.inputStream) else null
-            conn.disconnect()
-            Handler(Looper.getMainLooper()).post { onLoaded(bmp) }
+            activeDownloadId = -1L
+        }
+    }
+
+    private fun triggerApkInstall(context: Context, uri: Uri): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                val settingIntent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(settingIntent)
+                return false
+            }
+            val finalUri = if (uri.scheme == "file") {
+                val path = uri.path ?: return false
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(path))
+            } else {
+                uri
+            }
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(finalUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(intent)
+            true
         } catch (_: Exception) {
-            Handler(Looper.getMainLooper()).post { onLoaded(null) }
+            false
         }
-    }.start()
+    }
+
+    private fun startApkDownload(
+        rawUrl: String,
+        onProgress: (String) -> Unit,
+        onDone: (Boolean, String) -> Unit
+    ) {
+        onDownloadProgressCallback = onProgress
+        onDownloadDoneCallback = onDone
+        try {
+            val url = sanitizeApkUrl(rawUrl)
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val fileName = "VivoTWS-update-${System.currentTimeMillis()}.apk"
+            val request = DownloadManager.Request(Uri.parse(url)).apply {
+                setTitle("Vivo TWS Update")
+                setDescription(url)
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                setAllowedOverMetered(true)
+                setAllowedOverRoaming(true)
+            }
+            activeDownloadId = dm.enqueue(request)
+            onProgress("Downloading APK...")
+        } catch (e: Exception) {
+            onDone(false, e.message ?: "Download error")
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                val stack = throwable.stackTraceToString().take(4000)
+                getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_LAST_CRASH, "${thread.name}: ${throwable.message}\n$stack")
+                    .apply()
+            } catch (_: Exception) {
+            }
+            prevHandler?.uncaughtException(thread, throwable)
+        }
+
+        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(downloadReceiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(downloadReceiver, filter)
+        }
+
+        setContent {
+            VivoLiquidGlassApp(
+                onDownloadAndInstallApk = { apkUrl, prog, done ->
+                    startApkDownload(apkUrl, prog, done)
+                }
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        try {
+            unregisterReceiver(downloadReceiver)
+        } catch (_: Exception) {
+        }
+        super.onDestroy()
+    }
 }
 
-private fun buildWeekRosterSummaries(
-    anchorDate: LocalDate,
-    staffNames: Map<Int, String>,
-    shifts: Map<String, String>
-): List<DayRosterSummary> {
-    val monday = anchorDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val dayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
-    val fmt = DateTimeFormatter.ofPattern("MM/dd")
-    return (0..6).map { offset ->
-        val d = monday.plusDays(offset.toLong())
-        val fullDay = mutableListOf<String>()
-        val morning = mutableListOf<String>()
-        val night = mutableListOf<String>()
+private fun Modifier.jellyDropletPress(
+    enabled: Boolean = true,
+    onClick: () -> Unit
+): Modifier = composed {
+    if (!enabled) return@composed this
+    var pressed by remember { mutableStateOf(false) }
+    val scaleX by animateFloatAsState(
+        targetValue = if (pressed) 1.07f else 1f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMediumLow),
+        label = "jellyScaleX"
+    )
+    val scaleY by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMediumLow),
+        label = "jellyScaleY"
+    )
+    this
+        .graphicsLayer {
+            this.scaleX = scaleX
+            this.scaleY = scaleY
+        }
+        .pointerInput(enabled) {
+            detectTapGestures(
+                onPress = {
+                    pressed = true
+                    try {
+                        tryAwaitRelease()
+                    } finally {
+                        pressed = false
+                    }
+                },
+                onTap = { onClick() }
+            )
+        }
+}
 
-        for (i in 0..3) {
-            val code = shifts["${i}_$d"] ?: ""
-            val name = staffNames[i]?.trim().takeUnless { it.isNullOrEmpty() } ?: "Staff $i"
-            when (code) {
-                "FULL", "早晚", "全天", "full day" -> fullDay.add(name)
-                "M", "早", "早班", "Morning" -> morning.add(name)
-                "N", "晚", "晚班", "Night" -> night.add(name)
+/**
+ * 三段式透明度外壳：
+ * 1. OPAQUE_SOLID（<0.34）：不透明纯色
+ * 2. FROSTED_TRANSLUCENT（0.34..0.67）：半透明毛玻璃（看到背景一点点，但很模糊）
+ * 3. DROPLET_REFRACTION（>=0.68）：全透明水滴折射感（能辨认内容与轮廓，但有弧面水滴光晕与微漫射感）
+ */
+@Composable
+private fun StagedGlassShell(
+    palette: LiquidPalette,
+    opacityValue: Float,
+    sheenStrength: Float,
+    cornerRadiusDp: Int,
+    contentPaddingDp: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val stage = resolveTransparencyStage(opacityValue)
+    val shape = RoundedCornerShape(cornerRadiusDp.dp)
+    val strength = sheenStrength.coerceIn(0.2f, 1.5f)
+
+    val containerBrush = when (stage) {
+        TransparencyStage.OPAQUE_SOLID -> Brush.verticalGradient(
+            listOf(palette.solidCard, palette.solidCard)
+        )
+        TransparencyStage.FROSTED_TRANSLUCENT -> Brush.verticalGradient(
+            if (palette.isDark) {
+                listOf(
+                    Color(0xFF1A2236).copy(alpha = 0.58f),
+                    Color(0xFF101626).copy(alpha = 0.50f)
+                )
+            } else {
+                listOf(
+                    Color(0xFFFFFFFF).copy(alpha = 0.60f),
+                    Color(0xFFE2E8F0).copy(alpha = 0.52f)
+                )
+            }
+        )
+        TransparencyStage.DROPLET_REFRACTION -> Brush.radialGradient(
+            colors = listOf(
+                Color.White.copy(alpha = (0.24f * strength).coerceAtMost(0.38f)),
+                palette.blue.copy(alpha = (0.12f * strength).coerceAtMost(0.22f)),
+                Color.White.copy(alpha = 0.04f)
+            ),
+            radius = 520f
+        )
+    }
+
+    val borderColor = when (stage) {
+        TransparencyStage.OPAQUE_SOLID -> palette.surfaceBorder.copy(alpha = 0.75f)
+        TransparencyStage.FROSTED_TRANSLUCENT -> palette.surfaceBorder
+        TransparencyStage.DROPLET_REFRACTION -> Color.White.copy(alpha = if (palette.isDark) 0.55f else 0.72f)
+    }
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(containerBrush)
+            .border(1.dp, borderColor, shape)
+    ) {
+        if (stage == TransparencyStage.FROSTED_TRANSLUCENT) {
+            ComposeCanvas(modifier = Modifier.matchParentSize()) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (palette.isDark) 0.08f else 0.24f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = if (palette.isDark) 0.16f else 0.05f)
+                        )
+                    )
+                )
+            }
+        } else if (stage == TransparencyStage.DROPLET_REFRACTION) {
+            ComposeCanvas(modifier = Modifier.matchParentSize()) {
+                val r = minOf(size.width, size.height) * 0.42f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = (0.22f * strength).coerceAtMost(0.34f)),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.22f, size.height * 0.18f),
+                        radius = r.coerceAtLeast(40f)
+                    )
+                )
             }
         }
 
-        DayRosterSummary(
-            shortDay = WEEK_SHORT_NAMES[offset],
-            dayLabel = dayNames[offset],
-            dateStr = d.toString(),
-            shortDate = d.format(fmt),
-            fullDay = fullDay,
-            morning = morning,
-            night = night
-        )
-    }
-}
-
-private fun formatWeekRosterText(shopHeader: String, summaries: List<DayRosterSummary>): String {
-    val sb = StringBuilder()
-    sb.append(shopHeader.ifBlank { ALLOWED_STORES.first().displayName })
-    sb.append("\n")
-    summaries.forEach { day ->
-        sb.append("\n${day.shortDay}-\n")
-        if (day.fullDay.isNotEmpty()) {
-            sb.append("Full day: ${day.fullDay.joinToString(", ")}\n")
+        Box(
+            modifier = Modifier
+                .padding(contentPaddingDp.dp)
+                .graphicsLayer {
+                    if (stage == TransparencyStage.DROPLET_REFRACTION) {
+                        alpha = 0.90f
+                        scaleX = 1.006f
+                        scaleY = 0.996f
+                    }
+                }
+        ) {
+            content()
         }
-        if (day.morning.isNotEmpty() || day.fullDay.isEmpty()) {
-            sb.append("Morning: ${if (day.morning.isEmpty()) "" else day.morning.joinToString(", ")}\n")
-        }
-        if (day.night.isNotEmpty() || day.fullDay.isEmpty()) {
-            sb.append("Night: ${if (day.night.isEmpty()) "" else day.night.joinToString(", ")}\n")
-        }
-    }
-    return sb.toString().trimEnd()
-}
-
-private fun createRosterBitmapAndGetUri(
-    context: Context,
-    title: String,
-    days: List<DayRosterSummary>
-): Uri {
-    val width = 760
-    val headerH = 128
-    val rowH = 112
-    val footerH = 44
-    val height = headerH + days.size * rowH + footerH
-
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-
-    val bgPaint = Paint().apply {
-        shader = LinearGradient(
-            0f, 0f, width.toFloat(), height.toFloat(),
-            intArrayOf(
-                Color.parseColor("#000000"),
-                Color.parseColor("#090D16"),
-                Color.parseColor("#172554")
-            ),
-            null,
-            Shader.TileMode.CLAMP
-        )
-    }
-    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
-
-    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textSize = 30f
-        isFakeBoldText = true
-    }
-    val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#93C5FD")
-        textSize = 20f
-    }
-    canvas.drawText(title.ifBlank { ALLOWED_STORES.first().displayName }, 40f, 62f, titlePaint)
-    canvas.drawText("Weekly Schedule (${days.first().shortDate} - ${days.last().shortDate})", 40f, 96f, subPaint)
-
-    val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#14FFFFFF") }
-    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#38FFFFFF")
-        style = Paint.Style.STROKE
-        strokeWidth = 2f
-    }
-    val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#882563EB") }
-    val dayTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textSize = 22f
-        isFakeBoldText = true
-    }
-    val dateTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#DBEAFE")
-        textSize = 15f
-    }
-    val lineTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#F8FAFC")
-        textSize = 20f
-    }
-
-    days.forEachIndexed { i, d ->
-        val top = (headerH + i * rowH).toFloat()
-        val rect = RectF(36f, top, width - 36f, top + rowH - 14f)
-        canvas.drawRoundRect(rect, 20f, 20f, cardPaint)
-        canvas.drawRoundRect(rect, 20f, 20f, borderPaint)
-
-        val badgeRect = RectF(54f, top + 18f, 150f, top + 80f)
-        canvas.drawRoundRect(badgeRect, 14f, 14f, badgePaint)
-        canvas.drawText(d.shortDay, 72f, top + 48f, dayTextPaint)
-        canvas.drawText(d.shortDate, 78f, top + 70f, dateTextPaint)
-
-        val lines = mutableListOf<String>()
-        if (d.fullDay.isNotEmpty()) lines.add("Full day: ${d.fullDay.joinToString(", ")}")
-        if (d.morning.isNotEmpty()) lines.add("Morning: ${d.morning.joinToString(", ")}")
-        if (d.night.isNotEmpty()) lines.add("Night: ${d.night.joinToString(", ")}")
-        if (lines.isEmpty()) lines.add("-")
-
-        lines.forEachIndexed { li, contentLine ->
-            val yPos = if (lines.size == 1) top + 56f else top + 38f + li * 34f
-            canvas.drawText(contentLine, 174f, yPos, lineTextPaint)
-        }
-    }
-
-    val outFile = File(context.cacheDir, "shared_schedule.png")
-    FileOutputStream(outFile).use { fos ->
-        bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
-    }
-    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
-}
-
-private fun shiftBadgeStyle(code: String): Triple<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color, String> {
-    return when (code) {
-        "早班" -> Triple(androidx.compose.ui.graphics.Color(0x4D3B82F6), androidx.compose.ui.graphics.Color.White, "早班")
-        "晚班" -> Triple(androidx.compose.ui.graphics.Color(0x4D6366F1), androidx.compose.ui.graphics.Color(0xFFE0E7FF), "晚班")
-        "full day" -> Triple(androidx.compose.ui.graphics.Color(0x4D0EA5E9), androidx.compose.ui.graphics.Color.White, "Full")
-        "offday" -> Triple(androidx.compose.ui.graphics.Color(0x3894A3B8), androidx.compose.ui.graphics.Color.White, "Off")
-        "MC" -> Triple(androidx.compose.ui.graphics.Color(0x4DF59E0B), androidx.compose.ui.graphics.Color.White, "MC")
-        "AL" -> Triple(androidx.compose.ui.graphics.Color(0x4D10B981), androidx.compose.ui.graphics.Color.White, "AL")
-        "UL" -> Triple(androidx.compose.ui.graphics.Color(0x4D8B5CF6), androidx.compose.ui.graphics.Color.White, "UL")
-        else -> Triple(androidx.compose.ui.graphics.Color(0x4D3B82F6), androidx.compose.ui.graphics.Color.White, code)
     }
 }
 
@@ -1376,88 +1424,80 @@ private fun FrostedGlassModal(
     dropletStrength: Float,
     confirmText: String,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit = onDismiss,
+    onConfirm: (() -> Unit)? = null,
     dismissText: String? = null,
     onDismissAction: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val gAlpha = glassOpacity.coerceIn(0.35f, 1f)
-    val sheen = dropletStrength.coerceIn(0.2f, 1.5f)
-    val modalBg = if (palette.isDark) {
-        Brush.verticalGradient(
-            listOf(
-                androidx.compose.ui.graphics.Color(0xFF1A202C).copy(alpha = (0.76f * gAlpha).coerceIn(0.35f, 0.88f)),
-                androidx.compose.ui.graphics.Color(0xFF0B0E14).copy(alpha = (0.82f * gAlpha).coerceIn(0.40f, 0.92f))
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.82f * gAlpha).coerceIn(0.45f, 0.92f)),
-                androidx.compose.ui.graphics.Color(0xFFE2E8F0).copy(alpha = (0.76f * gAlpha).coerceIn(0.40f, 0.88f))
-            )
-        )
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(modalBg)
-                .border(
-                    1.2.dp,
-                    Brush.verticalGradient(
-                        listOf(
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = (0.52f * sheen * gAlpha).coerceIn(0.18f, 0.72f)),
-                            palette.surfaceBorder.copy(alpha = (0.45f * gAlpha).coerceIn(0.15f, 0.70f))
-                        )
-                    ),
-                    RoundedCornerShape(24.dp)
-                )
+                .fillMaxSize()
+                .background(Color(0x99000000))
+                .padding(horizontal = 18.dp, vertical = 28.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Column(
+            StagedGlassShell(
+                palette = palette,
+                opacityValue = glassOpacity,
+                sheenStrength = dropletStrength,
+                cornerRadiusDp = 26,
+                contentPaddingDp = 18,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.09f * sheen * gAlpha).coerceIn(0.02f, 0.16f)),
-                                androidx.compose.ui.graphics.Color.Transparent
-                            )
-                        )
-                    )
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .heightIn(max = 580.dp)
             ) {
-                Text(
-                    text = title,
-                    color = palette.text,
-                    fontSize = (17 * fontScale).sp,
-                    fontWeight = FontWeight.Bold
-                )
-                content()
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (dismissText != null && onDismissAction != null) {
-                        TextButton(onClick = onDismissAction) {
-                            Text(dismissText, color = palette.muted, fontSize = (13.5 * fontScale).sp)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    GlassActionButton(
-                        text = confirmText,
-                        palette = palette,
-                        glassOpacity = glassOpacity,
-                        fontScale = fontScale,
-                        sheenStrength = dropletStrength,
-                        emphasized = true,
-                        compact = true,
-                        onClick = onConfirm
+                    Text(
+                        text = title,
+                        fontSize = (17 * fontScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.text
                     )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        content()
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (dismissText != null && onDismissAction != null) {
+                            GlassActionButton(
+                                text = dismissText,
+                                palette = palette,
+                                glassOpacity = glassOpacity,
+                                fontScale = fontScale,
+                                sheenStrength = dropletStrength,
+                                compact = true,
+                                onClick = onDismissAction
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        GlassActionButton(
+                            text = confirmText,
+                            palette = palette,
+                            glassOpacity = glassOpacity,
+                            fontScale = fontScale,
+                            sheenStrength = dropletStrength,
+                            emphasized = true,
+                            compact = true,
+                            onClick = {
+                                if (onConfirm != null) onConfirm() else onDismiss()
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -1474,180 +1514,105 @@ private fun SlidingDropletSelectorRow(
     fontScale: Float,
     dropletStrength: Float,
     heightDp: Int = 36,
-    cornerRadiusDp: Int = 13,
-    capsuleRadiusDp: Int = 10,
+    cornerRadiusDp: Int = 14,
+    capsuleRadiusDp: Int = 11,
     distortTextOnSelect: Boolean = false,
     disabledIndices: Set<Int> = emptySet(),
     modifier: Modifier = Modifier
 ) {
-    val scope = rememberCoroutineScope()
-    val shineFactor = dropletStrength.coerceIn(0.2f, 1.5f)
-    val stretchX = remember { Animatable(1f) }
-    val squashY = remember { Animatable(1f) }
-    val settleOffsetPx = remember { Animatable(0f) }
-    var isDragging by remember { mutableStateOf(false) }
-    var dragPosPx by remember { mutableFloatStateOf(0f) }
+    if (items.isEmpty()) return
+    val count = items.size
+    val safeSelected = selectedIndex.coerceIn(0, count - 1)
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+
+    var isDragging by remember { mutableStateOf(false) }
+    var hoverIdx by remember { mutableIntStateOf(safeSelected) }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(heightDp.dp)
             .clip(RoundedCornerShape(cornerRadiusDp.dp))
-            .background(palette.surfaceSoft.copy(alpha = (0.14f * glassOpacity).coerceIn(0.04f, 0.36f)))
-            .border(
-                1.dp,
-                palette.surfaceBorder.copy(alpha = (0.38f * glassOpacity).coerceIn(0.14f, 0.68f)),
-                RoundedCornerShape(cornerRadiusDp.dp)
-            )
-            .padding(3.dp)
+            .background(palette.surfaceSoft)
+            .border(1.dp, palette.surfaceBorder, RoundedCornerShape(cornerRadiusDp.dp))
+            .padding(2.dp)
     ) {
-        val count = items.size.coerceAtLeast(1)
-        val (spacingPx, innerPadPx) = with(density) {
-            Pair(4.dp.toPx(), 6.dp.toPx())
-        }
-        val totalInnerWidthPx = (constraints.maxWidth.toFloat() - innerPadPx).coerceAtLeast(1f)
-        val itemWidthPx = ((totalInnerWidthPx - spacingPx * (count - 1)) / count).coerceAtLeast(1f)
-        val itemWidthDp = with(density) { itemWidthPx.toDp() }
-        val stepPx = (itemWidthPx + spacingPx).coerceAtLeast(1f)
-        val maxOffsetPx = ((count - 1) * stepPx).coerceAtLeast(0f)
-        val safeSelected = selectedIndex.coerceIn(-1, count - 1)
-        val targetOffsetPx = if (safeSelected >= 0) safeSelected * stepPx else 0f
+        val innerWidthPx = with(density) { maxWidth.toPx() }
+        val stepPx = (innerWidthPx / count).coerceAtLeast(1f)
+        val settleOffsetPx = remember { Animatable(safeSelected * stepPx) }
 
-        LaunchedEffect(safeSelected, targetOffsetPx) {
+        LaunchedEffect(safeSelected, stepPx, isDragging) {
             if (!isDragging) {
-                settleOffsetPx.snapTo(targetOffsetPx)
-                stretchX.snapTo(1.12f)
-                squashY.snapTo(0.90f)
-                stretchX.animateTo(
-                    1f,
-                    animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
-                )
-                squashY.animateTo(
-                    1f,
-                    animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow)
+                settleOffsetPx.animateTo(
+                    targetValue = safeSelected * stepPx,
+                    animationSpec = spring(
+                        dampingRatio = 0.68f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
                 )
             }
         }
 
-        val renderedOffsetPx = if (isDragging) {
-            dragPosPx.coerceIn(0f, maxOffsetPx)
-        } else {
-            settleOffsetPx.value.coerceIn(0f, maxOffsetPx)
-        }
-
-        val hoverIdx = if (count > 1) {
-            (renderedOffsetPx / stepPx).roundToInt().coerceIn(0, count - 1)
-        } else {
-            0
-        }
+        val currentThumbPx = settleOffsetPx.value.coerceIn(0f, (count - 1) * stepPx)
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(count, stepPx, maxOffsetPx, safeSelected, disabledIndices) {
-                    if (count <= 1) return@pointerInput
+                .pointerInput(count, stepPx, disabledIndices) {
                     detectHorizontalDragGestures(
-                        onDragStart = {
+                        onDragStart = { startOffset ->
                             isDragging = true
-                            val startX = if (safeSelected >= 0) safeSelected * stepPx else 0f
-                            dragPosPx = startX
-                            scope.launch {
-                                settleOffsetPx.snapTo(startX)
-                                stretchX.animateTo(
-                                    1.18f,
-                                    animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow)
-                                )
-                                squashY.animateTo(
-                                    0.85f,
-                                    animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow)
-                                )
-                            }
+                            val idx = (startOffset.x / stepPx).toInt().coerceIn(0, count - 1)
+                            if (idx !in disabledIndices) hoverIdx = idx
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
-                            dragPosPx = (dragPosPx + dragAmount).coerceIn(0f, maxOffsetPx)
+                            val nextPx = (settleOffsetPx.value + dragAmount).coerceIn(0f, (count - 1) * stepPx)
+                            scope.launch { settleOffsetPx.snapTo(nextPx) }
+                            val idx = ((nextPx + stepPx * 0.5f) / stepPx).toInt().coerceIn(0, count - 1)
+                            if (idx !in disabledIndices) hoverIdx = idx
                         },
                         onDragEnd = {
-                            val finalPos = dragPosPx.coerceIn(0f, maxOffsetPx)
-                            var snappedIdx = (finalPos / stepPx).roundToInt().coerceIn(0, count - 1)
-                            if (snappedIdx in disabledIndices) {
-                                snappedIdx = (0 until count).firstOrNull { it !in disabledIndices } ?: snappedIdx
-                            }
-                            val snappedPos = snappedIdx * stepPx
                             isDragging = false
+                            val targetIdx = if (hoverIdx !in disabledIndices) hoverIdx else safeSelected
                             scope.launch {
-                                settleOffsetPx.snapTo(snappedPos)
-                                stretchX.animateTo(
-                                    1f,
-                                    animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
-                                )
-                                squashY.animateTo(
-                                    1f,
-                                    animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow)
+                                settleOffsetPx.animateTo(
+                                    targetValue = targetIdx * stepPx,
+                                    animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
                                 )
                             }
-                            if (snappedIdx !in disabledIndices && snappedIdx != safeSelected) {
-                                onSelect(snappedIdx)
-                            }
+                            if (targetIdx !in disabledIndices) onSelect(targetIdx)
                         },
                         onDragCancel = {
-                            val curPos = dragPosPx.coerceIn(0f, maxOffsetPx)
-                            var snappedIdx = (curPos / stepPx).roundToInt().coerceIn(0, count - 1)
-                            if (snappedIdx in disabledIndices) {
-                                snappedIdx = (0 until count).firstOrNull { it !in disabledIndices } ?: snappedIdx
-                            }
                             isDragging = false
                             scope.launch {
-                                settleOffsetPx.snapTo(snappedIdx * stepPx)
-                                stretchX.animateTo(1f)
-                                squashY.animateTo(1f)
-                            }
-                            if (snappedIdx !in disabledIndices && snappedIdx != safeSelected) {
-                                onSelect(snappedIdx)
+                                settleOffsetPx.animateTo(safeSelected * stepPx)
                             }
                         }
                     )
                 }
         ) {
-            if (safeSelected >= 0 || isDragging) {
+            if (safeSelected !in disabledIndices || isDragging) {
+                val thumbWidthDp = with(density) { stepPx.toDp() }
+                val thumbOffsetDp = with(density) { currentThumbPx.toDp() }
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(renderedOffsetPx.roundToInt(), 0) }
-                        .width(itemWidthDp)
+                        .offset { IntOffset(currentThumbPx.roundToInt(), 0) }
+                        .width(thumbWidthDp)
                         .fillMaxHeight()
-                        .graphicsLayer {
-                            scaleX = stretchX.value
-                            scaleY = squashY.value
-                        }
                         .clip(RoundedCornerShape(capsuleRadiusDp.dp))
                         .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    androidx.compose.ui.graphics.Color.White.copy(
-                                        alpha = (0.24f * shineFactor * glassOpacity).coerceIn(0.06f, 0.44f)
-                                    ),
-                                    palette.blue.copy(alpha = (0.36f * glassOpacity).coerceIn(0.10f, 0.56f)),
-                                    palette.blueAccent.copy(alpha = (0.14f * glassOpacity).coerceIn(0.04f, 0.26f))
-                                ),
-                                radius = (itemWidthPx * 0.65f).coerceAtLeast(48f)
+                            Brush.verticalGradient(
+                                listOf(
+                                    palette.blueAccent.copy(alpha = 0.78f),
+                                    palette.blue.copy(alpha = 0.88f)
+                                )
                             )
                         )
                         .border(
-                            1.1.dp,
-                            Brush.verticalGradient(
-                                listOf(
-                                    androidx.compose.ui.graphics.Color.White.copy(
-                                        alpha = (0.86f * shineFactor * glassOpacity).coerceIn(0.22f, 0.96f)
-                                    ),
-                                    androidx.compose.ui.graphics.Color.White.copy(
-                                        alpha = (0.22f * glassOpacity).coerceIn(0.05f, 0.45f)
-                                    ),
-                                    palette.blueAccent.copy(
-                                        alpha = (0.52f * glassOpacity).coerceIn(0.14f, 0.78f)
-                                    )
-                                )
-                            ),
+                            1.dp,
+                            Color.White.copy(alpha = if (isDragging) 0.85f else 0.45f),
                             RoundedCornerShape(capsuleRadiusDp.dp)
                         )
                 )
@@ -1664,7 +1629,7 @@ private fun SlidingDropletSelectorRow(
                     val textColor by animateColorAsState(
                         targetValue = when {
                             isDisabled -> palette.muted.copy(alpha = 0.35f)
-                            isHighlighted -> androidx.compose.ui.graphics.Color.White
+                            isHighlighted -> Color.White
                             else -> palette.text
                         },
                         label = "chipLabelColor"
@@ -1715,34 +1680,13 @@ private fun GlassDropletBottomBar(
     dropletStrength: Float,
     modifier: Modifier = Modifier
 ) {
-    val barBg = if (palette.isDark) {
-        Brush.verticalGradient(
-            listOf(
-                androidx.compose.ui.graphics.Color(0xFF141414).copy(alpha = (0.76f * glassOpacity).coerceIn(0.20f, 0.94f)),
-                androidx.compose.ui.graphics.Color(0xFF060606).copy(alpha = (0.88f * glassOpacity).coerceIn(0.24f, 0.98f))
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.84f * glassOpacity).coerceIn(0.24f, 0.96f)),
-                androidx.compose.ui.graphics.Color(0xFFE2E8F0).copy(alpha = (0.78f * glassOpacity).coerceIn(0.20f, 0.92f))
-            )
-        )
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(60.dp)
-            .clip(RoundedCornerShape(30.dp))
-            .background(barBg)
-            .border(
-                1.dp,
-                palette.surfaceBorder.copy(alpha = (0.45f * glassOpacity).coerceIn(0.15f, 0.80f)),
-                RoundedCornerShape(30.dp)
-            )
-            .padding(2.dp)
+    StagedGlassShell(
+        palette = palette,
+        opacityValue = glassOpacity,
+        sheenStrength = dropletStrength,
+        cornerRadiusDp = 30,
+        contentPaddingDp = 2,
+        modifier = modifier.height(60.dp)
     ) {
         SlidingDropletSelectorRow(
             items = tabs,
@@ -1769,46 +1713,15 @@ private fun GlassCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val gAlpha = glassOpacity.coerceIn(0.25f, 1f)
-    val sheenAlpha = (0.08f * sheenStrength.coerceIn(0f, 1.5f) * gAlpha).coerceIn(0f, 0.16f)
-    val baseGlass = if (palette.isDark) {
-        androidx.compose.ui.graphics.Color(0xFF0E0E0E).copy(alpha = (0.62f * gAlpha).coerceIn(0.15f, 0.85f))
-    } else {
-        androidx.compose.ui.graphics.Color.White.copy(alpha = (0.55f * gAlpha).coerceIn(0.15f, 0.82f))
-    }
-    val topSheen = if (palette.isDark) {
-        androidx.compose.ui.graphics.Color.White.copy(alpha = sheenAlpha)
-    } else {
-        androidx.compose.ui.graphics.Color.White.copy(alpha = ((0.25f + sheenAlpha) * gAlpha).coerceIn(0.06f, 0.50f))
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(baseGlass)
-            .border(
-                1.dp,
-                palette.surfaceBorder.copy(alpha = (0.42f * gAlpha).coerceIn(0.12f, 0.72f)),
-                RoundedCornerShape(22.dp)
-            )
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            topSheen,
-                            androidx.compose.ui.graphics.Color.Transparent
-                        )
-                    )
-                )
-                .padding(14.dp)
-        ) {
-            Column { content() }
-        }
-    }
+    StagedGlassShell(
+        palette = palette,
+        opacityValue = glassOpacity,
+        sheenStrength = sheenStrength,
+        cornerRadiusDp = 22,
+        contentPaddingDp = 14,
+        modifier = modifier,
+        content = content
+    )
 }
 
 @Composable
@@ -1823,32 +1736,29 @@ private fun GlassActionButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val gAlpha = glassOpacity.coerceIn(0.25f, 1f)
-    val sheenAlpha = (0.10f * sheenStrength.coerceIn(0f, 1.5f) * gAlpha).coerceIn(0f, 0.18f)
-    val bgBrush = if (emphasized) {
-        Brush.verticalGradient(
+    val stage = resolveTransparencyStage(glassOpacity)
+    val bgBrush = when {
+        emphasized -> Brush.verticalGradient(
             listOf(
-                palette.blueAccent.copy(alpha = (0.50f * gAlpha).coerceIn(0.16f, 0.68f)),
-                palette.blue.copy(alpha = (0.36f * gAlpha).coerceIn(0.12f, 0.52f))
+                palette.blueAccent.copy(alpha = 0.65f),
+                palette.blue.copy(alpha = 0.55f)
             )
         )
-    } else if (palette.isDark) {
-        Brush.verticalGradient(
+        stage == TransparencyStage.OPAQUE_SOLID -> Brush.verticalGradient(
+            listOf(palette.solidCard, palette.solidCard)
+        )
+        stage == TransparencyStage.DROPLET_REFRACTION -> Brush.radialGradient(
             listOf(
-                androidx.compose.ui.graphics.Color.White.copy(alpha = ((0.07f + sheenAlpha * 0.4f) * gAlpha).coerceIn(0.03f, 0.22f)),
-                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.03f * gAlpha).coerceIn(0.01f, 0.10f))
+                Color.White.copy(alpha = 0.22f * sheenStrength.coerceIn(0.3f, 1.4f)),
+                palette.blue.copy(alpha = 0.14f)
             )
         )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.62f * gAlpha).coerceIn(0.18f, 0.82f)),
-                androidx.compose.ui.graphics.Color.White.copy(alpha = (0.30f * gAlpha).coerceIn(0.08f, 0.52f))
-            )
+        else -> Brush.verticalGradient(
+            listOf(palette.surfaceSoft, palette.surfaceSoft)
         )
     }
     val fgColor = if (emphasized || palette.isDark) {
-        androidx.compose.ui.graphics.Color.White
+        Color.White
     } else {
         palette.text
     }
@@ -1860,11 +1770,7 @@ private fun GlassActionButton(
             .background(bgBrush)
             .border(
                 1.dp,
-                if (emphasized) {
-                    palette.blueAccent.copy(alpha = (0.85f * gAlpha).coerceIn(0.25f, 0.95f))
-                } else {
-                    palette.surfaceBorder.copy(alpha = (0.42f * gAlpha).coerceIn(0.12f, 0.72f))
-                },
+                if (emphasized) palette.blueAccent else palette.surfaceBorder,
                 RoundedCornerShape(if (compact) 11.dp else 14.dp)
             )
             .jellyDropletPress(onClick = onClick)
@@ -1895,7 +1801,7 @@ private fun LiquidInput(
         value = value,
         onValueChange = onValueChange,
         placeholder = { Text(placeholder, fontSize = (13 * fontScale).sp, color = palette.muted, maxLines = 1) },
-        textStyle = androidx.compose.ui.text.TextStyle(fontSize = (13.5 * fontScale).sp, color = palette.text),
+        textStyle = TextStyle(fontSize = (13.5 * fontScale).sp, color = palette.text),
         singleLine = true,
         shape = RoundedCornerShape(12.dp),
         colors = OutlinedTextFieldDefaults.colors(
@@ -1924,7 +1830,7 @@ fun VivoLiquidGlassApp(
 
     var lang by remember { mutableStateOf(prefs.getString("app_lang", "zh") ?: "zh") }
     val ui = getUiStrings(lang)
-    var glassOpacity by remember { mutableFloatStateOf(prefs.getFloat("btn_opacity", 1f)) }
+    var glassOpacity by remember { mutableFloatStateOf(prefs.getFloat("btn_opacity", 0.5f)) }
     var fontScale by remember { mutableFloatStateOf(prefs.getFloat("font_scale", 1f)) }
     var dropletStrength by remember { mutableFloatStateOf(prefs.getFloat("droplet_strength", 1f)) }
     var autoSyncCloud by remember { mutableStateOf(prefs.getBoolean("auto_sync_cloud", true)) }
@@ -2032,6 +1938,7 @@ fun VivoLiquidGlassApp(
         )
         activeStaff = 0
         rosterHint = ""
+        notifyRosterWidgets(context)
     }
 
     fun saveStoreSpaceData(storeId: String) {
@@ -2048,6 +1955,7 @@ fun VivoLiquidGlassApp(
         editor.putString("${p}phone_stocks_json", saveStocksJson(phoneStocks))
         editor.putString("${p}acc_stocks_json", saveStocksJson(accessoryStocks))
         editor.apply()
+        notifyRosterWidgets(context)
     }
 
     LaunchedEffect(currentStore.id) {
@@ -2190,6 +2098,7 @@ fun VivoLiquidGlassApp(
             putString("active_role", chosenRole.code)
             apply()
         }
+        notifyRosterWidgets(context)
         Toast.makeText(
             context,
             "${chosenStore.displayName} · ${chosenRole.label(lang)}",
@@ -2373,7 +2282,7 @@ fun VivoLiquidGlassApp(
                 primary = palette.blue,
                 background = palette.pageBg,
                 surface = palette.pageBg,
-                onPrimary = androidx.compose.ui.graphics.Color.White,
+                onPrimary = Color.White,
                 onBackground = palette.text,
                 onSurface = palette.text
             )
@@ -2382,7 +2291,7 @@ fun VivoLiquidGlassApp(
                 primary = palette.blue,
                 background = palette.pageBg,
                 surface = palette.pageBg,
-                onPrimary = androidx.compose.ui.graphics.Color.White,
+                onPrimary = Color.White,
                 onBackground = palette.text,
                 onSurface = palette.text
             )
@@ -2457,7 +2366,23 @@ fun VivoLiquidGlassApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(palette.pageBg)
+                    .background(
+                        Brush.verticalGradient(
+                            if (palette.isDark) {
+                                listOf(
+                                    Color(0xFF0A1226),
+                                    palette.pageBg,
+                                    Color(0xFF090D18)
+                                )
+                            } else {
+                                listOf(
+                                    Color(0xFFDBEAFE),
+                                    palette.pageBg,
+                                    Color(0xFFE2E8F0)
+                                )
+                            }
+                        )
+                    )
             ) {
                 Column(
                     modifier = Modifier
@@ -2623,8 +2548,8 @@ fun VivoLiquidGlassApp(
                                                                         if (isPicked) {
                                                                             Brush.verticalGradient(
                                                                                 listOf(
-                                                                                    androidx.compose.ui.graphics.Color.White.copy(alpha = (0.18f * glassOpacity).coerceIn(0.05f, 0.32f)),
-                                                                                    palette.blue.copy(alpha = (0.28f * glassOpacity).coerceIn(0.08f, 0.45f))
+                                                                                    Color.White.copy(alpha = 0.22f),
+                                                                                    palette.blue.copy(alpha = 0.35f)
                                                                                 )
                                                                             )
                                                                         } else {
@@ -2635,7 +2560,7 @@ fun VivoLiquidGlassApp(
                                                                     )
                                                                     .border(
                                                                         1.dp,
-                                                                        if (isPicked) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f) else palette.surfaceBorder,
+                                                                        if (isPicked) Color.White.copy(alpha = 0.72f) else palette.surfaceBorder,
                                                                         RoundedCornerShape(10.dp)
                                                                     )
                                                                     .jellyDropletPress { selectedDate = date },
@@ -3154,8 +3079,8 @@ fun VivoLiquidGlassApp(
                                                         horizontalAlignment = Alignment.CenterHorizontally,
                                                         modifier = Modifier
                                                             .clip(RoundedCornerShape(14.dp))
-                                                            .background(androidx.compose.ui.graphics.Color(0x243B82F6))
-                                                            .border(1.dp, androidx.compose.ui.graphics.Color(0x5593C5FD), RoundedCornerShape(14.dp))
+                                                            .background(Color(0x243B82F6))
+                                                            .border(1.dp, Color(0x5593C5FD), RoundedCornerShape(14.dp))
                                                             .padding(horizontal = 12.dp, vertical = 6.dp)
                                                     ) {
                                                         Text(ui.stockLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = palette.blueAccent)
@@ -3351,8 +3276,8 @@ fun VivoLiquidGlassApp(
                                                         horizontalAlignment = Alignment.CenterHorizontally,
                                                         modifier = Modifier
                                                             .clip(RoundedCornerShape(14.dp))
-                                                            .background(androidx.compose.ui.graphics.Color(0x243B82F6))
-                                                            .border(1.dp, androidx.compose.ui.graphics.Color(0x5593C5FD), RoundedCornerShape(14.dp))
+                                                            .background(Color(0x243B82F6))
+                                                            .border(1.dp, Color(0x5593C5FD), RoundedCornerShape(14.dp))
                                                             .padding(horizontal = 12.dp, vertical = 6.dp)
                                                     ) {
                                                         Text(ui.stockLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = palette.blueAccent)
@@ -3859,6 +3784,7 @@ fun VivoLiquidGlassApp(
                 }
 
                 if (showAdjustDialog) {
+                    val activeStage = resolveTransparencyStage(glassOpacity)
                     FrostedGlassModal(
                         title = ui.a11yTitle,
                         palette = palette,
@@ -3868,13 +3794,59 @@ fun VivoLiquidGlassApp(
                         confirmText = ui.confirmBtn,
                         onDismiss = { showAdjustDialog = false }
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("${ui.glassOpacityLabel}: ${(glassOpacity * 100).toInt()}%", fontSize = 13.sp, color = palette.text)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "${ui.glassOpacityLabel}: ${(glassOpacity * 100).toInt()}% · ${transparencyStageLabel(activeStage, lang)}",
+                                fontSize = 13.sp,
+                                color = palette.text,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                GlassActionButton(
+                                    text = transparencyStageLabel(TransparencyStage.OPAQUE_SOLID, lang),
+                                    palette = palette,
+                                    glassOpacity = glassOpacity,
+                                    fontScale = 0.85f,
+                                    sheenStrength = dropletStrength,
+                                    emphasized = activeStage == TransparencyStage.OPAQUE_SOLID,
+                                    compact = true,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    glassOpacity = 0.1f
+                                    persistAll()
+                                }
+                                GlassActionButton(
+                                    text = transparencyStageLabel(TransparencyStage.FROSTED_TRANSLUCENT, lang),
+                                    palette = palette,
+                                    glassOpacity = glassOpacity,
+                                    fontScale = 0.85f,
+                                    sheenStrength = dropletStrength,
+                                    emphasized = activeStage == TransparencyStage.FROSTED_TRANSLUCENT,
+                                    compact = true,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    glassOpacity = 0.5f
+                                    persistAll()
+                                }
+                                GlassActionButton(
+                                    text = transparencyStageLabel(TransparencyStage.DROPLET_REFRACTION, lang),
+                                    palette = palette,
+                                    glassOpacity = glassOpacity,
+                                    fontScale = 0.85f,
+                                    sheenStrength = dropletStrength,
+                                    emphasized = activeStage == TransparencyStage.DROPLET_REFRACTION,
+                                    compact = true,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    glassOpacity = 0.9f
+                                    persistAll()
+                                }
+                            }
                             Slider(
                                 value = glassOpacity,
                                 onValueChange = { glassOpacity = it },
                                 onValueChangeFinished = { persistAll() },
-                                valueRange = 0.25f..1f
+                                valueRange = 0f..1f
                             )
                             Text("${ui.dropletScaleLabel}: ${(dropletStrength * 100).toInt()}%", fontSize = 13.sp, color = palette.text)
                             Slider(
@@ -3942,7 +3914,7 @@ fun VivoLiquidGlassApp(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(androidx.compose.ui.graphics.Color.White)
+                                        .background(Color.White)
                                         .padding(10.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
@@ -3954,7 +3926,7 @@ fun VivoLiquidGlassApp(
                                     Text(
                                         text = apkQrUrl,
                                         fontSize = 10.sp,
-                                        color = androidx.compose.ui.graphics.Color(0xFF0F172A),
+                                        color = Color(0xFF0F172A),
                                         textAlign = TextAlign.Center
                                     )
                                 }
