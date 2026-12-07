@@ -45,10 +45,13 @@ kotlin {
 }
 
 configurations.all {
-    resolutionStrategy.eachDependency {
-        if (requested.group == "androidx.core" && (requested.name == "core" || requested.name == "core-ktx")) {
-            useVersion("1.15.0")
-            because("AGP 8.7.3 does not support androidx.core 1.19.0 which requires AGP 9.1.0+")
+    resolutionStrategy {
+        force("androidx.core:core:1.15.0", "androidx.core:core-ktx:1.15.0")
+        eachDependency {
+            if (requested.group == "androidx.core" && (requested.name == "core" || requested.name == "core-ktx")) {
+                useVersion("1.15.0")
+                because("AGP 8.7.3 does not support androidx.core 1.19.0 which requires AGP 9.1.0+")
+            }
         }
     }
 }
