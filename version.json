@@ -1,6 +1,6 @@
 {
-  "versionCode": 13,
-  "versionName": "v1.7.0",
+  "versionCode": 15,
+  "versionName": "v1.9.0",
   "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/refs/heads/main/vivo-store-latest.apk",
-  "notes": "1. 增加 Google 登录入口与账号信息绑定\n2. 开放 Vivo TWS、Queensbay、Alma Aeon、Kangar、Gurney 五店独立空间\n3. 区分店长空间与员工空间权限与界面"
+  "notes": "1. 手机库存与配件库存拆分为独立页面视图\n2. 新增配件独立录入并同步至 Daily Sales-ACC\n3. 优化 Google Sheets 同步与门店空间隔离"
 }
