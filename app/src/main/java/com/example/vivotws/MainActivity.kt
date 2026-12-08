@@ -1,11 +1,9 @@
 package com.example.vivotws
 
 import android.app.DownloadManager
-import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -766,21 +764,6 @@ private fun sanitizeApkUrl(raw: String): String {
     return DEFAULT_APK_URL
 }
 
-private fun notifyRosterWidgets(context: Context) {
-    try {
-        val mgr = AppWidgetManager.getInstance(context)
-        val ids = mgr.getAppWidgetIds(ComponentName(context, RosterWidgetProvider::class.java))
-        if (ids.isNotEmpty()) {
-            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
-                component = ComponentName(context, RosterWidgetProvider::class.java)
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-            }
-            context.sendBroadcast(intent)
-        }
-    } catch (_: Exception) {
-    }
-}
-
 private fun shiftBadgeStyle(code: String): Triple<Color, Color, String> = when (code) {
     "full day", "FULL", "全天", "早晚" -> Triple(Color(0x330A84FF), Color(0xFF70B5FF), "FULL")
     "早班", "M", "Morning" -> Triple(Color(0x3310B981), Color(0xFF6EE7B7), "M")
@@ -1158,37 +1141,13 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
             val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
-            if (id == -1L || id != activeDownloadId) return
-
-            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val query = DownloadManager.Query().setFilterById(id)
-            dm.query(query)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
-                    val uriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
-                    val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
-                    val localUriStr = if (uriIdx >= 0) cursor.getString(uriIdx) else null
-
-                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                        stopDownloadPolling()
-                        activeDownloadId = -1L
-                        val targetUri = if (!localUriStr.isNullOrBlank()) {
-                            Uri.parse(localUriStr)
-                        } else {
-                            dm.getUriForDownloadedFile(id)
-                        }
-                        if (targetUri != null && triggerApkInstall(context, targetUri)) {
-                            onDownloadDoneCallback?.invoke(true, "APK Ready")
-                        } else {
-                            onDownloadDoneCallback?.invoke(false, "请允许安装未知应用后到下载目录安装")
-                        }
-                    }
-                }
+            if (id != -1L && id == activeDownloadId) {
+                // 由轮询统一使用 targetFile 调起安装，避免重复弹出安装器
             }
         }
     }
 
-    private fun triggerApkInstall(context: Context, uri: Uri): Boolean {
+    private fun triggerApkInstall(context: Context, apkFile: File): Pair<Boolean, String> {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
                 val settingIntent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
@@ -1196,27 +1155,24 @@ class MainActivity : ComponentActivity() {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(settingIntent)
-                return false
+                return false to "请在系统设置中开启“安装未知应用”权限"
             }
-            val finalUri = when (uri.scheme) {
-                "file" -> {
-                    val path = uri.path ?: return false
-                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(path))
-                }
-                "content" -> uri
-                else -> {
-                    val cleanPath = uri.toString().removePrefix("file://")
-                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(cleanPath))
-                }
+            if (!apkFile.exists() || apkFile.length() <= 0L) {
+                return false to "安装包文件不存在或为空"
             }
+            val contentUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(finalUri, "application/vnd.android.package-archive")
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(intent)
-            true
-        } catch (_: Exception) {
-            false
+            true to "正在调起安装器..."
+        } catch (e: Exception) {
+            false to "调起安装失败: ${e.javaClass.simpleName} - ${e.message}"
         }
     }
 
@@ -1231,12 +1187,15 @@ class MainActivity : ComponentActivity() {
         try {
             val url = sanitizeApkUrl(rawUrl)
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val fileName = "VivoTWS-update-${System.currentTimeMillis()}.apk"
+            val downloadDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: cacheDir
+            downloadDir.listFiles()?.filter { it.name.endsWith(".apk") }?.forEach { it.delete() }
+            val targetFile = File(downloadDir, "VivoTWS-update-${System.currentTimeMillis()}.apk")
+
             val request = DownloadManager.Request(Uri.parse(url)).apply {
                 setTitle("Vivo TWS Update")
                 setDescription(url)
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                setDestinationUri(Uri.fromFile(targetFile))
                 setAllowedOverMetered(true)
                 setAllowedOverRoaming(true)
             }
@@ -1251,13 +1210,11 @@ class MainActivity : ComponentActivity() {
                         if (cursor.moveToFirst()) {
                             val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
                             val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
-                            val uriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
                             val soFarIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
                             val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
 
                             val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
                             val reason = if (reasonIdx >= 0) cursor.getInt(reasonIdx) else -1
-                            val localUriStr = if (uriIdx >= 0) cursor.getString(uriIdx) else null
                             val soFar = if (soFarIdx >= 0) cursor.getLong(soFarIdx) else 0L
                             val total = if (totalIdx >= 0) cursor.getLong(totalIdx) else -1L
 
@@ -1277,16 +1234,8 @@ class MainActivity : ComponentActivity() {
                                 DownloadManager.STATUS_SUCCESSFUL -> {
                                     stopDownloadPolling()
                                     activeDownloadId = -1L
-                                    val targetUri = if (!localUriStr.isNullOrBlank()) {
-                                        Uri.parse(localUriStr)
-                                    } else {
-                                        dm.getUriForDownloadedFile(enqueueId)
-                                    }
-                                    if (targetUri != null && triggerApkInstall(this@MainActivity, targetUri)) {
-                                        onDone(true, "APK Ready")
-                                    } else {
-                                        onDone(false, "请允许安装未知应用后到下载目录安装")
-                                    }
+                                    val (ok, msg) = triggerApkInstall(this@MainActivity, targetFile)
+                                    onDone(ok, msg)
                                 }
                                 DownloadManager.STATUS_FAILED -> {
                                     stopDownloadPolling()
@@ -2051,7 +2000,6 @@ fun VivoLiquidGlassApp(
         )
         activeStaff = 0
         rosterHint = ""
-        notifyRosterWidgets(context)
     }
 
     fun saveStoreSpaceData(storeId: String) {
@@ -2068,7 +2016,6 @@ fun VivoLiquidGlassApp(
         editor.putString("${p}phone_stocks_json", saveStocksJson(phoneStocks))
         editor.putString("${p}acc_stocks_json", saveStocksJson(accessoryStocks))
         editor.apply()
-        notifyRosterWidgets(context)
     }
 
     LaunchedEffect(currentStore.id) {
@@ -2241,7 +2188,6 @@ fun VivoLiquidGlassApp(
             putString("active_role", chosenRole.code)
             apply()
         }
-        notifyRosterWidgets(context)
         Toast.makeText(
             context,
             "${chosenStore.displayName} · ${chosenRole.label(lang)}",
