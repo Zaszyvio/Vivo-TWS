@@ -131,7 +131,7 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 23
+private const val LOCAL_VERSION_CODE = 22
 private const val LOCAL_VERSION_NAME = "v1.14.2"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -1874,6 +1874,7 @@ fun VivoLiquidGlassApp(
     var bgOffsetX by remember { mutableFloatStateOf(prefs.getFloat("bg_offset_x", 0f).coerceIn(-1f, 1f)) }
     var bgOffsetY by remember { mutableFloatStateOf(prefs.getFloat("bg_offset_y", 0f).coerceIn(-1f, 1f)) }
     var bgDimAlpha by remember { mutableFloatStateOf(prefs.getFloat("bg_dim_alpha", 0.25f).coerceIn(0f, 0.85f)) }
+    var bgFitFull by remember { mutableStateOf(prefs.getBoolean("bg_fit_full", true)) }
 
     val bgPhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -2164,6 +2165,7 @@ fun VivoLiquidGlassApp(
             putFloat("bg_offset_x", bgOffsetX)
             putFloat("bg_offset_y", bgOffsetY)
             putFloat("bg_dim_alpha", bgDimAlpha)
+            putBoolean("bg_fit_full", bgFitFull)
             putString("app_lang", lang)
             putFloat("btn_opacity", glassOpacity)
             putFloat("tab_opacity", glassOpacity)
@@ -2513,10 +2515,15 @@ fun VivoLiquidGlassApp(
                 val screenHPx = with(LocalDensity.current) { maxHeight.toPx() }
 
                 if (customBgBitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black)
+                    )
                     Image(
                         bitmap = customBgBitmap.asImageBitmap(),
                         contentDescription = "Custom Background",
-                        contentScale = ContentScale.Crop,
+                        contentScale = if (bgFitFull) ContentScale.Fit else ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
@@ -3607,6 +3614,7 @@ fun VivoLiquidGlassApp(
                                                     bgOffsetX = 0f
                                                     bgOffsetY = 0f
                                                     bgDimAlpha = 0.25f
+                                                    bgFitFull = true
                                                     isDark = true
                                                     try {
                                                         File(context.filesDir, "custom_bg_photo.jpg").delete()
@@ -3627,6 +3635,23 @@ fun VivoLiquidGlassApp(
                                                         .padding(10.dp),
                                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
+                                                    SlidingDropletSelectorRow(
+                                                        items = listOf("完整显示(不裁剪)", "铺满屏幕"),
+                                                        selectedIndex = if (bgFitFull) 0 else 1,
+                                                        onSelect = { idx ->
+                                                            bgFitFull = (idx == 0)
+                                                            bgScale = 1.0f
+                                                            bgOffsetX = 0f
+                                                            bgOffsetY = 0f
+                                                            persistAll(pushCloud = false)
+                                                        },
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
+                                                        dropletStrength = dropletStrength,
+                                                        heightDp = 34
+                                                    )
+
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
                                                         horizontalArrangement = Arrangement.SpaceBetween,
