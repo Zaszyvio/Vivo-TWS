@@ -15,7 +15,7 @@ android {
         applicationId = "com.example.vivotws"
         minSdk = 25
         targetSdk = 37
-        versionCode = 22
+        versionCode = 23
         versionName = "v1.14.2"
     }
 
