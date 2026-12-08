@@ -93,7 +93,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -132,11 +131,11 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 21
-private const val LOCAL_VERSION_NAME = "v1.14.1"
+private const val LOCAL_VERSION_CODE = 22
+private const val LOCAL_VERSION_NAME = "v1.14.2"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
-private const val DEFAULT_APK_URL = "https://github.com/Zaszyvio/Vivo-TWS/raw/main/vivo-store-latest.apk"
+private const val DEFAULT_APK_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk"
 private const val DEFAULT_SCRIPT_URL =
     "https://script.google.com/macros/s/AKfycbzm0PSWzj1I8WopXx026Ttcv1ZZUVKJnbrX4hxxuYOXLpltMjv78iKwNiaKPVprmVZg/exec"
 
@@ -340,7 +339,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         plusOneBtn = "+1",
         minusOneBtn = "-1",
         deleteBtn = "Delete",
-        themeModeTitle = "Theme & Background",
+        themeModeTitle = "Theme & Wallpaper",
         lightBtn = "Light",
         darkBtn = "Pure Black",
         openAdjustBtn = "Glass Slider",
@@ -435,7 +434,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         plusOneBtn = "+1",
         minusOneBtn = "-1",
         deleteBtn = "Padam",
-        themeModeTitle = "Tema & Latar Belakang",
+        themeModeTitle = "Tema & Kertas Dinding",
         lightBtn = "Cerah",
         darkBtn = "Hitam Tulen",
         openAdjustBtn = "Pelaras Kaca",
@@ -530,7 +529,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         plusOneBtn = "+1",
         minusOneBtn = "-1",
         deleteBtn = "删除",
-        themeModeTitle = "主题与背景",
+        themeModeTitle = "主题与壁纸调节",
         lightBtn = "浅色",
         darkBtn = "纯黑",
         openAdjustBtn = "玻璃效果调节",
@@ -1282,8 +1281,8 @@ private fun Modifier.tapPressFeedback(
     if (!enabled) return@composed this
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        targetValue = if (pressed) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
         label = "cleanPressScale"
     )
     this
@@ -1322,7 +1321,6 @@ private fun CleanGlassSurface(
     content: @Composable () -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadiusDp.dp)
-    // glassOpacity 越大越通透（背景透出越多），越小越实（接近纯色卡片）
     val transparency = glassOpacity.coerceIn(0f, 1f)
     val fillAlpha = if (palette.isDark) {
         (0.88f - transparency * 0.68f).coerceIn(0.18f, 0.92f)
@@ -1442,6 +1440,11 @@ private fun FrostedGlassModal(
     }
 }
 
+/**
+ * 透明玻璃选择滑键（参考图 1）：
+ * - 滑键本身为通透玻璃质感，带清晰边缘高光与微弱玻璃反光
+ * - 按住、点击或拖动时滑键突然放大弹起（1.16 倍），松开平滑回落
+ */
 @Composable
 private fun SlidingDropletSelectorRow(
     items: List<String>,
@@ -1465,12 +1468,26 @@ private fun SlidingDropletSelectorRow(
     val scope = rememberCoroutineScope()
 
     var isDragging by remember { mutableStateOf(false) }
+    var isPressed by remember { mutableStateOf(false) }
     var hoverIdx by remember { mutableIntStateOf(safeSelected) }
 
+    val thumbScale by animateFloatAsState(
+        targetValue = when {
+            isDragging -> 1.18f
+            isPressed -> 1.15f
+            else -> 1.0f
+        },
+        animationSpec = spring(
+            dampingRatio = 0.62f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "glassThumbPopScale"
+    )
+
     val trackBg = if (palette.isDark) {
-        Color(0xFF1C1C20).copy(alpha = (0.92f - glassOpacity * 0.45f).coerceIn(0.45f, 0.94f))
+        Color(0xFF18181C).copy(alpha = (0.78f - glassOpacity * 0.45f).coerceIn(0.28f, 0.85f))
     } else {
-        Color(0xFFE5E5EA).copy(alpha = (0.92f - glassOpacity * 0.45f).coerceIn(0.5f, 0.95f))
+        Color(0xFFE5E5EA).copy(alpha = (0.82f - glassOpacity * 0.45f).coerceIn(0.35f, 0.90f))
     }
 
     BoxWithConstraints(
@@ -1511,6 +1528,7 @@ private fun SlidingDropletSelectorRow(
                     detectHorizontalDragGestures(
                         onDragStart = { startOffset ->
                             isDragging = true
+                            isPressed = true
                             val idx = (startOffset.x / stepPx).toInt().coerceIn(0, count - 1)
                             if (idx !in disabledIndices) hoverIdx = idx
                         },
@@ -1523,6 +1541,7 @@ private fun SlidingDropletSelectorRow(
                         },
                         onDragEnd = {
                             isDragging = false
+                            isPressed = false
                             val targetIdx = if (hoverIdx !in disabledIndices) hoverIdx else safeSelected
                             scope.launch {
                                 settleOffsetPx.animateTo(
@@ -1534,6 +1553,7 @@ private fun SlidingDropletSelectorRow(
                         },
                         onDragCancel = {
                             isDragging = false
+                            isPressed = false
                             scope.launch {
                                 settleOffsetPx.animateTo(safeSelected * stepPx)
                             }
@@ -1543,16 +1563,30 @@ private fun SlidingDropletSelectorRow(
         ) {
             if (safeSelected !in disabledIndices || isDragging) {
                 val thumbWidthDp = with(density) { stepPx.toDp() }
+                val glassThumbFill = if (palette.isDark) {
+                    Color.White.copy(alpha = (0.14f + glassOpacity * 0.10f).coerceIn(0.10f, 0.28f))
+                } else {
+                    Color.White.copy(alpha = (0.52f + glassOpacity * 0.22f).coerceIn(0.38f, 0.78f))
+                }
+                val glassThumbBorder = if (palette.isDark) {
+                    Color.White.copy(alpha = (0.48f * dropletStrength.coerceIn(0.5f, 1.4f)).coerceIn(0.25f, 0.85f))
+                } else {
+                    Color.White.copy(alpha = 0.90f)
+                }
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(currentThumbPx.roundToInt(), 0) }
                         .width(thumbWidthDp)
                         .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = thumbScale
+                            scaleY = thumbScale
+                        }
                         .clip(RoundedCornerShape(capsuleRadiusDp.dp))
-                        .background(palette.accent)
+                        .background(glassThumbFill)
                         .border(
-                            1.dp,
-                            Color.White.copy(alpha = 0.28f),
+                            1.5.dp,
+                            glassThumbBorder,
                             RoundedCornerShape(capsuleRadiusDp.dp)
                         )
                 )
@@ -1569,8 +1603,8 @@ private fun SlidingDropletSelectorRow(
                     val textColor by animateColorAsState(
                         targetValue = when {
                             isDisabled -> palette.muted.copy(alpha = 0.35f)
-                            isHighlighted -> Color.White
-                            else -> palette.text
+                            isHighlighted -> if (palette.isDark) Color.White else palette.accent
+                            else -> palette.muted
                         },
                         label = "chipLabelColor"
                     )
@@ -1579,11 +1613,25 @@ private fun SlidingDropletSelectorRow(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(capsuleRadiusDp.dp))
-                            .tapPressFeedback(enabled = !isDisabled) {
-                                scope.launch {
-                                    settleOffsetPx.snapTo(idx * stepPx)
+                            .pointerInput(idx, isDisabled, stepPx) {
+                                if (!isDisabled) {
+                                    detectTapGestures(
+                                        onPress = {
+                                            isPressed = true
+                                            try {
+                                                tryAwaitRelease()
+                                            } finally {
+                                                isPressed = false
+                                            }
+                                        },
+                                        onTap = {
+                                            scope.launch {
+                                                settleOffsetPx.snapTo(idx * stepPx)
+                                            }
+                                            onSelect(idx)
+                                        }
+                                    )
                                 }
-                                onSelect(idx)
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -1591,7 +1639,7 @@ private fun SlidingDropletSelectorRow(
                             text = label,
                             color = textColor,
                             fontSize = (11.5 * fontScale).sp,
-                            fontWeight = if (isHighlighted) FontWeight.SemiBold else FontWeight.Medium,
+                            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -1671,22 +1719,22 @@ private fun GlassActionButton(
     onClick: () -> Unit
 ) {
     val bgColor = if (emphasized) {
-        palette.accent
+        if (palette.isDark) Color.White.copy(alpha = 0.16f) else palette.accent.copy(alpha = 0.16f)
     } else if (palette.isDark) {
-        Color(0xFF232328).copy(alpha = (0.90f - glassOpacity * 0.45f).coerceIn(0.45f, 0.92f))
+        Color(0xFF1C1C20).copy(alpha = (0.82f - glassOpacity * 0.45f).coerceIn(0.32f, 0.88f))
     } else {
-        Color(0xFFE9E9EE).copy(alpha = (0.92f - glassOpacity * 0.45f).coerceIn(0.5f, 0.95f))
+        Color(0xFFE9E9EE).copy(alpha = (0.86f - glassOpacity * 0.45f).coerceIn(0.40f, 0.92f))
     }
 
     val borderColor = if (emphasized) {
-        Color.White.copy(alpha = 0.25f)
+        if (palette.isDark) Color.White.copy(alpha = 0.55f) else palette.accent.copy(alpha = 0.55f)
     } else if (palette.isDark) {
         Color.White.copy(alpha = (0.14f * sheenStrength.coerceIn(0.4f, 1.4f)).coerceAtMost(0.32f))
     } else {
         Color.Black.copy(alpha = 0.10f)
     }
 
-    val fgColor = if (emphasized || palette.isDark) Color.White else palette.text
+    val fgColor = if (emphasized && !palette.isDark) palette.accent else palette.text
 
     Box(
         modifier = modifier
@@ -1751,6 +1799,10 @@ fun VivoLiquidGlassApp(
 
     var customBgPath by remember { mutableStateOf(prefs.getString("custom_bg_path", "") ?: "") }
     val customBgBitmap = remember(customBgPath) { loadCustomBackgroundBitmap(customBgPath) }
+    var bgScale by remember { mutableFloatStateOf(prefs.getFloat("bg_scale", 1.0f).coerceIn(0.5f, 2.2f)) }
+    var bgOffsetX by remember { mutableFloatStateOf(prefs.getFloat("bg_offset_x", 0f).coerceIn(-1f, 1f)) }
+    var bgOffsetY by remember { mutableFloatStateOf(prefs.getFloat("bg_offset_y", 0f).coerceIn(-1f, 1f)) }
+    var bgDimAlpha by remember { mutableFloatStateOf(prefs.getFloat("bg_dim_alpha", 0.25f).coerceIn(0f, 0.85f)) }
 
     val bgPhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -1759,8 +1811,16 @@ fun VivoLiquidGlassApp(
             val savedPath = importCustomBackgroundToAppStorage(context, uri)
             if (!savedPath.isNullOrBlank()) {
                 customBgPath = savedPath
-                prefs.edit().putString("custom_bg_path", savedPath).apply()
-                Toast.makeText(context, "背景照片已设置", Toast.LENGTH_SHORT).show()
+                bgScale = 1.0f
+                bgOffsetX = 0f
+                bgOffsetY = 0f
+                prefs.edit()
+                    .putString("custom_bg_path", savedPath)
+                    .putFloat("bg_scale", 1.0f)
+                    .putFloat("bg_offset_x", 0f)
+                    .putFloat("bg_offset_y", 0f)
+                    .apply()
+                Toast.makeText(context, "背景照片已设置，可在下方调节缩放与位置", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(context, "读取照片失败", Toast.LENGTH_SHORT).show()
             }
@@ -2032,6 +2092,10 @@ fun VivoLiquidGlassApp(
         prefs.edit().apply {
             putBoolean("is_dark", isDark)
             putString("custom_bg_path", customBgPath)
+            putFloat("bg_scale", bgScale)
+            putFloat("bg_offset_x", bgOffsetX)
+            putFloat("bg_offset_y", bgOffsetY)
+            putFloat("bg_dim_alpha", bgDimAlpha)
             putString("app_lang", lang)
             putFloat("btn_opacity", glassOpacity)
             putFloat("tab_opacity", glassOpacity)
@@ -2372,22 +2436,32 @@ fun VivoLiquidGlassApp(
             modifier = Modifier.fillMaxSize(),
             color = if (customBgBitmap != null) Color.Transparent else palette.pageBg
         ) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(if (customBgBitmap != null) Color.Transparent else palette.pageBg)
             ) {
+                val screenWPx = with(LocalDensity.current) { maxWidth.toPx() }
+                val screenHPx = with(LocalDensity.current) { maxHeight.toPx() }
+
                 if (customBgBitmap != null) {
                     Image(
                         bitmap = customBgBitmap.asImageBitmap(),
                         contentDescription = "Custom Background",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = bgScale
+                                scaleY = bgScale
+                                translationX = bgOffsetX * (screenWPx * 0.45f)
+                                translationY = bgOffsetY * (screenHPx * 0.45f)
+                            }
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.25f))
+                            .background(Color.Black.copy(alpha = bgDimAlpha.coerceIn(0f, 0.85f)))
                     )
                 }
 
@@ -3461,6 +3535,10 @@ fun VivoLiquidGlassApp(
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     customBgPath = ""
+                                                    bgScale = 1.0f
+                                                    bgOffsetX = 0f
+                                                    bgOffsetY = 0f
+                                                    bgDimAlpha = 0.25f
                                                     isDark = true
                                                     try {
                                                         File(context.filesDir, "custom_bg_photo.jpg").delete()
@@ -3470,6 +3548,88 @@ fun VivoLiquidGlassApp(
                                                     Toast.makeText(context, "已恢复纯黑背景", Toast.LENGTH_SHORT).show()
                                                 }
                                             }
+
+                                            if (customBgBitmap != null) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(if (palette.isDark) Color(0xFF19191D) else Color(0xFFF9FAFB))
+                                                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                                                        .padding(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = "壁纸缩放: ${(bgScale * 100).roundToInt()}%",
+                                                            fontSize = (12 * fontScale).sp,
+                                                            color = palette.text,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                        GlassActionButton(
+                                                            text = "重置位置",
+                                                            palette = palette,
+                                                            glassOpacity = glassOpacity,
+                                                            fontScale = (fontScale * 0.85f).coerceAtLeast(0.78f),
+                                                            sheenStrength = dropletStrength,
+                                                            compact = true
+                                                        ) {
+                                                            bgScale = 1.0f
+                                                            bgOffsetX = 0f
+                                                            bgOffsetY = 0f
+                                                            bgDimAlpha = 0.25f
+                                                            persistAll(pushCloud = false)
+                                                        }
+                                                    }
+                                                    Slider(
+                                                        value = bgScale,
+                                                        onValueChange = { bgScale = it },
+                                                        onValueChangeFinished = { persistAll(pushCloud = false) },
+                                                        valueRange = 0.5f..2.2f
+                                                    )
+
+                                                    Text(
+                                                        text = "左右位置: ${(bgOffsetX * 100).roundToInt()}%",
+                                                        fontSize = (12 * fontScale).sp,
+                                                        color = palette.text
+                                                    )
+                                                    Slider(
+                                                        value = bgOffsetX,
+                                                        onValueChange = { bgOffsetX = it },
+                                                        onValueChangeFinished = { persistAll(pushCloud = false) },
+                                                        valueRange = -1f..1f
+                                                    )
+
+                                                    Text(
+                                                        text = "上下位置: ${(bgOffsetY * 100).roundToInt()}%",
+                                                        fontSize = (12 * fontScale).sp,
+                                                        color = palette.text
+                                                    )
+                                                    Slider(
+                                                        value = bgOffsetY,
+                                                        onValueChange = { bgOffsetY = it },
+                                                        onValueChangeFinished = { persistAll(pushCloud = false) },
+                                                        valueRange = -1f..1f
+                                                    )
+
+                                                    Text(
+                                                        text = "壁纸遮暗: ${(bgDimAlpha * 100).roundToInt()}%",
+                                                        fontSize = (12 * fontScale).sp,
+                                                        color = palette.text
+                                                    )
+                                                    Slider(
+                                                        value = bgDimAlpha,
+                                                        onValueChange = { bgDimAlpha = it },
+                                                        onValueChangeFinished = { persistAll(pushCloud = false) },
+                                                        valueRange = 0f..0.85f
+                                                    )
+                                                }
+                                            }
+
                                             val langOptions = listOf("zh" to "简体中文", "en" to "English", "ms" to "Bahasa Melayu")
                                             val langIdx = langOptions.indexOfFirst { it.first == lang }.coerceAtLeast(0)
                                             SlidingDropletSelectorRow(
