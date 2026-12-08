@@ -1,6 +1,6 @@
 {
-  "versionCode": 24,
-  "versionName": "v1.14.3",
+  "versionCode": 25,
+  "versionName": "v1.14.4",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "v1.14.3：更新重要内容。"
+  "notes": "1. 修复应用内下载后未正常调起安装器的权限与路径问题\n2. 优化排班、库存与壁纸调节体验"
 }
