@@ -1,6 +1,6 @@
 {
-  "versionCode": 21,
-  "versionName": "v1.14.1",
-  "apkUrl": "https://github.com/Zaszyvio/Vivo-TWS/raw/main/vivo-store-latest.apk",
-  "notes": "v1.14.1：移除圆圈光晕与杂色渐变，采用干净 iOS 风格玻璃质感与纯黑背景，支持自定义背景照片与清晰排版。"
+  "versionCode": 22,
+  "versionName": "v1.14.2",
+  "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
+  "notes": "v1.14.2：透明玻璃选择滑键与按压放大动效，新增自定义壁纸缩放、位置与暗度调节。"
 }
