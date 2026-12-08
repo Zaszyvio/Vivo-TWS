@@ -1149,16 +1149,8 @@ class MainActivity : ComponentActivity() {
 
     private fun triggerApkInstall(context: Context, apkFile: File): Pair<Boolean, String> {
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-                val settingIntent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                    data = Uri.parse("package:${context.packageName}")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(settingIntent)
-                return false to "请在系统设置中开启“安装未知应用”权限"
-            }
             if (!apkFile.exists() || apkFile.length() <= 0L) {
-                return false to "安装包文件不存在或为空"
+                return false to "安装包不存在或大小为 0"
             }
             val contentUri = FileProvider.getUriForFile(
                 context,
@@ -1170,9 +1162,9 @@ class MainActivity : ComponentActivity() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(intent)
-            true to "正在调起安装器..."
+            true to "已调起系统安装器"
         } catch (e: Exception) {
-            false to "调起安装失败: ${e.javaClass.simpleName} - ${e.message}"
+            false to "调起安装失败: ${e.javaClass.simpleName}: ${e.message}"
         }
     }
 
