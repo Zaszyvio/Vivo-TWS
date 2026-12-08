@@ -1146,6 +1146,13 @@ class MainActivity : ComponentActivity() {
     private var activeDownloadId: Long = -1L
     private var onDownloadDoneCallback: ((Boolean, String) -> Unit)? = null
     private var onDownloadProgressCallback: ((String) -> Unit)? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pollDownloadRunnable: Runnable? = null
+
+    private fun stopDownloadPolling() {
+        pollDownloadRunnable?.let { mainHandler.removeCallbacks(it) }
+        pollDownloadRunnable = null
+    }
 
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -1162,19 +1169,22 @@ class MainActivity : ComponentActivity() {
                     val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
                     val localUriStr = if (uriIdx >= 0) cursor.getString(uriIdx) else null
 
-                    if (status == DownloadManager.STATUS_SUCCESSFUL && !localUriStr.isNullOrBlank()) {
-                        val installed = triggerApkInstall(context, Uri.parse(localUriStr))
-                        if (installed) {
+                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                        stopDownloadPolling()
+                        activeDownloadId = -1L
+                        val targetUri = if (!localUriStr.isNullOrBlank()) {
+                            Uri.parse(localUriStr)
+                        } else {
+                            dm.getUriForDownloadedFile(id)
+                        }
+                        if (targetUri != null && triggerApkInstall(context, targetUri)) {
                             onDownloadDoneCallback?.invoke(true, "APK Ready")
                         } else {
-                            onDownloadDoneCallback?.invoke(false, "Install failed")
+                            onDownloadDoneCallback?.invoke(false, "请允许安装未知应用后到下载目录安装")
                         }
-                    } else {
-                        onDownloadDoneCallback?.invoke(false, "Download failed ($status)")
                     }
                 }
             }
-            activeDownloadId = -1L
         }
     }
 
@@ -1188,11 +1198,16 @@ class MainActivity : ComponentActivity() {
                 context.startActivity(settingIntent)
                 return false
             }
-            val finalUri = if (uri.scheme == "file") {
-                val path = uri.path ?: return false
-                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(path))
-            } else {
-                uri
+            val finalUri = when (uri.scheme) {
+                "file" -> {
+                    val path = uri.path ?: return false
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(path))
+                }
+                "content" -> uri
+                else -> {
+                    val cleanPath = uri.toString().removePrefix("file://")
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(cleanPath))
+                }
             }
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(finalUri, "application/vnd.android.package-archive")
@@ -1210,6 +1225,7 @@ class MainActivity : ComponentActivity() {
         onProgress: (String) -> Unit,
         onDone: (Boolean, String) -> Unit
     ) {
+        stopDownloadPolling()
         onDownloadProgressCallback = onProgress
         onDownloadDoneCallback = onDone
         try {
@@ -1224,9 +1240,73 @@ class MainActivity : ComponentActivity() {
                 setAllowedOverMetered(true)
                 setAllowedOverRoaming(true)
             }
-            activeDownloadId = dm.enqueue(request)
+            val enqueueId = dm.enqueue(request)
+            activeDownloadId = enqueueId
             onProgress("Downloading APK...")
+
+            val checker = object : Runnable {
+                override fun run() {
+                    if (activeDownloadId != enqueueId) return
+                    dm.query(DownloadManager.Query().setFilterById(enqueueId))?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                            val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
+                            val uriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
+                            val soFarIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                            val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+
+                            val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
+                            val reason = if (reasonIdx >= 0) cursor.getInt(reasonIdx) else -1
+                            val localUriStr = if (uriIdx >= 0) cursor.getString(uriIdx) else null
+                            val soFar = if (soFarIdx >= 0) cursor.getLong(soFarIdx) else 0L
+                            val total = if (totalIdx >= 0) cursor.getLong(totalIdx) else -1L
+
+                            when (status) {
+                                DownloadManager.STATUS_RUNNING -> {
+                                    if (total > 0L) {
+                                        val pct = ((soFar * 100) / total).toInt().coerceIn(0, 99)
+                                        onProgress("Downloading APK... $pct%")
+                                    } else {
+                                        onProgress("Downloading APK...")
+                                    }
+                                    mainHandler.postDelayed(this, 800L)
+                                }
+                                DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
+                                    mainHandler.postDelayed(this, 800L)
+                                }
+                                DownloadManager.STATUS_SUCCESSFUL -> {
+                                    stopDownloadPolling()
+                                    activeDownloadId = -1L
+                                    val targetUri = if (!localUriStr.isNullOrBlank()) {
+                                        Uri.parse(localUriStr)
+                                    } else {
+                                        dm.getUriForDownloadedFile(enqueueId)
+                                    }
+                                    if (targetUri != null && triggerApkInstall(this@MainActivity, targetUri)) {
+                                        onDone(true, "APK Ready")
+                                    } else {
+                                        onDone(false, "请允许安装未知应用后到下载目录安装")
+                                    }
+                                }
+                                DownloadManager.STATUS_FAILED -> {
+                                    stopDownloadPolling()
+                                    activeDownloadId = -1L
+                                    onDone(false, "下载失败 (原因: $reason)")
+                                }
+                                else -> {
+                                    mainHandler.postDelayed(this, 800L)
+                                }
+                            }
+                        } else {
+                            mainHandler.postDelayed(this, 800L)
+                        }
+                    } ?: mainHandler.postDelayed(this, 800L)
+                }
+            }
+            pollDownloadRunnable = checker
+            mainHandler.postDelayed(checker, 800L)
         } catch (e: Exception) {
+            stopDownloadPolling()
             onDone(false, e.message ?: "Download error")
         }
     }
@@ -1266,6 +1346,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        stopDownloadPolling()
         try {
             unregisterReceiver(downloadReceiver)
         } catch (_: Exception) {
@@ -1305,11 +1386,6 @@ private fun Modifier.tapPressFeedback(
         }
 }
 
-/**
- * 干净的 iOS 风格玻璃容器：
- * - 纯净的半透明/磨砂填充（无圆圈、无光斑、无杂色）
- * - 细腻的玻璃高光描边
- */
 @Composable
 private fun CleanGlassSurface(
     palette: LiquidPalette,
@@ -1440,11 +1516,6 @@ private fun FrostedGlassModal(
     }
 }
 
-/**
- * 透明玻璃选择滑键（参考图 1）：
- * - 滑键本身为通透玻璃质感，带清晰边缘高光与微弱玻璃反光
- * - 按住、点击或拖动时滑键突然放大弹起（1.16 倍），松开平滑回落
- */
 @Composable
 private fun SlidingDropletSelectorRow(
     items: List<String>,
@@ -2047,13 +2118,10 @@ fun VivoLiquidGlassApp(
         onDownloadAndInstallApk(
             info.apkUrl,
             { progressMsg -> updateStatusText = progressMsg },
-            { ok, msg ->
+            { _, msg ->
                 isDownloadingUpdate = false
                 updateStatusText = msg
                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                if (!ok) {
-                    openApkDownload(info.apkUrl)
-                }
             }
         )
     }
