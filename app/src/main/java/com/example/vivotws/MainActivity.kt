@@ -2050,49 +2050,98 @@ fun VivoLiquidGlassApp(
         }
     }
 
+   private fun startInAppSilentDownload(
+    context: Context,
+    apkUrl: String,
+    onProgress: (Int) -> Unit,
+    onDone: (Boolean, String?) -> Unit
+) {
+    Thread {
+        try {
+            val updateDir = File(context.cacheDir, "updates").apply { if (!exists()) mkdirs() }
+            val apkFile = File(updateDir, "vivo_update_latest.apk")
+            if (apkFile.exists()) apkFile.delete()
+
+            val conn = (URL("${sanitizeApkUrl(apkUrl)}?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15000
+                readTimeout = 20000
+                instanceFollowRedirects = true
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                conn.disconnect()
+                Handler(Looper.getMainLooper()).post { onDone(false, "HTTP $code") }
+                return@Thread
+            }
+
+            val totalBytes = conn.contentLengthLong
+            var downloaded = 0L
+            BufferedInputStream(conn.inputStream).use { input ->
+                FileOutputStream(apkFile).use { output ->
+                    val buf = ByteArray(8192)
+                    var len: Int
+                    while (input.read(buf).also { len = it } != -1) {
+                        output.write(buf, 0, len)
+                        downloaded += len
+                        if (totalBytes > 0L) {
+                            val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                            Handler(Looper.getMainLooper()).post { onProgress(pct) }
+                        }
+                    }
+                }
+            }
+            conn.disconnect()
+
+            Handler(Looper.getMainLooper()).post {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                    onDone(false, "NEED_PERMISSION")
+                    val permIntent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}")
+                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                    context.startActivity(permIntent)
+                    return@post
+                }
+                val contentUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(contentUri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(installIntent)
+                onDone(true, null)
+            }
+        } catch (e: Exception) {
+            Handler(Looper.getMainLooper()).post { onDone(false, e.message ?: "Update failed") }
+        }
+    }.start()
+}
+
     fun startInAppUpdate(info: RemoteUpdateInfo) {
         if (isDownloadingUpdate) return
         isDownloadingUpdate = true
         showUpdateDialog = false
-        updateStatusText = "${info.versionName}..."
-        onDownloadAndInstallApk(
-            info.apkUrl,
-            { progressMsg -> updateStatusText = progressMsg },
-            { _, msg ->
+        updateStatusText = "${info.versionName} 0%"
+        startInAppSilentDownload(
+            context = context,
+            apkUrl = info.apkUrl,
+            onProgress = { pct ->
+                updateStatusText = "${info.versionName} $pct%"
+            },
+            onDone = { ok, msg ->
                 isDownloadingUpdate = false
-                updateStatusText = msg
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                if (ok) {
+                    updateStatusText = "请在弹窗确认安装"
+                } else if (msg == "NEED_PERMISSION") {
+                    updateStatusText = "请开启允许安装未知应用后重试"
+                    Toast.makeText(context, "请开启“允许安装未知应用”后返回再点升级", Toast.LENGTH_LONG).show()
+                } else {
+                    val errText = msg ?: "更新失败"
+                    updateStatusText = errText
+                    Toast.makeText(context, errText, Toast.LENGTH_LONG).show()
+                }
             }
         )
-    }
-
-    fun triggerCheckUpdate(showToastIfLatest: Boolean) {
-        fetchRemoteUpdate { info, err ->
-            if (err != null || info == null) {
-                updateStatusText = err ?: "Error"
-                showUpdateDialog = false
-                if (showToastIfLatest) {
-                    Toast.makeText(context, updateStatusText, Toast.LENGTH_SHORT).show()
-                }
-                return@fetchRemoteUpdate
-            }
-
-            val cleanApkUrl = sanitizeApkUrl(info.apkUrl)
-            val hasRealNewVersion = info.versionCode > LOCAL_VERSION_CODE && cleanApkUrl.isNotEmpty()
-
-            if (hasRealNewVersion) {
-                availableUpdate = info.copy(apkUrl = cleanApkUrl)
-                showUpdateDialog = true
-                updateStatusText = "${info.versionName} (${info.versionCode})"
-            } else {
-                availableUpdate = null
-                showUpdateDialog = false
-                updateStatusText = String.format(getUiStrings(lang).latestVersionFmt, LOCAL_VERSION_NAME)
-                if (showToastIfLatest) {
-                    Toast.makeText(context, updateStatusText, Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
     }
 
     fun persistAll(pushCloud: Boolean = false) {
