@@ -2143,7 +2143,31 @@ fun VivoLiquidGlassApp(
             }
         )
     }
-
+fun triggerCheckUpdate(showToastIfLatest: Boolean) {
+        fetchRemoteUpdate { info, err ->
+            if (err != null || info == null) {
+                updateStatusText = err ?: "Error"
+                showUpdateDialog = false
+                if (showToastIfLatest) {
+                    Toast.makeText(context, updateStatusText, Toast.LENGTH_SHORT).show()
+                }
+                return@fetchRemoteUpdate
+            }
+            val cleanApkUrl = sanitizeApkUrl(info.apkUrl)
+            if (info.versionCode > LOCAL_VERSION_CODE && cleanApkUrl.isNotEmpty()) {
+                availableUpdate = info.copy(apkUrl = cleanApkUrl)
+                showUpdateDialog = true
+                updateStatusText = "发现新版本 ${info.versionName}"
+            } else {
+                availableUpdate = null
+                showUpdateDialog = false
+                updateStatusText = String.format(getUiStrings(lang).latestVersionFmt, LOCAL_VERSION_NAME)
+                if (showToastIfLatest) {
+                    Toast.makeText(context, updateStatusText, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
     fun persistAll(pushCloud: Boolean = false) {
         saveStoreSpaceData(currentStore.id)
         prefs.edit().apply {
