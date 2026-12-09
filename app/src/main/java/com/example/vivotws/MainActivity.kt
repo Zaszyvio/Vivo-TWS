@@ -109,6 +109,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -134,7 +139,7 @@ private const val KEY_LAST_CRASH = "last_crash_log"
 private const val LOCAL_VERSION_CODE = 24
 private const val LOCAL_VERSION_NAME = "v1.14.3"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
-private const val WEB_CLIENT_ID = "把你第二步复制的_Web_Client_ID_贴在这里"
+private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk"
 private const val DEFAULT_SCRIPT_URL =
@@ -980,24 +985,23 @@ fun startInAppSilentDownload(
 
 private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<String, String, String>> {
     return try {
-        val credentialManager = androidx.credentials.CredentialManager.create(context)
-        val googleIdOption = com.google.android.libraries.identity.googleid.GetGoogleIdOption.Builder()
+        val credentialManager = CredentialManager.create(context)
+        val googleIdOption = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(false)
             .setServerClientId(WEB_CLIENT_ID)
             .setAutoSelectEnabled(false)
             .build()
 
-        val request = androidx.credentials.GetCredentialRequest.Builder()
+        val request = GetCredentialRequest.Builder()
             .addCredentialOption(googleIdOption)
             .build()
 
         val result = credentialManager.getCredential(request = request, context = context)
         val credential = result.credential
-        if (credential is androidx.credentials.CustomCredential &&
-            credential.type == com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+        if (credential is CustomCredential &&
+            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
         ) {
-            val googleIdTokenCredential =
-                com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(credential.data)
+            val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
             val email = googleIdTokenCredential.id
             val displayName = googleIdTokenCredential.displayName ?: email.substringBefore("@")
             val photoUrl = googleIdTokenCredential.profilePictureUri?.toString().orEmpty()
@@ -2178,7 +2182,7 @@ fun VivoLiquidGlassApp(
         )
     }
 
-fun triggerCheckUpdate(showToastIfLatest: Boolean) {
+    fun triggerCheckUpdate(showToastIfLatest: Boolean) {
         fetchRemoteUpdate { info, err ->
             if (err != null || info == null) {
                 updateStatusText = err ?: "Error"
