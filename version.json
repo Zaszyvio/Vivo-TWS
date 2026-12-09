@@ -2,5 +2,5 @@
   "versionCode": 25,
   "versionName": "v1.14.4",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "1. 修复应用内下载后未正常调起安装器的权限与路径问题\n2. 优化排班、库存与壁纸调节体验"
+  "notes": "1. 接入 Google Credential Manager 登录与门店店长锁定机制\n2. 补充 Credentials 与 Google ID 依赖配置\n3. 修复编译引用问题并优化体验"
 }
