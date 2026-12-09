@@ -95,7 +95,7 @@ class RosterWidgetProvider : AppWidgetProvider() {
                 setTextViewText(R.id.tvWidgetWeekBody, weekLines)
 
                 val launchIntent = Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 }
                 val pendingIntent = PendingIntent.getActivity(
                     context,
