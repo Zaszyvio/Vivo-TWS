@@ -2074,16 +2074,16 @@ fun VivoLiquidGlassApp(
                 Handler(Looper.getMainLooper()).post { onDone(false, "HTTP $code") }
                 return@Thread
             }
-
             val totalBytes = conn.contentLengthLong
             var downloaded = 0L
             BufferedInputStream(conn.inputStream).use { input ->
                 FileOutputStream(apkFile).use { output ->
                     val buf = ByteArray(8192)
-                    var len: Int
-                    while (input.read(buf).also { len = it } != -1) {
-                        output.write(buf, 0, len)
-                        downloaded += len
+                    while (true) {
+                        val bytesRead = input.read(buf)
+                        if (bytesRead <= 0) break
+                        output.write(buf, 0, bytesRead)
+                        downloaded += bytesRead
                         if (totalBytes > 0L) {
                             val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
                             Handler(Looper.getMainLooper()).post { onProgress(pct) }
@@ -2092,7 +2092,6 @@ fun VivoLiquidGlassApp(
                 }
             }
             conn.disconnect()
-
             Handler(Looper.getMainLooper()).post {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
                     onDone(false, "NEED_PERMISSION")
