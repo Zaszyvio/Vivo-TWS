@@ -4497,28 +4497,45 @@ fun VivoLiquidGlassApp(
                         }
                     }
                 }
-
-                if (showUpdateDialog && availableUpdate != null) {
+if (showUpdateDialog && availableUpdate != null) {
                     val info = availableUpdate!!
                     FrostedGlassModal(
-                        title = info.versionName,
+                        title = "${ui.checkUpdateBtn} · ${info.versionName}",
                         palette = palette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
-                        confirmText = ui.checkUpdateBtn,
-                        onDismiss = { showUpdateDialog = false },
-                        onConfirm = { startInAppUpdate(info) },
-                        dismissText = ui.confirmBtn,
-                        onDismissAction = { showUpdateDialog = false }
+                        confirmText = if (isDownloadingUpdate) "..." else ui.confirmBtn,
+                        onDismiss = {
+                            if (!isDownloadingUpdate) showUpdateDialog = false
+                        },
+                        onConfirm = {
+                            if (!isDownloadingUpdate) {
+                                startInAppUpdate(info)
+                            }
+                        },
+                        dismissText = ui.clearLabel,
+                        onDismissAction = {
+                            if (!isDownloadingUpdate) showUpdateDialog = false
+                        }
                     ) {
-                        Text(
-                            info.notes.ifBlank { "${info.versionName} (${info.versionCode})" },
-                            color = palette.text
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = info.notes.ifBlank { "${info.versionName} (${info.versionCode})" },
+                                fontSize = (13 * fontScale).sp,
+                                color = palette.text
+                            )
+                            if (isDownloadingUpdate || updateStatusText.isNotBlank()) {
+                                Text(
+                                    text = updateStatusText,
+                                    fontSize = (12.5 * fontScale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.accent
+                                )
+                            }
+                        }
                     }
                 }
-
                 if (showReleaseNotes) {
                     FrostedGlassModal(
                         title = ui.releaseNotesBtn,
