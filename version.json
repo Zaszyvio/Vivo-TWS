@@ -1,6 +1,6 @@
 {
-  "versionCode": 25,
-  "versionName": "v1.14.4",
+  "versionCode": 26,
+  "versionName": "v1.14.5",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "1. 接入 Google Credential Manager 登录与门店店长锁定机制\n2. 补充 Credentials 与 Google ID 依赖配置\n3. 修复编译引用问题并优化体验"
+  "notes": "1. 移除手动输入邮箱框，统一通过 Continue with Google 登录\n2. 增加未登录点击确认时的提示保护\n3. 修复登录弹窗编译语法与引用问题"
 }
