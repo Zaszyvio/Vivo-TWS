@@ -983,20 +983,43 @@ fun startInAppSilentDownload(
     }.start()
 }
 
+private const val GOOGLE_AUTH_TAG = "VivoGoogleAuth"
+
 private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<String, String, String>> {
-    return try {
-        val credentialManager = CredentialManager.create(context)
+    val credentialManager = CredentialManager.create(context)
+
+    fun buildGoogleIdRequest(): GetCredentialRequest {
         val googleIdOption = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(false)
             .setServerClientId(WEB_CLIENT_ID)
             .setAutoSelectEnabled(false)
             .build()
 
-        val request = GetCredentialRequest.Builder()
+        return GetCredentialRequest.Builder()
             .addCredentialOption(googleIdOption)
             .build()
+    }
 
-        val result = credentialManager.getCredential(request = request, context = context)
+    fun buildSignInWithGoogleRequest(): GetCredentialRequest {
+        val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(WEB_CLIENT_ID).build()
+        return GetCredentialRequest.Builder()
+            .addCredentialOption(signInWithGoogleOption)
+            .build()
+    }
+
+    return try {
+        val result = try {
+            credentialManager.getCredential(request = buildGoogleIdRequest(), context = context)
+        } catch (e: NoCredentialException) {
+            Log.w(
+                GOOGLE_AUTH_TAG,
+                "NoCredentialException on GetGoogleIdOption, retrying with GetSignInWithGoogleOption",
+                e
+            )
+            delay(600L)
+            credentialManager.getCredential(request = buildSignInWithGoogleRequest(), context = context)
+        }
+
         val credential = result.credential
         if (credential is CustomCredential &&
             credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -1005,11 +1028,27 @@ private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<Stri
             val email = googleIdTokenCredential.id
             val displayName = googleIdTokenCredential.displayName ?: email.substringBefore("@")
             val photoUrl = googleIdTokenCredential.profilePictureUri?.toString().orEmpty()
+            Log.d(GOOGLE_AUTH_TAG, "Google sign-in success: $email")
             Result.success(Triple(email, displayName, photoUrl))
         } else {
+            Log.e(GOOGLE_AUTH_TAG, "Unsupported credential type: ${credential.type}")
             Result.failure(Exception("Unsupported credential type"))
         }
+    } catch (e: GetCredentialException) {
+        Log.e(
+            GOOGLE_AUTH_TAG,
+            "GetCredentialException (${e::class.java.simpleName}): ${e.message}",
+            e
+        )
+        Result.failure(
+            Exception("${e::class.java.simpleName}: ${e.message ?: "No credentials available"}", e)
+        )
     } catch (e: Exception) {
+        Log.e(
+            GOOGLE_AUTH_TAG,
+            "Sign-in failed (${e::class.java.simpleName}): ${e.message}",
+            e
+        )
         Result.failure(e)
     }
 }
