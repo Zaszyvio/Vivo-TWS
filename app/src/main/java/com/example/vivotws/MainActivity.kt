@@ -1001,7 +1001,11 @@ private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<Stri
     }
 
     fun buildSignInWithGoogleRequest(): GetCredentialRequest {
-        val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(WEB_CLIENT_ID).build()
+        val signInWithGoogleOption =
+            com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+                .Builder(WEB_CLIENT_ID)
+                .build()
+
         return GetCredentialRequest.Builder()
             .addCredentialOption(signInWithGoogleOption)
             .build()
@@ -1009,33 +1013,23 @@ private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<Stri
 
     val result = try {
         credentialManager.getCredential(request = buildGoogleIdRequest(), context = context)
-    } catch (e: NoCredentialException) {
+    } catch (e: Exception) {
+        val errText = e.message ?: e.toString()
         android.util.Log.w(
-            GOOGLE_AUTH_TAG,
-            "NoCredentialException on GetGoogleIdOption, retrying with GetSignInWithGoogleOption: ${e.message.orEmpty()}"
+            "VivoGoogleAuth",
+            "GetGoogleIdOption failed (${e.javaClass.simpleName}): $errText, retrying SignInWithGoogle"
         )
-        kotlinx.coroutines.delay(600L)
+        kotlinx.coroutines.delay(500L)
         try {
             credentialManager.getCredential(request = buildSignInWithGoogleRequest(), context = context)
         } catch (fallbackEx: Exception) {
+            val fallbackText = fallbackEx.message ?: fallbackEx.toString()
             android.util.Log.e(
-                GOOGLE_AUTH_TAG,
-                "Fallback SignInWithGoogle failed: ${fallbackEx.message.orEmpty()}"
+                "VivoGoogleAuth",
+                "GetSignInWithGoogleOption failed (${fallbackEx.javaClass.simpleName}): $fallbackText"
             )
-            return Result.failure(fallbackEx)
+            return Result.failure(Exception("$errText | Fallback: $fallbackText", fallbackEx))
         }
-    } catch (e: GetCredentialException) {
-        android.util.Log.e(
-            GOOGLE_AUTH_TAG,
-            "GetCredentialException: ${e.message.orEmpty()}"
-        )
-        return Result.failure(e)
-    } catch (e: Exception) {
-        android.util.Log.e(
-            GOOGLE_AUTH_TAG,
-            "Google sign-in error: ${e.message.orEmpty()}"
-        )
-        return Result.failure(e)
     }
 
     val credential = result.credential
@@ -1047,21 +1041,18 @@ private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<Stri
             val email = googleIdTokenCredential.id
             val displayName = googleIdTokenCredential.displayName ?: email.substringBefore("@")
             val photoUrl = googleIdTokenCredential.profilePictureUri?.toString().orEmpty()
-            android.util.Log.d(GOOGLE_AUTH_TAG, "Google sign-in success: $email")
+            android.util.Log.d("VivoGoogleAuth", "Google sign-in success: $email")
             Result.success(Triple(email, displayName, photoUrl))
         } catch (e: Exception) {
-            android.util.Log.e(
-                GOOGLE_AUTH_TAG,
-                "Failed to parse GoogleIdTokenCredential: ${e.message.orEmpty()}"
-            )
-            Result.failure(e)
+            val parseErr = e.message ?: e.toString()
+            android.util.Log.e("VivoGoogleAuth", "Parse GoogleIdTokenCredential failed: $parseErr")
+            Result.failure(Exception("Parse failed: $parseErr", e))
         }
     } else {
-        android.util.Log.e(GOOGLE_AUTH_TAG, "Unsupported credential type: ${credential.type}")
+        android.util.Log.e("VivoGoogleAuth", "Unsupported credential type: ${credential.type}")
         Result.failure(Exception("Unsupported credential type"))
     }
 }
-
 private fun fetchQrBitmap(targetUrl: String, onResult: (Bitmap?) -> Unit) {
     Thread {
         try {
