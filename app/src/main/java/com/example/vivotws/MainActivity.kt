@@ -1007,49 +1007,58 @@ private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<Stri
             .build()
     }
 
-    return try {
-        val result = try {
-            credentialManager.getCredential(request = buildGoogleIdRequest(), context = context)
-        } catch (e: NoCredentialException) {
-            Log.w(
-                GOOGLE_AUTH_TAG,
-                "NoCredentialException on GetGoogleIdOption, retrying with GetSignInWithGoogleOption",
-                e
-            )
-            delay(600L)
+    val result = try {
+        credentialManager.getCredential(request = buildGoogleIdRequest(), context = context)
+    } catch (e: NoCredentialException) {
+        android.util.Log.w(
+            GOOGLE_AUTH_TAG,
+            "NoCredentialException on GetGoogleIdOption, retrying with GetSignInWithGoogleOption: ${e.message.orEmpty()}"
+        )
+        kotlinx.coroutines.delay(600L)
+        try {
             credentialManager.getCredential(request = buildSignInWithGoogleRequest(), context = context)
+        } catch (fallbackEx: Exception) {
+            android.util.Log.e(
+                GOOGLE_AUTH_TAG,
+                "Fallback SignInWithGoogle failed: ${fallbackEx.message.orEmpty()}"
+            )
+            return Result.failure(fallbackEx)
         }
+    } catch (e: GetCredentialException) {
+        android.util.Log.e(
+            GOOGLE_AUTH_TAG,
+            "GetCredentialException: ${e.message.orEmpty()}"
+        )
+        return Result.failure(e)
+    } catch (e: Exception) {
+        android.util.Log.e(
+            GOOGLE_AUTH_TAG,
+            "Google sign-in error: ${e.message.orEmpty()}"
+        )
+        return Result.failure(e)
+    }
 
-        val credential = result.credential
-        if (credential is CustomCredential &&
-            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-        ) {
+    val credential = result.credential
+    return if (credential is CustomCredential &&
+        credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+    ) {
+        try {
             val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
             val email = googleIdTokenCredential.id
             val displayName = googleIdTokenCredential.displayName ?: email.substringBefore("@")
             val photoUrl = googleIdTokenCredential.profilePictureUri?.toString().orEmpty()
-            Log.d(GOOGLE_AUTH_TAG, "Google sign-in success: $email")
+            android.util.Log.d(GOOGLE_AUTH_TAG, "Google sign-in success: $email")
             Result.success(Triple(email, displayName, photoUrl))
-        } else {
-            Log.e(GOOGLE_AUTH_TAG, "Unsupported credential type: ${credential.type}")
-            Result.failure(Exception("Unsupported credential type"))
+        } catch (e: Exception) {
+            android.util.Log.e(
+                GOOGLE_AUTH_TAG,
+                "Failed to parse GoogleIdTokenCredential: ${e.message.orEmpty()}"
+            )
+            Result.failure(e)
         }
-    } catch (e: GetCredentialException) {
-        Log.e(
-            GOOGLE_AUTH_TAG,
-            "GetCredentialException (${e::class.java.simpleName}): ${e.message}",
-            e
-        )
-        Result.failure(
-            Exception("${e::class.java.simpleName}: ${e.message ?: "No credentials available"}", e)
-        )
-    } catch (e: Exception) {
-        Log.e(
-            GOOGLE_AUTH_TAG,
-            "Sign-in failed (${e::class.java.simpleName}): ${e.message}",
-            e
-        )
-        Result.failure(e)
+    } else {
+        android.util.Log.e(GOOGLE_AUTH_TAG, "Unsupported credential type: ${credential.type}")
+        Result.failure(Exception("Unsupported credential type"))
     }
 }
 
