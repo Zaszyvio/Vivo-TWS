@@ -4049,6 +4049,13 @@ fun VivoLiquidGlassApp(
                             if (googleLoggedIn) showLoginDialog = false
                         },
                         onConfirm = {
+                            onConfirm = {
+    if (draftEmail.isBlank()) {
+        Toast.makeText(context, "请先点击 Continue with Google 登录", Toast.LENGTH_SHORT).show()
+    } else {
+        applyGoogleSignIn(draftEmail, draftName, draftStore, draftRole)
+    }
+}
                             applyGoogleSignIn(draftEmail, draftName, draftStore, draftRole)
                         }
                     ) {
@@ -4080,13 +4087,6 @@ fun VivoLiquidGlassApp(
                                     }
                                 }
                             }
-                            LiquidInput(
-                                value = draftEmail,
-                                onValueChange = { draftEmail = it },
-                                placeholder = ui.googleEmailPlaceholder,
-                                palette = palette,
-                                fontScale = fontScale
-                            )
                             LiquidInput(
                                 value = draftName,
                                 onValueChange = { draftName = it },
