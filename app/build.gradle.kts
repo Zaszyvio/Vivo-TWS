@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.vivotws"
         minSdk = 26
         targetSdk = 35
-        versionCode = 25
-        versionName = "v1.14.4"
+        versionCode = 26
+        versionName = "v1.14.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
