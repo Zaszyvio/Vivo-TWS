@@ -4038,111 +4038,109 @@ fun VivoLiquidGlassApp(
                     val loginScope = rememberCoroutineScope()
                     var isSigningIn by remember { mutableStateOf(false) }
 
-                    FrostedGlassModal(
-                        title = ui.googleLoginTitle,
+             FrostedGlassModal(
+                title = ui.googleLoginTitle,
+                palette = palette,
+                glassOpacity = glassOpacity,
+                fontScale = fontScale,
+                dropletStrength = dropletStrength,
+                confirmText = ui.googleSignInBtn,
+                onDismiss = {
+                    if (googleLoggedIn) showLoginDialog = false
+                },
+                onConfirm = {
+                    if (draftEmail.isBlank()) {
+                        Toast.makeText(context, "请先点击 Continue with Google 登录", Toast.LENGTH_SHORT).show()
+                    } else {
+                        applyGoogleSignIn(draftEmail, draftName, draftStore, draftRole)
+                    }
+                }
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = ui.googleLoginDesc,
+                        fontSize = (12 * fontScale).sp,
+                        color = palette.muted
+                    )
+                    GlassActionButton(
+                        text = if (isSigningIn) "Connecting Google..." else "G  Continue with Google",
                         palette = palette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
-                        dropletStrength = dropletStrength,
-                        confirmText = ui.googleSignInBtn,
-                        onDismiss = {
-                            if (googleLoggedIn) showLoginDialog = false
-                        },
-                       onConfirm = {
-                            if (draftEmail.isBlank()) {
-                                Toast.makeText(context, "请先点击 Continue with Google 登录", Toast.LENGTH_SHORT).show()
-                            } else {
-                                applyGoogleSignIn(draftEmail, draftName, draftStore, draftRole)
-                            }
-                        }
-                            applyGoogleSignIn(draftEmail, draftName, draftStore, draftRole)
+                        sheenStrength = dropletStrength,
+                        emphasized = true,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = ui.googleLoginDesc,
-                                fontSize = (12 * fontScale).sp,
-                                color = palette.muted
-                            )
-                            GlassActionButton(
-                                text = if (isSigningIn) "Connecting Google..." else "G  Continue with Google",
-                                palette = palette,
-                                glassOpacity = glassOpacity,
-                                fontScale = fontScale,
-                                sheenStrength = dropletStrength,
-                                emphasized = true,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                if (!isSigningIn) {
-                                    isSigningIn = true
-                                    loginScope.launch {
-                                        val res = launchRealGoogleSignIn(context)
-                                        isSigningIn = false
-                                        res.onSuccess { (realEmail, realName, _) ->
-                                            applyGoogleSignIn(realEmail, realName, draftStore, draftRole)
-                                        }.onFailure { err ->
-                                            Toast.makeText(context, "Google 登录失败: ${err.message}", Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                }
-                            }
-                            LiquidInput(
-                                value = draftName,
-                                onValueChange = { draftName = it },
-                                placeholder = ui.googleNamePlaceholder,
-                                palette = palette,
-                                fontScale = fontScale
-                            )
-                            Text(
-                                text = ui.selectStoreLabel,
-                                fontSize = (12.5 * fontScale).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.text
-                            )
-                            ALLOWED_STORES.forEach { st ->
-                                val selected = draftStore.id == st.id
-                                val isLocked = lockedManagerStores[st.id] == true
-                                GlassActionButton(
-                                    text = if (isLocked) "${st.displayName} [店长已锁定]" else st.displayName,
-                                    palette = palette,
-                                    glassOpacity = glassOpacity,
-                                    fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
-                                    sheenStrength = dropletStrength,
-                                    emphasized = selected,
-                                    compact = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    draftStore = st
-                                }
-                            }
-                            Text(
-                                text = ui.selectRoleLabel,
-                                fontSize = (12.5 * fontScale).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.text
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf(UserRole.MANAGER, UserRole.STAFF).forEach { roleItem ->
-                                    GlassActionButton(
-                                        text = roleItem.label(lang),
-                                        palette = palette,
-                                        glassOpacity = glassOpacity,
-                                        fontScale = fontScale,
-                                        sheenStrength = dropletStrength,
-                                        emphasized = draftRole == roleItem,
-                                        compact = true,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        draftRole = roleItem
-                                    }
+                        if (!isSigningIn) {
+                            isSigningIn = true
+                            loginScope.launch {
+                                val res = launchRealGoogleSignIn(context)
+                                isSigningIn = false
+                                res.onSuccess { (realEmail, realName, _) ->
+                                    applyGoogleSignIn(realEmail, realName, draftStore, draftRole)
+                                }.onFailure { err ->
+                                    Toast.makeText(context, "Google 登录失败: ${err.message}", Toast.LENGTH_LONG).show()
                                 }
                             }
                         }
                     }
+                    LiquidInput(
+                        value = draftName,
+                        onValueChange = { draftName = it },
+                        placeholder = ui.googleNamePlaceholder,
+                        palette = palette,
+                        fontScale = fontScale
+                    )
+                    Text(
+                        text = ui.selectStoreLabel,
+                        fontSize = (12.5 * fontScale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.text
+                    )
+                    ALLOWED_STORES.forEach { st ->
+                        val selected = draftStore.id == st.id
+                        val isLocked = lockedManagerStores[st.id] == true
+                        GlassActionButton(
+                            text = if (isLocked) "${st.displayName} [店长已锁定]" else st.displayName,
+                            palette = palette,
+                            glassOpacity = glassOpacity,
+                            fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
+                            sheenStrength = dropletStrength,
+                            emphasized = selected,
+                            compact = true,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            draftStore = st
+                        }
+                    }
+                    Text(
+                        text = ui.selectRoleLabel,
+                        fontSize = (12.5 * fontScale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.text
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(UserRole.MANAGER, UserRole.STAFF).forEach { roleItem ->
+                            GlassActionButton(
+                                text = roleItem.label(lang),
+                                palette = palette,
+                                glassOpacity = glassOpacity,
+                                fontScale = fontScale,
+                                sheenStrength = dropletStrength,
+                                emphasized = draftRole == roleItem,
+                                compact = true,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                draftRole = roleItem
+                            }
+                        }
+                    }
                 }
-
+            }
+        }
                 if (showAdminPasswordDialog) {
                     FrostedGlassModal(
                         title = "管理员密码验证",
