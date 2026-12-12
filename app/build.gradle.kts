@@ -3,6 +3,11 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val storeFilePath = System.getenv("ANDROID_KEYSTORE_PATH")
+val storePasswordVal = System.getenv("ANDROID_STORE_PASSWORD")
+val keyAliasVal = System.getenv("ANDROID_KEY_ALIAS")
+val keyPasswordVal = System.getenv("ANDROID_KEY_PASSWORD")
+
 android {
     namespace = "com.example.vivotws"
     compileSdk = 35
@@ -17,6 +22,21 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (!storeFilePath.isNullOrBlank() &&
+            !storePasswordVal.isNullOrBlank() &&
+            !keyAliasVal.isNullOrBlank() &&
+            !keyPasswordVal.isNullOrBlank()
+        ) {
+            create("ciKeystore") {
+                storeFile = file(storeFilePath)
+                storePassword = storePasswordVal
+                keyAlias = keyAliasVal
+                keyPassword = keyPasswordVal
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -27,6 +47,9 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            signingConfigs.findByName("ciKeystore")?.let {
+                signingConfig = it
+            }
         }
     }
 
