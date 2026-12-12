@@ -989,13 +989,18 @@ fun startInAppSilentDownload(
 ) {
     Thread {
         try {
-            val updateDir = File(context.cacheDir, "updates").apply { if (!exists()) mkdirs() }
+            val updateDir = File(context.cacheDir, "updates").apply {
+                if (exists()) {
+                    listFiles()?.forEach { it.deleteRecursively() }
+                } else {
+                    mkdirs()
+                }
+            }
             val apkFile = File(updateDir, "vivo_update_latest.apk")
-            if (apkFile.exists()) apkFile.delete()
 
             val conn = (URL("${sanitizeApkUrl(apkUrl)}?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 12000
-                readTimeout = 20000
+                connectTimeout = 15000
+                readTimeout = 25000
                 instanceFollowRedirects = true
             }
             val code = conn.responseCode
@@ -1004,6 +1009,7 @@ fun startInAppSilentDownload(
                 Handler(Looper.getMainLooper()).post { onDone(false, "HTTP $code") }
                 return@Thread
             }
+
             val totalBytes = conn.contentLengthLong
             var downloaded = 0L
             BufferedInputStream(conn.inputStream).use { input ->
@@ -1017,10 +1023,55 @@ fun startInAppSilentDownload(
                         if (totalBytes > 0L) {
                             val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
                             Handler(Looper.getMainLooper()).post { onProgress(pct) }
+                        } else {
+                            val approxPct = ((downloaded / (1024L * 1024L)).coerceAtMost(15L) * 6).toInt().coerceIn(1, 95)
+                            Handler(Looper.getMainLooper()).post { onProgress(approxPct) }
                         }
                     }
+                    output.flush()
                 }
             }
+            conn.disconnect()
+
+            if (!apkFile.exists() || apkFile.length() < 1024L * 100L) {
+                Handler(Looper.getMainLooper()).post {
+                    onDone(false, "下载的安装包不完整")
+                }
+                return@Thread
+            }
+
+            Handler(Looper.getMainLooper()).post {
+                onProgress(100)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                    onDone(false, "NEED_PERMISSION")
+                    val permIntent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}")
+                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                    context.startActivity(permIntent)
+                    return@post
+                }
+
+                val contentUri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    apkFile
+                )
+                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(contentUri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(installIntent)
+                onDone(true, null)
+            }
+        } catch (e: Exception) {
+            Handler(Looper.getMainLooper()).post {
+                onDone(false, e.message ?: "Update failed")
+            }
+        }
+    }.start()
+}
             conn.disconnect()
             Handler(Looper.getMainLooper()).post {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
