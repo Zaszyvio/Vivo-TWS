@@ -1,6 +1,6 @@
 {
-  "versionCode": 26,
-  "versionName": "v1.14.5",
+  "versionCode": 27,
+  "versionName": "v1.14.6",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "1. 移除手动输入邮箱框，统一通过 Continue with Google 登录\n2. 增加未登录点击确认时的提示保护\n3. 修复登录弹窗编译语法与引用问题"
+  "notes": "• v1.14.6:\n  - 修复配件页出不到配件的问题（支持多字段识别与即时刷新）\n  - 加快 Google Sheets 拉取与推送刷新速度\n  - 登录页不再写死默认名字，随当前账号动态读取\n  - 添加 Sign Out 与 Delete Account 按钮\n  - 更新日志补充以往版本记录\n  - 门店与账号登录跟随 Liquid Glass 运行\n  - 背景遮暗 0% 时仍保持字体清晰可读\n  - 调节滑块改为 ._____.______. 分段样式\n  - 顶部硬切边改为渐变模糊/羽化过渡\n  - 底部导航栏胶囊完整显示不裁切"
 }
