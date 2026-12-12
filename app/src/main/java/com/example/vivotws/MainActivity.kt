@@ -1072,31 +1072,6 @@ fun startInAppSilentDownload(
         }
     }.start()
 }
-            conn.disconnect()
-            Handler(Looper.getMainLooper()).post {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-                    onDone(false, "NEED_PERMISSION")
-                    val permIntent = Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}")
-                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                    context.startActivity(permIntent)
-                    return@post
-                }
-                val contentUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
-                val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(contentUri, "application/vnd.android.package-archive")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(installIntent)
-                onDone(true, null)
-            }
-        } catch (e: Exception) {
-            Handler(Looper.getMainLooper()).post { onDone(false, e.message ?: "Update failed") }
-        }
-    }.start()
-}
 
 private const val GOOGLE_AUTH_TAG = "VivoGoogleAuth"
 
