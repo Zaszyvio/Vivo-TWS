@@ -47,19 +47,18 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: ./gradlew :app:assembleDebug --no-configuration-cache
 
-      - name: Copy APK to repository root
+      - name: Copy APK and print SHA1
         run: |
           APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
           cp "$APK_PATH" vivo-store-latest.apk
+          echo "=== APK Signing Certificate ==="
+          keytool -printcert -jarfile vivo-store-latest.apk | grep -E "Owner:|Issuer:|SHA1:|SHA256:" || true
 
       - name: Commit and push updated APK
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          cp "$APK_PATH" /tmp/vivo-store-latest.apk
-          rm -f vivo-store-latest.apk
-          git checkout -- .
+          cp vivo-store-latest.apk /tmp/vivo-store-latest.apk
           git fetch origin main
           git checkout -B main origin/main
           git reset --hard origin/main
@@ -67,6 +66,8 @@ jobs:
           git add vivo-store-latest.apk
           if ! git diff --staged --quiet; then
             git commit -m "chore: auto update vivo-store-latest.apk"
+            git pull --rebase origin main || true
             git push origin main
+          else
+            echo "No changes to vivo-store-latest.apk"
           fi
-          keytool -printcert -jarfile vivo-store-latest.apk | grep -i "sha1:" || true
