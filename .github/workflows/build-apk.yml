@@ -69,4 +69,4 @@ jobs:
             git commit -m "chore: auto update vivo-store-latest.apk"
             git push origin main
           fi
-          keytool -printcert -jarfile vivo-store-latest.apk | grep -i "sha1:"
+          keytool -printcert -jarfile vivo-store-latest.apk | grep -i "sha1:" || true
