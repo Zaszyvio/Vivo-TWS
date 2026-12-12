@@ -39,6 +39,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -71,7 +72,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -92,7 +92,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -109,6 +113,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -136,14 +141,40 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 26
-private const val LOCAL_VERSION_NAME = "v1.14.5"
+private const val LOCAL_VERSION_CODE = 27
+private const val LOCAL_VERSION_NAME = "v1.14.6"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk"
 private const val DEFAULT_SCRIPT_URL =
     "https://script.google.com/macros/s/AKfycbzm0PSWzj1I8WopXx026Ttcv1ZZUVKJnbrX4hxxuYOXLpltMjv78iKwNiaKPVprmVZg/exec"
+
+private const val HISTORICAL_CHANGELOG = """
+• v1.14.6 (Current):
+  - 修复配件页出不到配件的问题（支持多字段识别与即时刷新）
+  - 加快 Google Sheets 拉取与推送刷新速度
+  - 登录页不再写死默认名字，随当前账号动态读取
+  - 添加 Sign Out 与 Delete Account 按钮
+  - 更新日志补充以往版本记录
+  - 门店与账号登录跟随 Liquid Glass 运行
+  - 背景遮暗 0% 时仍保持字体清晰可读
+  - 调节滑块改为 ._____.______. 分段样式
+  - 顶部硬切边改为渐变模糊/羽化过渡
+  - 底部导航栏胶囊完整显示不裁切
+
+• v1.14.5:
+  - 对齐 APK 签名 SHA-1 与 Google Cloud OAuth 配置
+  - 完善应用内直接下载与 FileProvider 安装调起
+
+• v1.14.0:
+  - 新增多门店切换、店长唯一锁定及管理员密码解锁
+  - 支持一键排班、周报文本复制与 PNG 图片生成分享
+
+• v1.13.0:
+  - 引入 Liquid Glass 液态玻璃视觉、自定义壁纸与调节滑块
+  - 拆分手机库存与配件库存，接入 Google Sheets 云端同步与崩溃日志
+"""
 
 private val WEEK_SHORT_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
@@ -200,6 +231,28 @@ private fun glassModeLabel(opacity: Float, lang: String): String {
 
 private fun findStoreById(id: String?): StoreBranch =
     ALLOWED_STORES.firstOrNull { it.id == id } ?: ALLOWED_STORES.first()
+
+private fun readableTextStyle(
+    baseSizeSp: Float,
+    color: Color,
+    fontWeight: FontWeight = FontWeight.Normal,
+    hasCustomBg: Boolean,
+    dimAlpha: Float,
+    isDark: Boolean
+): TextStyle {
+    val needShadow = hasCustomBg && dimAlpha < 0.35f
+    val shadowColor = if (isDark) Color.Black.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.78f)
+    return TextStyle(
+        fontSize = baseSizeSp.sp,
+        fontWeight = fontWeight,
+        color = color,
+        shadow = if (needShadow) {
+            Shadow(color = shadowColor, offset = Offset(0f, 1.5f), blurRadius = 4f)
+        } else {
+            null
+        }
+    )
+}
 
 private data class UiStrings(
     val tabRoster: String,
@@ -294,6 +347,8 @@ private data class UiStrings(
     val selectRoleLabel: String,
     val googleSignInBtn: String,
     val switchAccountBtn: String,
+    val signOutBtn: String,
+    val deleteAccountBtn: String,
     val staffReadOnlyHint: String
 )
 
@@ -354,8 +409,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         sheetSyncTitle = "Google Sheet Sync",
         sheetPlaceholder = "Apps Script Web App URL",
         saveBtn = "Save",
-        pullCloudBtn = "Pull Sheet",
-        pullingBtn = "Pulling...",
+        pullCloudBtn = "Refresh Sheet",
+        pullingBtn = "Refreshing...",
         pushCloudBtn = "Push Sheet",
         checkUpdateBtn = "Check Update",
         releaseNotesBtn = "Release Notes",
@@ -391,6 +446,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         selectRoleLabel = "Role",
         googleSignInBtn = "Enter",
         switchAccountBtn = "Store / Role",
+        signOutBtn = "Sign Out",
+        deleteAccountBtn = "Delete Account",
         staffReadOnlyHint = "Staff mode: view only."
     )
     "ms" -> UiStrings(
@@ -449,8 +506,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         sheetSyncTitle = "Segerak Google Sheet",
         sheetPlaceholder = "URL Apps Script",
         saveBtn = "Simpan",
-        pullCloudBtn = "Tarik Sheet",
-        pullingBtn = "Menarik...",
+        pullCloudBtn = "Segar Semula",
+        pullingBtn = "Menyegarkan...",
         pushCloudBtn = "Hantar Sheet",
         checkUpdateBtn = "Semak Kemas Kini",
         releaseNotesBtn = "Nota Versi",
@@ -486,6 +543,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         selectRoleLabel = "Peranan",
         googleSignInBtn = "Masuk",
         switchAccountBtn = "Kedai / Peranan",
+        signOutBtn = "Log Keluar",
+        deleteAccountBtn = "Padam Akaun",
         staffReadOnlyHint = "Mod staf: lihat sahaja."
     )
     else -> UiStrings(
@@ -544,8 +603,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         sheetSyncTitle = "Google Sheet 同步",
         sheetPlaceholder = "Apps Script Web App URL",
         saveBtn = "保存",
-        pullCloudBtn = "拉取表格",
-        pullingBtn = "拉取中...",
+        pullCloudBtn = "立即刷新表格",
+        pullingBtn = "刷新中...",
         pushCloudBtn = "推送表格",
         checkUpdateBtn = "检查更新",
         releaseNotesBtn = "更新日志",
@@ -581,6 +640,8 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         selectRoleLabel = "选择身份",
         googleSignInBtn = "进入系统",
         switchAccountBtn = "切换门店/身份",
+        signOutBtn = "Sign Out",
+        deleteAccountBtn = "Delete Account",
         staffReadOnlyHint = "店员模式：仅可查看排班与更新库存。"
     )
 }
@@ -678,11 +739,13 @@ private data class DayRosterSummary(
     val offDay: List<String>
 )
 
-private fun isAccessoryItem(category: String, model: String): Boolean {
+private fun isAccessoryItem(category: String, model: String, itemType: String = ""): Boolean {
     val c = category.trim().lowercase(Locale.ROOT)
     val m = model.trim().lowercase(Locale.ROOT)
-    if (c == "accessory" || c == "accessories" || c == "acc" || c == "ass" || c == "配件") return true
-    return Regex("""\b(tws|buds|earbud|earphone|headset|watch|band|charger|adapter|cable|powerbank|case|cover|film|glass)\b|耳机|充电器|数据线|保护壳|钢化膜|手表""")
+    val t = itemType.trim().lowercase(Locale.ROOT)
+    if (c in setOf("accessory", "accessories", "acc", "ass", "配件", "daily sales-acc", "sales-acc")) return true
+    if (t in setOf("accessory", "accessories", "acc", "earphone", "charger", "cable", "case", "powerbank", "watch", "配件")) return true
+    return Regex("""\b(tws|buds|earbud|earphone|headset|watch|band|charger|adapter|cable|powerbank|case|cover|film|glass|acc)\b|耳机|充电器|数据线|保护壳|钢化膜|手表|配件""")
         .containsMatchIn(m)
 }
 
@@ -745,7 +808,8 @@ private fun loadStockList(
             if (model.isEmpty()) continue
             val color = obj.optString("color").trim().ifEmpty { "Standard" }
             val rawCat = obj.optString("category").trim()
-            val isAcc = forceAccessory || isAccessoryItem(rawCat, model)
+            val itemType = obj.optString("itemType").trim()
+            val isAcc = forceAccessory || isAccessoryItem(rawCat, model, itemType)
             val cat = if (isAcc) "Accessory" else normalizePhoneCategory(rawCat, model)
             result.add(
                 StoreStockItem(
@@ -755,7 +819,7 @@ private fun loadStockList(
                     category = cat,
                     stock = obj.optInt("stock", 0).coerceAtLeast(0),
                     sold = obj.optInt("sold", 0).coerceAtLeast(0),
-                    itemType = obj.optString("itemType").ifBlank { if (isAcc) "ACCESSORY" else "PHONE" }
+                    itemType = itemType.ifBlank { if (isAcc) "ACCESSORY" else "PHONE" }
                 )
             )
         }
@@ -892,8 +956,8 @@ private fun fetchRemoteUpdate(onResult: (RemoteUpdateInfo?, String?) -> Unit) {
     Thread {
         try {
             val conn = (URL("$VERSION_JSON_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 6000
+                readTimeout = 6000
                 requestMethod = "GET"
             }
             val code = conn.responseCode
@@ -908,7 +972,7 @@ private fun fetchRemoteUpdate(onResult: (RemoteUpdateInfo?, String?) -> Unit) {
                 versionCode = obj.optInt("versionCode", LOCAL_VERSION_CODE),
                 versionName = obj.optString("versionName", LOCAL_VERSION_NAME),
                 apkUrl = obj.optString("apkUrl", DEFAULT_APK_URL),
-                notes = obj.optString("notes", "")
+                notes = obj.optString("notes", HISTORICAL_CHANGELOG.trim())
             )
             Handler(Looper.getMainLooper()).post { onResult(info, null) }
         } catch (e: Exception) {
@@ -930,7 +994,7 @@ fun startInAppSilentDownload(
             if (apkFile.exists()) apkFile.delete()
 
             val conn = (URL("${sanitizeApkUrl(apkUrl)}?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15000
+                connectTimeout = 12000
                 readTimeout = 20000
                 instanceFollowRedirects = true
             }
@@ -1016,16 +1080,16 @@ private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<Stri
     } catch (e: Exception) {
         val errText = e.message ?: e.toString()
         android.util.Log.w(
-            "VivoGoogleAuth",
+            GOOGLE_AUTH_TAG,
             "GetGoogleIdOption failed (${e.javaClass.simpleName}): $errText, retrying SignInWithGoogle"
         )
-        kotlinx.coroutines.delay(500L)
+        kotlinx.coroutines.delay(250L)
         try {
             credentialManager.getCredential(request = buildSignInWithGoogleRequest(), context = context)
         } catch (fallbackEx: Exception) {
             val fallbackText = fallbackEx.message ?: fallbackEx.toString()
             android.util.Log.e(
-                "VivoGoogleAuth",
+                GOOGLE_AUTH_TAG,
                 "GetSignInWithGoogleOption failed (${fallbackEx.javaClass.simpleName}): $fallbackText"
             )
             return Result.failure(Exception("$errText | Fallback: $fallbackText", fallbackEx))
@@ -1041,26 +1105,36 @@ private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<Stri
             val email = googleIdTokenCredential.id
             val displayName = googleIdTokenCredential.displayName ?: email.substringBefore("@")
             val photoUrl = googleIdTokenCredential.profilePictureUri?.toString().orEmpty()
-            android.util.Log.d("VivoGoogleAuth", "Google sign-in success: $email")
+            android.util.Log.d(GOOGLE_AUTH_TAG, "Google sign-in success: $email")
             Result.success(Triple(email, displayName, photoUrl))
         } catch (e: Exception) {
             val parseErr = e.message ?: e.toString()
-            android.util.Log.e("VivoGoogleAuth", "Parse GoogleIdTokenCredential failed: $parseErr")
+            android.util.Log.e(GOOGLE_AUTH_TAG, "Parse GoogleIdTokenCredential failed: $parseErr")
             Result.failure(Exception("Parse failed: $parseErr", e))
         }
     } else {
-        android.util.Log.e("VivoGoogleAuth", "Unsupported credential type: ${credential.type}")
+        android.util.Log.e(GOOGLE_AUTH_TAG, "Unsupported credential type: ${credential.type}")
         Result.failure(Exception("Unsupported credential type"))
     }
 }
+
+private suspend fun clearGoogleCredentialState(context: Context) {
+    try {
+        val credentialManager = CredentialManager.create(context)
+        credentialManager.clearCredentialState(ClearCredentialStateRequest())
+    } catch (e: Exception) {
+        android.util.Log.w(GOOGLE_AUTH_TAG, "clearCredentialState warning: ${e.message}")
+    }
+}
+
 private fun fetchQrBitmap(targetUrl: String, onResult: (Bitmap?) -> Unit) {
     Thread {
         try {
             val encoded = URLEncoder.encode(sanitizeApkUrl(targetUrl), "UTF-8")
             val qrApi = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=$encoded"
             val conn = (URL(qrApi).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 6000
+                readTimeout = 6000
             }
             val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
             conn.disconnect()
@@ -1081,6 +1155,7 @@ private fun pushGoogleSheetData(
     Thread {
         try {
             val payload = JSONObject().apply {
+                put("action", "push")
                 put("storeId", store.id)
                 put("storeName", store.displayName)
                 val arr = JSONArray()
@@ -1095,6 +1170,7 @@ private fun pushGoogleSheetData(
                             put("color", p.color)
                             put("stock", p.stock)
                             put("sold", p.sold)
+                            put("itemType", "PHONE")
                         }
                     )
                 }
@@ -1109,6 +1185,7 @@ private fun pushGoogleSheetData(
                             put("color", a.color)
                             put("stock", a.stock)
                             put("sold", a.sold)
+                            put("itemType", a.itemType.ifBlank { "ACCESSORY" })
                         }
                     )
                 }
@@ -1117,9 +1194,10 @@ private fun pushGoogleSheetData(
 
             val conn = (URL(rawUrl.trim()).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 10000
-                readTimeout = 10000
+                connectTimeout = 7000
+                readTimeout = 7000
                 doOutput = true
+                instanceFollowRedirects = true
                 setRequestProperty("Content-Type", "text/plain; charset=utf-8")
             }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
@@ -1158,9 +1236,10 @@ private fun deleteGoogleSheetItem(
             }
             val conn = (URL(rawUrl.trim()).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 10000
-                readTimeout = 10000
+                connectTimeout = 7000
+                readTimeout = 7000
                 doOutput = true
+                instanceFollowRedirects = true
                 setRequestProperty("Content-Type", "text/plain; charset=utf-8")
             }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
@@ -1179,6 +1258,51 @@ private fun deleteGoogleSheetItem(
     }.start()
 }
 
+private fun parseStockArrayIntoLists(
+    list: JSONArray?,
+    forceAccHint: Boolean,
+    phones: MutableList<StoreStockItem>,
+    accs: MutableList<StoreStockItem>,
+    idPrefix: String
+) {
+    list ?: return
+    for (i in 0 until list.length()) {
+        val obj = list.optJSONObject(i) ?: continue
+        val model = obj.optString("model")
+            .ifBlank { obj.optString("Model") }
+            .ifBlank { obj.optString("name") }
+            .ifBlank { obj.optString("Name") }
+            .trim()
+        if (model.isEmpty()) continue
+        val color = obj.optString("color")
+            .ifBlank { obj.optString("Color") }
+            .trim()
+            .ifEmpty { "Standard" }
+        val rawCat = obj.optString("category")
+            .ifBlank { obj.optString("Category") }
+            .ifBlank { obj.optString("sheet") }
+            .ifBlank { obj.optString("Sheet") }
+            .trim()
+        val itemType = obj.optString("itemType")
+            .ifBlank { obj.optString("type") }
+            .ifBlank { obj.optString("Type") }
+            .trim()
+        val stock = obj.optInt("stock", obj.optInt("Stock", obj.optInt("qty", 0))).coerceAtLeast(0)
+        val sold = obj.optInt("sold", obj.optInt("Sold", 0)).coerceAtLeast(0)
+        val isAcc = forceAccHint || isAccessoryItem(rawCat, model, itemType)
+        val row = StoreStockItem(
+            id = "${idPrefix}_${i}_${model}_${color}",
+            model = model,
+            color = color,
+            category = if (isAcc) "Accessory" else normalizePhoneCategory(rawCat, model),
+            stock = stock,
+            sold = sold,
+            itemType = itemType.ifBlank { if (isAcc) "ACCESSORY" else "PHONE" }
+        )
+        if (isAcc) accs.add(row) else phones.add(row)
+    }
+}
+
 private fun pullGoogleSheetData(
     rawUrl: String,
     storeId: String,
@@ -1190,8 +1314,8 @@ private fun pullGoogleSheetData(
             val fullUrl = "$rawUrl${sep}action=pull&storeId=${URLEncoder.encode(storeId, "UTF-8")}&t=${System.currentTimeMillis()}"
             val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 10000
-                readTimeout = 10000
+                connectTimeout = 7000
+                readTimeout = 7000
                 instanceFollowRedirects = true
             }
             val code = conn.responseCode
@@ -1208,51 +1332,40 @@ private fun pullGoogleSheetData(
             val namesMap = mutableMapOf<Int, String>()
 
             val trimmed = body.trim()
-            val arr: JSONArray? = when {
-                trimmed.startsWith("[") -> JSONArray(trimmed)
+            when {
+                trimmed.startsWith("[") -> {
+                    parseStockArrayIntoLists(JSONArray(trimmed), false, phones, accs, "s")
+                }
                 trimmed.startsWith("{") -> {
                     val root = JSONObject(trimmed)
-                    root.optJSONArray("stocks") ?: root.optJSONArray("data")
-                }
-                else -> null
-            }
+                    val mainArr = root.optJSONArray("stocks")
+                        ?: root.optJSONArray("data")
+                        ?: root.optJSONArray("items")
+                    parseStockArrayIntoLists(mainArr, false, phones, accs, "s")
 
-            arr?.let { list ->
-                for (i in 0 until list.length()) {
-                    val obj = list.optJSONObject(i) ?: continue
-                    val model = obj.optString("model").ifBlank { obj.optString("Model") }.trim()
-                    if (model.isEmpty()) continue
-                    val color = obj.optString("color").ifBlank { obj.optString("Color") }.trim().ifEmpty { "Standard" }
-                    val rawCat = obj.optString("category").ifBlank { obj.optString("Category") }.trim()
-                    val stock = obj.optInt("stock", obj.optInt("Stock", 0)).coerceAtLeast(0)
-                    val sold = obj.optInt("sold", obj.optInt("Sold", 0)).coerceAtLeast(0)
-                    val isAcc = isAccessoryItem(rawCat, model)
-                    val row = StoreStockItem(
-                        id = "s_${i}_${model}_${color}",
-                        model = model,
-                        color = color,
-                        category = if (isAcc) "Accessory" else normalizePhoneCategory(rawCat, model),
-                        stock = stock,
-                        sold = sold,
-                        itemType = if (isAcc) "ACCESSORY" else "PHONE"
-                    )
-                    if (isAcc) accs.add(row) else phones.add(row)
-                }
-            }
+                    val accArr = root.optJSONArray("accessories")
+                        ?: root.optJSONArray("accessory")
+                        ?: root.optJSONArray("acc")
+                        ?: root.optJSONArray("accStocks")
+                    parseStockArrayIntoLists(accArr, true, phones, accs, "acc")
 
-            if (trimmed.startsWith("{")) {
-                val root = JSONObject(trimmed)
-                root.optJSONObject("shifts")?.let { sh ->
-                    val keys = sh.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        shiftsMap[k] = sh.optString(k)
+                    val phoneArr = root.optJSONArray("phones") ?: root.optJSONArray("phoneStocks")
+                    if (phoneArr != null && phones.isEmpty()) {
+                        parseStockArrayIntoLists(phoneArr, false, phones, accs, "ph")
                     }
-                }
-                root.optJSONArray("staffNames")?.let { sn ->
-                    for (i in 0 until minOf(4, sn.length())) {
-                        val v = sn.optString(i).trim()
-                        if (v.isNotEmpty()) namesMap[i] = v
+
+                    root.optJSONObject("shifts")?.let { sh ->
+                        val keys = sh.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            shiftsMap[k] = sh.optString(k)
+                        }
+                    }
+                    root.optJSONArray("staffNames")?.let { sn ->
+                        for (i in 0 until minOf(4, sn.length())) {
+                            val v = sn.optString(i).trim()
+                            if (v.isNotEmpty()) namesMap[i] = v
+                        }
                     }
                 }
             }
@@ -1362,10 +1475,10 @@ class MainActivity : ComponentActivity() {
                                     } else {
                                         onProgress("Downloading APK...")
                                     }
-                                    mainHandler.postDelayed(this, 800L)
+                                    mainHandler.postDelayed(this, 450L)
                                 }
                                 DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
-                                    mainHandler.postDelayed(this, 800L)
+                                    mainHandler.postDelayed(this, 450L)
                                 }
                                 DownloadManager.STATUS_SUCCESSFUL -> {
                                     stopDownloadPolling()
@@ -1379,17 +1492,17 @@ class MainActivity : ComponentActivity() {
                                     onDone(false, "下载失败 (原因: $reason)")
                                 }
                                 else -> {
-                                    mainHandler.postDelayed(this, 800L)
+                                    mainHandler.postDelayed(this, 450L)
                                 }
                             }
                         } else {
-                            mainHandler.postDelayed(this, 800L)
+                            mainHandler.postDelayed(this, 450L)
                         }
-                    } ?: mainHandler.postDelayed(this, 800L)
+                    } ?: mainHandler.postDelayed(this, 450L)
                 }
             }
             pollDownloadRunnable = checker
-            mainHandler.postDelayed(checker, 800L)
+            mainHandler.postDelayed(checker, 450L)
         } catch (e: Exception) {
             stopDownloadPolling()
             onDone(false, e.message ?: "Download error")
@@ -1447,7 +1560,7 @@ private fun Modifier.tapPressFeedback(
     if (!enabled) return@composed this
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 1.08f else 1f,
+        targetValue = if (pressed) 1.06f else 1f,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
         label = "cleanPressScale"
     )
@@ -1472,6 +1585,102 @@ private fun Modifier.tapPressFeedback(
 }
 
 @Composable
+private fun SegmentedDotSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    palette: LiquidPalette,
+    segments: Int = 2,
+    modifier: Modifier = Modifier
+) {
+    val start = valueRange.start
+    val end = valueRange.endInclusive
+    val span = (end - start).takeIf { it > 0f } ?: 1f
+    val fraction = ((value - start) / span).coerceIn(0f, 1f)
+    val activeColor = palette.accent
+    val trackColor = if (palette.isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.20f)
+    val dotColor = if (palette.isDark) Color.White.copy(alpha = 0.68f) else Color.Black.copy(alpha = 0.55f)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(34.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        val totalWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+        val thumbRadiusPx = with(LocalDensity.current) { 7.dp.toPx() }
+        val usableWidthPx = (totalWidthPx - thumbRadiusPx * 2f).coerceAtLeast(1f)
+
+        ComposeCanvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(start, end, span, totalWidthPx) {
+                    detectTapGestures { offset ->
+                        val nextFrac = ((offset.x - thumbRadiusPx) / usableWidthPx).coerceIn(0f, 1f)
+                        onValueChange(start + nextFrac * span)
+                        onValueChangeFinished()
+                    }
+                }
+                .pointerInput(start, end, span, totalWidthPx) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            val nextFrac = ((change.position.x - thumbRadiusPx) / usableWidthPx).coerceIn(0f, 1f)
+                            onValueChange(start + nextFrac * span)
+                        },
+                        onDragEnd = { onValueChangeFinished() },
+                        onDragCancel = { onValueChangeFinished() }
+                    )
+                }
+        ) {
+            val cy = size.height / 2f
+            val leftX = thumbRadiusPx
+            val rightX = size.width - thumbRadiusPx
+            val thumbX = leftX + fraction * (rightX - leftX)
+
+            drawLine(
+                color = trackColor,
+                start = Offset(leftX, cy),
+                end = Offset(rightX, cy),
+                strokeWidth = 2.5.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+
+            drawLine(
+                color = activeColor,
+                start = Offset(leftX, cy),
+                end = Offset(thumbX, cy),
+                strokeWidth = 3.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+
+            val safeSegments = segments.coerceAtLeast(1)
+            for (i in 0..safeSegments) {
+                val segFrac = i.toFloat() / safeSegments.toFloat()
+                val dotX = leftX + segFrac * (rightX - leftX)
+                drawCircle(
+                    color = if (dotX <= thumbX + 1f) activeColor else dotColor,
+                    radius = 3.2.dp.toPx(),
+                    center = Offset(dotX, cy)
+                )
+            }
+
+            drawCircle(
+                color = Color.White,
+                radius = thumbRadiusPx,
+                center = Offset(thumbX, cy)
+            )
+            drawCircle(
+                color = activeColor,
+                radius = thumbRadiusPx * 0.58f,
+                center = Offset(thumbX, cy)
+            )
+        }
+    }
+}
+
+@Composable
 private fun CleanGlassSurface(
     palette: LiquidPalette,
     glassOpacity: Float,
@@ -1493,8 +1702,8 @@ private fun CleanGlassSurface(
     } else {
         Color(0xFFFFFFFF).copy(alpha = fillAlpha)
     }
-    val borderAlpha = ((if (palette.isDark) 0.16f else 0.14f) * edgeHighlight.coerceIn(0.3f, 1.5f))
-        .coerceIn(0.06f, 0.42f)
+    val borderAlpha = ((if (palette.isDark) 0.18f else 0.15f) * edgeHighlight.coerceIn(0.3f, 1.5f))
+        .coerceIn(0.08f, 0.45f)
     val borderColor = if (palette.isDark) {
         Color.White.copy(alpha = borderAlpha)
     } else {
@@ -1533,13 +1742,13 @@ private fun FrostedGlassModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xB8000000))
+                .background(Color(0x88000000))
                 .padding(horizontal = 18.dp, vertical = 28.dp),
             contentAlignment = Alignment.Center
         ) {
             CleanGlassSurface(
                 palette = palette,
-                glassOpacity = (glassOpacity * 0.4f).coerceAtMost(0.35f),
+                glassOpacity = glassOpacity,
                 edgeHighlight = dropletStrength,
                 cornerRadiusDp = 24,
                 contentPaddingDp = 18,
@@ -1613,7 +1822,7 @@ private fun SlidingDropletSelectorRow(
     heightDp: Int = 36,
     cornerRadiusDp: Int = 14,
     capsuleRadiusDp: Int = 11,
-    distortTextOnSelect: Boolean = false,
+    maxThumbScale: Float = 1.12f,
     disabledIndices: Set<Int> = emptySet(),
     modifier: Modifier = Modifier
 ) {
@@ -1629,12 +1838,12 @@ private fun SlidingDropletSelectorRow(
 
     val thumbScale by animateFloatAsState(
         targetValue = when {
-            isDragging -> 1.18f
-            isPressed -> 1.15f
+            isDragging -> maxThumbScale
+            isPressed -> (maxThumbScale - 0.02f).coerceAtLeast(1.0f)
             else -> 1.0f
         },
         animationSpec = spring(
-            dampingRatio = 0.62f,
+            dampingRatio = 0.65f,
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "glassThumbPopScale"
@@ -1657,7 +1866,7 @@ private fun SlidingDropletSelectorRow(
                 if (palette.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
                 RoundedCornerShape(cornerRadiusDp.dp)
             )
-            .padding(2.dp)
+            .padding(3.dp)
     ) {
         val innerWidthPx = with(density) { maxWidth.toPx() }
         val stepPx = (innerWidthPx / count).coerceAtLeast(1f)
@@ -1718,7 +1927,8 @@ private fun SlidingDropletSelectorRow(
                 }
         ) {
             if (safeSelected !in disabledIndices || isDragging) {
-                val thumbWidthDp = with(density) { stepPx.toDp() }
+                val thumbWidthDp = with(density) { (stepPx * 0.96f).toDp() }
+                val thumbInsetPx = ((stepPx - with(density) { thumbWidthDp.toPx() }) * 0.5f).coerceAtLeast(0f)
                 val glassThumbFill = if (palette.isDark) {
                     Color.White.copy(alpha = (0.14f + glassOpacity * 0.10f).coerceIn(0.10f, 0.28f))
                 } else {
@@ -1731,12 +1941,12 @@ private fun SlidingDropletSelectorRow(
                 }
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(currentThumbPx.roundToInt(), 0) }
+                        .offset { IntOffset((currentThumbPx + thumbInsetPx).roundToInt(), 0) }
                         .width(thumbWidthDp)
                         .fillMaxHeight()
                         .graphicsLayer {
                             scaleX = thumbScale
-                            scaleY = thumbScale
+                            scaleY = (thumbScale * 0.96f).coerceAtLeast(0.95f)
                         }
                         .clip(RoundedCornerShape(capsuleRadiusDp.dp))
                         .background(glassThumbFill)
@@ -1823,8 +2033,8 @@ private fun GlassDropletBottomBar(
         glassOpacity = glassOpacity,
         edgeHighlight = dropletStrength,
         cornerRadiusDp = 30,
-        contentPaddingDp = 2,
-        modifier = modifier.height(60.dp)
+        contentPaddingDp = 3,
+        modifier = modifier.height(62.dp)
     ) {
         SlidingDropletSelectorRow(
             items = tabs,
@@ -1832,12 +2042,12 @@ private fun GlassDropletBottomBar(
             onSelect = onSelect,
             palette = palette,
             glassOpacity = glassOpacity,
-            fontScale = (fontScale * 1.1f).coerceIn(0.95f, 1.4f),
+            fontScale = (fontScale * 1.05f).coerceIn(0.92f, 1.3f),
             dropletStrength = dropletStrength,
             heightDp = 56,
-            cornerRadiusDp = 28,
-            capsuleRadiusDp = 25,
-            distortTextOnSelect = false,
+            cornerRadiusDp = 27,
+            capsuleRadiusDp = 24,
+            maxThumbScale = 1.04f,
             modifier = Modifier.fillMaxSize()
         )
     }
@@ -1948,6 +2158,7 @@ fun VivoLiquidGlassApp(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    val appScope = rememberCoroutineScope()
 
     var lastCrashLog by remember { mutableStateOf(prefs.getString(KEY_LAST_CRASH, "") ?: "") }
     var isDark by remember { mutableStateOf(prefs.getBoolean("is_dark", true)) }
@@ -1994,7 +2205,7 @@ fun VivoLiquidGlassApp(
     var googleLoggedIn by remember { mutableStateOf(prefs.getBoolean("google_logged_in", false)) }
     var showLoginDialog by remember { mutableStateOf(!googleLoggedIn) }
     var googleEmail by remember { mutableStateOf(prefs.getString("google_email", "") ?: "") }
-    var googleDisplayName by remember { mutableStateOf(prefs.getString("google_name", "Alvis") ?: "Alvis") }
+    var googleDisplayName by remember { mutableStateOf(prefs.getString("google_name", "") ?: "") }
     var currentStore by remember {
         mutableStateOf(findStoreById(prefs.getString("active_store_id", ALLOWED_STORES.first().id)))
     }
@@ -2010,6 +2221,7 @@ fun VivoLiquidGlassApp(
     var showAdminPasswordDialog by remember { mutableStateOf(false) }
     var adminPasswordInput by remember { mutableStateOf("") }
     var showAdminUnlockPage by remember { mutableStateOf(false) }
+    var showDeleteAccountConfirm by remember { mutableStateOf(false) }
 
     var currentTab by remember { mutableIntStateOf(0) }
     var stockPageMode by remember { mutableStateOf(StockPageMode.PHONES) }
@@ -2101,11 +2313,7 @@ fun VivoLiquidGlassApp(
 
     fun loadStoreSpaceData(storeId: String) {
         val p = storePrefix(storeId)
-        val defaultStaffs = if (storeId == "vivo_tws") {
-            listOf("Alvis", "Kabi", "Staff 2", "Staff 3")
-        } else {
-            listOf("Staff 1", "Staff 2", "Staff 3", "Staff 4")
-        }
+        val defaultStaffs = listOf("Staff 1", "Staff 2", "Staff 3", "Staff 4")
         for (i in 0..3) {
             staffNames[i] = prefs.getString("${p}staff_$i", defaultStaffs[i]) ?: defaultStaffs[i]
             customOffDays[i] = prefs.getInt("${p}custom_off_$i", (i * 2) % 7)
@@ -2124,7 +2332,7 @@ fun VivoLiquidGlassApp(
                 raw = prefs.getString("${p}phone_stocks_json", null) ?: prefs.getString("${p}stocks_json", null),
                 forceAccessory = false,
                 fallback = ::defaultPhoneStocks
-            ).filter { !isAccessoryItem(it.category, it.model) }
+            ).filter { !isAccessoryItem(it.category, it.model, it.itemType) }
         )
         accessoryStocks.clear()
         accessoryStocks.addAll(
@@ -2339,6 +2547,43 @@ fun VivoLiquidGlassApp(
         ).show()
     }
 
+    fun performSignOut() {
+        appScope.launch {
+            clearGoogleCredentialState(context)
+            googleLoggedIn = false
+            googleEmail = ""
+            googleDisplayName = ""
+            prefs.edit()
+                .putBoolean("google_logged_in", false)
+                .putString("google_email", "")
+                .putString("google_name", "")
+                .apply()
+            showLoginDialog = true
+            Toast.makeText(context, ui.signOutBtn, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun performDeleteAccount() {
+        appScope.launch {
+            clearGoogleCredentialState(context)
+            val targetStoreId = currentStore.id
+            if (lockedManagerEmails[targetStoreId]?.equals(googleEmail, ignoreCase = true) == true) {
+                setStoreManagerLock(targetStoreId, false, "")
+            }
+            googleLoggedIn = false
+            googleEmail = ""
+            googleDisplayName = ""
+            prefs.edit()
+                .putBoolean("google_logged_in", false)
+                .putString("google_email", "")
+                .putString("google_name", "")
+                .apply()
+            showDeleteAccountConfirm = false
+            showLoginDialog = true
+            Toast.makeText(context, ui.deleteAccountBtn, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun pullFromSheetNow() {
         if (isPullingFromSheet) return
         val targetUrl = sheetUrl.trim()
@@ -2356,7 +2601,7 @@ fun VivoLiquidGlassApp(
                 return@pullGoogleSheetData
             }
 
-            if (remotePhones != null) {
+            if (remotePhones != null && remotePhones.isNotEmpty()) {
                 phoneStocks.clear()
                 phoneStocks.addAll(remotePhones)
             }
@@ -2376,7 +2621,7 @@ fun VivoLiquidGlassApp(
 
             persistAll(pushCloud = false)
             stockSyncMsg = "${currentStore.shortTag}: ${phoneStocks.size}P / ${accessoryStocks.size}A"
-            Toast.makeText(context, "OK", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "OK (${accessoryStocks.size} 配件)", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -2581,6 +2826,7 @@ fun VivoLiquidGlassApp(
     }
 
     val isManager = currentRole == UserRole.MANAGER
+    val hasCustomBg = customBgBitmap != null
     val headerTitle = when (currentTab) {
         0 -> "${currentStore.displayName} · ${ui.tabRoster}"
         1 -> if (stockPageMode == StockPageMode.PHONES) {
@@ -2594,12 +2840,12 @@ fun VivoLiquidGlassApp(
     MaterialTheme(colorScheme = colorScheme) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = if (customBgBitmap != null) Color.Transparent else palette.pageBg
+            color = if (hasCustomBg) Color.Transparent else palette.pageBg
         ) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (customBgBitmap != null) Color.Transparent else palette.pageBg)
+                    .background(if (hasCustomBg) Color.Transparent else palette.pageBg)
             ) {
                 val screenWPx = with(LocalDensity.current) { maxWidth.toPx() }
                 val screenHPx = with(LocalDensity.current) { maxHeight.toPx() }
@@ -2635,9 +2881,28 @@ fun VivoLiquidGlassApp(
                         .fillMaxSize()
                         .statusBarsPadding()
                 ) {
+                    val topFadeBg = if (hasCustomBg) {
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = (bgDimAlpha + 0.28f).coerceIn(0.28f, 0.78f)),
+                                Color.Black.copy(alpha = (bgDimAlpha + 0.10f).coerceIn(0.10f, 0.50f)),
+                                Color.Transparent
+                            )
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                palette.pageBg,
+                                palette.pageBg.copy(alpha = 0.92f),
+                                Color.Transparent
+                            )
+                        )
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(topFadeBg)
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -2649,9 +2914,14 @@ fun VivoLiquidGlassApp(
                         ) {
                             Text(
                                 text = headerTitle,
-                                color = if (customBgBitmap != null) Color.White else palette.text,
-                                fontSize = (18.5 * fontScale).sp,
-                                fontWeight = FontWeight.Bold,
+                                style = readableTextStyle(
+                                    baseSizeSp = 18.5f * fontScale,
+                                    color = if (hasCustomBg) Color.White else palette.text,
+                                    fontWeight = FontWeight.Bold,
+                                    hasCustomBg = hasCustomBg,
+                                    dimAlpha = bgDimAlpha,
+                                    isDark = isDark
+                                ),
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -2659,8 +2929,14 @@ fun VivoLiquidGlassApp(
                             val lockBadge = if (isManager && lockedManagerStores[currentStore.id] == true) " [已锁定]" else ""
                             Text(
                                 text = "${currentRole.label(lang)}$lockBadge · ${if (googleEmail.isNotBlank()) googleEmail else "Guest"}",
-                                color = palette.accent,
-                                fontSize = (11 * fontScale).sp,
+                                style = readableTextStyle(
+                                    baseSizeSp = 11f * fontScale,
+                                    color = palette.accent,
+                                    fontWeight = FontWeight.Medium,
+                                    hasCustomBg = hasCustomBg,
+                                    dimAlpha = bgDimAlpha,
+                                    isDark = isDark
+                                ),
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -2717,7 +2993,7 @@ fun VivoLiquidGlassApp(
                             contentPadding = PaddingValues(
                                 start = 14.dp,
                                 end = 14.dp,
-                                top = 2.dp,
+                                top = 4.dp,
                                 bottom = 96.dp
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -3605,7 +3881,7 @@ fun VivoLiquidGlassApp(
                             } else {
                                 item(key = "settings_account_card") {
                                     GlassCard(palette, glassOpacity, dropletStrength) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text(
                                                 text = ui.googleLoginTitle,
                                                 fontSize = (15 * fontScale).sp,
@@ -3618,14 +3894,13 @@ fun VivoLiquidGlassApp(
                                                 color = palette.accent,
                                                 fontWeight = FontWeight.SemiBold
                                             )
-                                            if (googleEmail.isNotBlank()) {
+                                            if (googleEmail.isNotBlank() || googleDisplayName.isNotBlank()) {
                                                 Text(
-                                                    text = "$googleDisplayName ($googleEmail)",
+                                                    text = "${googleDisplayName.ifBlank { "Account" }} (${googleEmail.ifBlank { "-" }})",
                                                     fontSize = (12 * fontScale).sp,
                                                     color = palette.muted
                                                 )
                                             }
-                                            Spacer(Modifier.height(2.dp))
                                             GlassActionButton(
                                                 text = ui.switchAccountBtn,
                                                 palette = palette,
@@ -3637,6 +3912,35 @@ fun VivoLiquidGlassApp(
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 showLoginDialog = true
+                                            }
+                                            if (googleLoggedIn) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    GlassActionButton(
+                                                        text = ui.signOutBtn,
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
+                                                        sheenStrength = dropletStrength,
+                                                        compact = true,
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        performSignOut()
+                                                    }
+                                                    GlassActionButton(
+                                                        text = ui.deleteAccountBtn,
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
+                                                        sheenStrength = dropletStrength,
+                                                        compact = true,
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        showDeleteAccountConfirm = true
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -3651,6 +3955,28 @@ fun VivoLiquidGlassApp(
                                                 fontWeight = FontWeight.Bold,
                                                 color = palette.text
                                             )
+                                            val langIdx = when (lang) {
+                                                "en" -> 1
+                                                "ms" -> 2
+                                                else -> 0
+                                            }
+                                            SlidingDropletSelectorRow(
+                                                items = listOf("中文", "English", "BM"),
+                                                selectedIndex = langIdx,
+                                                onSelect = { idx ->
+                                                    lang = when (idx) {
+                                                        1 -> "en"
+                                                        2 -> "ms"
+                                                        else -> "zh"
+                                                    }
+                                                    persistAll(pushCloud = false)
+                                                },
+                                                palette = palette,
+                                                glassOpacity = glassOpacity,
+                                                fontScale = fontScale,
+                                                dropletStrength = dropletStrength,
+                                                heightDp = 34
+                                            )
                                             SlidingDropletSelectorRow(
                                                 items = listOf(ui.lightBtn, ui.darkBtn),
                                                 selectedIndex = if (isDark) 1 else 0,
@@ -3664,6 +3990,17 @@ fun VivoLiquidGlassApp(
                                                 dropletStrength = dropletStrength,
                                                 heightDp = 36
                                             )
+                                            GlassActionButton(
+                                                text = ui.openAdjustBtn,
+                                                palette = palette,
+                                                glassOpacity = glassOpacity,
+                                                fontScale = (fontScale * 0.92f).coerceAtLeast(0.8f),
+                                                sheenStrength = dropletStrength,
+                                                compact = true,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                showAdjustDialog = true
+                                            }
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -3760,11 +4097,13 @@ fun VivoLiquidGlassApp(
                                                             persistAll(pushCloud = false)
                                                         }
                                                     }
-                                                    Slider(
+                                                    SegmentedDotSlider(
                                                         value = bgScale,
                                                         onValueChange = { bgScale = it },
                                                         onValueChangeFinished = { persistAll(pushCloud = false) },
-                                                        valueRange = 0.5f..2.2f
+                                                        valueRange = 0.5f..2.2f,
+                                                        palette = palette,
+                                                        segments = 4
                                                     )
 
                                                     Text(
@@ -3772,11 +4111,13 @@ fun VivoLiquidGlassApp(
                                                         fontSize = (12 * fontScale).sp,
                                                         color = palette.text
                                                     )
-                                                    Slider(
+                                                    SegmentedDotSlider(
                                                         value = bgOffsetX,
                                                         onValueChange = { bgOffsetX = it },
                                                         onValueChangeFinished = { persistAll(pushCloud = false) },
-                                                        valueRange = -1f..1f
+                                                        valueRange = -1f..1f,
+                                                        palette = palette,
+                                                        segments = 4
                                                     )
 
                                                     Text(
@@ -3784,11 +4125,13 @@ fun VivoLiquidGlassApp(
                                                         fontSize = (12 * fontScale).sp,
                                                         color = palette.text
                                                     )
-                                                    Slider(
+                                                    SegmentedDotSlider(
                                                         value = bgOffsetY,
                                                         onValueChange = { bgOffsetY = it },
                                                         onValueChangeFinished = { persistAll(pushCloud = false) },
-                                                        valueRange = -1f..1f
+                                                        valueRange = -1f..1f,
+                                                        palette = palette,
+                                                        segments = 4
                                                     )
 
                                                     Text(
@@ -3796,42 +4139,15 @@ fun VivoLiquidGlassApp(
                                                         fontSize = (12 * fontScale).sp,
                                                         color = palette.text
                                                     )
-                                                    Slider(
+                                                    SegmentedDotSlider(
                                                         value = bgDimAlpha,
                                                         onValueChange = { bgDimAlpha = it },
                                                         onValueChangeFinished = { persistAll(pushCloud = false) },
-                                                        valueRange = 0f..0.85f
+                                                        valueRange = 0f..0.85f,
+                                                        palette = palette,
+                                                        segments = 4
                                                     )
                                                 }
-                                            }
-
-                                            val langOptions = listOf("zh" to "简体中文", "en" to "English", "ms" to "Bahasa Melayu")
-                                            val langIdx = langOptions.indexOfFirst { it.first == lang }.coerceAtLeast(0)
-                                            SlidingDropletSelectorRow(
-                                                items = langOptions.map { it.second },
-                                                selectedIndex = langIdx,
-                                                onSelect = { idx ->
-                                                    val code = langOptions[idx].first
-                                                    lang = code
-                                                    updateStatusText = String.format(getUiStrings(code).latestVersionFmt, LOCAL_VERSION_NAME)
-                                                    persistAll(pushCloud = false)
-                                                },
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                dropletStrength = dropletStrength,
-                                                heightDp = 36
-                                            )
-                                            GlassActionButton(
-                                                text = ui.openAdjustBtn,
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                sheenStrength = dropletStrength,
-                                                compact = true,
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                showAdjustDialog = true
                                             }
                                         }
                                     }
@@ -3842,23 +4158,19 @@ fun VivoLiquidGlassApp(
                                         GlassCard(palette, glassOpacity, dropletStrength) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Text(
-                                                    text = "${currentStore.displayName} · ${ui.staffTitle}",
+                                                    text = ui.staffTitle,
                                                     fontSize = (15 * fontScale).sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = palette.text
                                                 )
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    (0..3).forEach { idx ->
-                                                        Box(modifier = Modifier.weight(1f)) {
-                                                            LiquidInput(
-                                                                value = staffNames[idx] ?: "",
-                                                                onValueChange = { staffNames[idx] = it },
-                                                                placeholder = "Staff $idx",
-                                                                palette = palette,
-                                                                fontScale = fontScale
-                                                            )
-                                                        }
-                                                    }
+                                                for (i in 0..3) {
+                                                    LiquidInput(
+                                                        value = staffNames[i] ?: "",
+                                                        onValueChange = { staffNames[i] = it },
+                                                        placeholder = "Staff ${i + 1}",
+                                                        palette = palette,
+                                                        fontScale = fontScale
+                                                    )
                                                 }
                                                 GlassActionButton(
                                                     text = ui.saveStaff,
@@ -3867,6 +4179,7 @@ fun VivoLiquidGlassApp(
                                                     fontScale = fontScale,
                                                     sheenStrength = dropletStrength,
                                                     emphasized = true,
+                                                    compact = true,
                                                     modifier = Modifier.fillMaxWidth()
                                                 ) {
                                                     persistAll(pushCloud = false)
@@ -3921,6 +4234,7 @@ fun VivoLiquidGlassApp(
                                                         glassOpacity = glassOpacity,
                                                         fontScale = fontScale,
                                                         sheenStrength = dropletStrength,
+                                                        emphasized = true,
                                                         compact = true,
                                                         modifier = Modifier.weight(1f)
                                                     ) { pullFromSheetNow() }
@@ -4055,7 +4369,7 @@ fun VivoLiquidGlassApp(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .padding(horizontal = 18.dp, vertical = 12.dp)
                     ) {
                         GlassDropletBottomBar(
                             tabs = listOf(ui.tabRoster, ui.tabStock, ui.tabSettings),
@@ -4077,109 +4391,163 @@ fun VivoLiquidGlassApp(
                     val loginScope = rememberCoroutineScope()
                     var isSigningIn by remember { mutableStateOf(false) }
 
-             FrostedGlassModal(
-                title = ui.googleLoginTitle,
-                palette = palette,
-                glassOpacity = glassOpacity,
-                fontScale = fontScale,
-                dropletStrength = dropletStrength,
-                confirmText = ui.googleSignInBtn,
-                onDismiss = {
-                    if (googleLoggedIn) showLoginDialog = false
-                },
-                onConfirm = {
-                    if (draftEmail.isBlank()) {
-                        Toast.makeText(context, "请先点击 Continue with Google 登录", Toast.LENGTH_SHORT).show()
-                    } else {
-                        applyGoogleSignIn(draftEmail, draftName, draftStore, draftRole)
-                    }
-                }
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = ui.googleLoginDesc,
-                        fontSize = (12 * fontScale).sp,
-                        color = palette.muted
-                    )
-                    GlassActionButton(
-                        text = if (isSigningIn) "Connecting Google..." else "G  Continue with Google",
+                    FrostedGlassModal(
+                        title = ui.googleLoginTitle,
                         palette = palette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
-                        sheenStrength = dropletStrength,
-                        emphasized = true,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (!isSigningIn) {
-                            isSigningIn = true
-                            loginScope.launch {
-                                val res = launchRealGoogleSignIn(context)
-                                isSigningIn = false
-                                res.onSuccess { (realEmail, realName, _) ->
-                                    applyGoogleSignIn(realEmail, realName, draftStore, draftRole)
-                                }.onFailure { err ->
-                                    Toast.makeText(context, "Google 登录失败: ${err.message}", Toast.LENGTH_LONG).show()
-                                }
+                        dropletStrength = dropletStrength,
+                        confirmText = ui.googleSignInBtn,
+                        onDismiss = {
+                            if (googleLoggedIn) showLoginDialog = false
+                        },
+                        onConfirm = {
+                            if (draftEmail.isBlank()) {
+                                Toast.makeText(context, "请先点击 Continue with Google 登录", Toast.LENGTH_SHORT).show()
+                            } else {
+                                applyGoogleSignIn(draftEmail, draftName, draftStore, draftRole)
                             }
                         }
-                    }
-                    LiquidInput(
-                        value = draftName,
-                        onValueChange = { draftName = it },
-                        placeholder = ui.googleNamePlaceholder,
-                        palette = palette,
-                        fontScale = fontScale
-                    )
-                    Text(
-                        text = ui.selectStoreLabel,
-                        fontSize = (12.5 * fontScale).sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.text
-                    )
-                    ALLOWED_STORES.forEach { st ->
-                        val selected = draftStore.id == st.id
-                        val isLocked = lockedManagerStores[st.id] == true
-                        GlassActionButton(
-                            text = if (isLocked) "${st.displayName} [店长已锁定]" else st.displayName,
-                            palette = palette,
-                            glassOpacity = glassOpacity,
-                            fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
-                            sheenStrength = dropletStrength,
-                            emphasized = selected,
-                            compact = true,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            draftStore = st
-                        }
-                    }
-                    Text(
-                        text = ui.selectRoleLabel,
-                        fontSize = (12.5 * fontScale).sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.text
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(UserRole.MANAGER, UserRole.STAFF).forEach { roleItem ->
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = ui.googleLoginDesc,
+                                fontSize = (12 * fontScale).sp,
+                                color = palette.muted
+                            )
                             GlassActionButton(
-                                text = roleItem.label(lang),
+                                text = if (isSigningIn) "Connecting Google..." else "G  Continue with Google",
                                 palette = palette,
                                 glassOpacity = glassOpacity,
                                 fontScale = fontScale,
                                 sheenStrength = dropletStrength,
-                                emphasized = draftRole == roleItem,
-                                compact = true,
-                                modifier = Modifier.weight(1f)
+                                emphasized = true,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                draftRole = roleItem
+                                if (!isSigningIn) {
+                                    isSigningIn = true
+                                    loginScope.launch {
+                                        val res = launchRealGoogleSignIn(context)
+                                        isSigningIn = false
+                                        res.onSuccess { (realEmail, realName, _) ->
+                                            draftEmail = realEmail
+                                            draftName = realName
+                                            applyGoogleSignIn(realEmail, realName, draftStore, draftRole)
+                                        }.onFailure { err ->
+                                            Toast.makeText(context, "Google 登录失败: ${err.message}", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
+                            }
+                            LiquidInput(
+                                value = draftName,
+                                onValueChange = { draftName = it },
+                                placeholder = ui.googleNamePlaceholder,
+                                palette = palette,
+                                fontScale = fontScale
+                            )
+                            Text(
+                                text = ui.selectStoreLabel,
+                                fontSize = (12.5 * fontScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.text
+                            )
+                            ALLOWED_STORES.forEach { st ->
+                                val selected = draftStore.id == st.id
+                                val isLocked = lockedManagerStores[st.id] == true
+                                GlassActionButton(
+                                    text = if (isLocked) "${st.displayName} [店长已锁定]" else st.displayName,
+                                    palette = palette,
+                                    glassOpacity = glassOpacity,
+                                    fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
+                                    sheenStrength = dropletStrength,
+                                    emphasized = selected,
+                                    compact = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    draftStore = st
+                                }
+                            }
+                            Text(
+                                text = ui.selectRoleLabel,
+                                fontSize = (12.5 * fontScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.text
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(UserRole.MANAGER, UserRole.STAFF).forEach { roleItem ->
+                                    GlassActionButton(
+                                        text = roleItem.label(lang),
+                                        palette = palette,
+                                        glassOpacity = glassOpacity,
+                                        fontScale = fontScale,
+                                        sheenStrength = dropletStrength,
+                                        emphasized = draftRole == roleItem,
+                                        compact = true,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        draftRole = roleItem
+                                    }
+                                }
+                            }
+                            if (googleLoggedIn) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    GlassActionButton(
+                                        text = ui.signOutBtn,
+                                        palette = palette,
+                                        glassOpacity = glassOpacity,
+                                        fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
+                                        sheenStrength = dropletStrength,
+                                        compact = true,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        showLoginDialog = false
+                                        performSignOut()
+                                    }
+                                    GlassActionButton(
+                                        text = ui.deleteAccountBtn,
+                                        palette = palette,
+                                        glassOpacity = glassOpacity,
+                                        fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
+                                        sheenStrength = dropletStrength,
+                                        compact = true,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        showDeleteAccountConfirm = true
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
-        }
+
+                if (showDeleteAccountConfirm) {
+                    FrostedGlassModal(
+                        title = ui.deleteAccountBtn,
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = ui.confirmBtn,
+                        onDismiss = { showDeleteAccountConfirm = false },
+                        onConfirm = { performDeleteAccount() },
+                        dismissText = ui.clearLabel,
+                        onDismissAction = { showDeleteAccountConfirm = false }
+                    ) {
+                        Text(
+                            text = "确认清除当前账号（${googleEmail.ifBlank { "当前账号" }}）的本地登录信息与对应门店锁定状态？",
+                            fontSize = (13 * fontScale).sp,
+                            color = palette.text
+                        )
+                    }
+                }
+
                 if (showAdminPasswordDialog) {
                     FrostedGlassModal(
                         title = "管理员密码验证",
@@ -4293,25 +4661,31 @@ fun VivoLiquidGlassApp(
                                 color = palette.text,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            Slider(
+                            SegmentedDotSlider(
                                 value = glassOpacity,
                                 onValueChange = { glassOpacity = it },
                                 onValueChangeFinished = { persistAll() },
-                                valueRange = 0f..1f
+                                valueRange = 0f..1f,
+                                palette = palette,
+                                segments = 4
                             )
                             Text("${ui.dropletScaleLabel}: ${(dropletStrength * 100).toInt()}%", fontSize = 13.sp, color = palette.text)
-                            Slider(
+                            SegmentedDotSlider(
                                 value = dropletStrength,
                                 onValueChange = { dropletStrength = it },
                                 onValueChangeFinished = { persistAll() },
-                                valueRange = 0.3f..1.5f
+                                valueRange = 0.3f..1.5f,
+                                palette = palette,
+                                segments = 4
                             )
                             Text("${ui.fontScaleLabel}: ${(fontScale * 100).toInt()}%", fontSize = 13.sp, color = palette.text)
-                            Slider(
+                            SegmentedDotSlider(
                                 value = fontScale,
                                 onValueChange = { fontScale = it },
                                 onValueChangeFinished = { persistAll() },
-                                valueRange = 0.85f..1.25f
+                                valueRange = 0.85f..1.25f,
+                                palette = palette,
+                                segments = 4
                             )
                         }
                     }
@@ -4532,7 +4906,8 @@ fun VivoLiquidGlassApp(
                         }
                     }
                 }
-if (showUpdateDialog && availableUpdate != null) {
+
+                if (showUpdateDialog && availableUpdate != null) {
                     val info = availableUpdate!!
                     FrostedGlassModal(
                         title = "${ui.checkUpdateBtn} · ${info.versionName}",
@@ -4571,7 +4946,14 @@ if (showUpdateDialog && availableUpdate != null) {
                         }
                     }
                 }
+
                 if (showReleaseNotes) {
+                    val notesContent = buildString {
+                        if (!availableUpdate?.notes.isNullOrBlank()) {
+                            append("最新远端说明:\n${availableUpdate!!.notes}\n\n")
+                        }
+                        append(HISTORICAL_CHANGELOG.trim())
+                    }
                     FrostedGlassModal(
                         title = ui.releaseNotesBtn,
                         palette = palette,
@@ -4582,8 +4964,8 @@ if (showUpdateDialog && availableUpdate != null) {
                         onDismiss = { showReleaseNotes = false }
                     ) {
                         Text(
-                            availableUpdate?.notes?.takeIf { it.isNotBlank() }
-                                ?: "$LOCAL_VERSION_NAME ($LOCAL_VERSION_CODE)",
+                            text = notesContent,
+                            fontSize = (12.5 * fontScale).sp,
                             color = palette.text
                         )
                     }
