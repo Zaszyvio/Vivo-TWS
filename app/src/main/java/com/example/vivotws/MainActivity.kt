@@ -143,8 +143,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 31
-private const val LOCAL_VERSION_NAME = "v1.15.0"
+private const val LOCAL_VERSION_CODE = 32
+private const val LOCAL_VERSION_NAME = "v1.15.1"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -153,9 +153,11 @@ private const val DEFAULT_SCRIPT_URL =
     "https://script.google.com/macros/s/AKfycbzm0PSWzj1I8WopXx026Ttcv1ZZUVKJnbrX4hxxuYOXLpltMjv78iKwNiaKPVprmVZg/exec"
 
 private const val HISTORICAL_CHANGELOG = """
+- v1.15.1:
+  - 版本号更新至 32 (v1.15.1)
+  - 顶部区域改用长跨度柔和模糊与渐变过渡，避免直接拆切感
+
 - v1.14.9:
-  - 版本号同步至 30 (1.14.9)
-  - 顶部区域增强上下柔和朦胧羽化过渡，消除硬边横线
   - 移除壁纸调节滑块外层深色分层框，整体平面统一
   - 排班、店员名单与手机/配件库存同步写入 Google Sheet
   - 员工与多设备自动轮询刷新库存与时间表，无需手动填写 Sheet 链接
@@ -3017,7 +3019,7 @@ fun VivoLiquidGlassApp(
                     Column(
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        Spacer(modifier = Modifier.statusBarsPadding().height(64.dp))
+                        Spacer(modifier = Modifier.statusBarsPadding().height(68.dp))
 
                         AnimatedContent(
                             targetState = currentTab,
@@ -3045,7 +3047,7 @@ fun VivoLiquidGlassApp(
                                 contentPadding = PaddingValues(
                                     start = 14.dp,
                                     end = 14.dp,
-                                    top = 8.dp,
+                                    top = 16.dp,
                                     bottom = 96.dp
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -4096,7 +4098,6 @@ fun VivoLiquidGlassApp(
                                                     }
                                                 }
 
-                                                // 去掉深色分层框，与卡片统一融入[cite: 4]
                                                 if (customBgBitmap != null) {
                                                     Column(
                                                         modifier = Modifier
@@ -4426,20 +4427,23 @@ fun VivoLiquidGlassApp(
                         }
                     }
 
-                    // 顶部朦胧羽化层（上模糊/柔暗，向下平滑过渡至清晰内容，无生硬边线）[cite: 3]
-                    val hazeMaskBrush = Brush.verticalGradient(
-                        0.00f to Color.Black.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.45f).coerceIn(0.55f, 0.88f) else 0.96f),
-                        0.52f to Color.Black.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.24f).coerceIn(0.32f, 0.62f) else 0.72f),
-                        0.82f to Color.Black.copy(alpha = if (hasCustomBg) (bgDimAlpha * 0.45f).coerceIn(0.08f, 0.24f) else 0.24f),
+                    // 顶部柔和朦胧过渡（上柔暗+模糊，向下平滑羽化至全透明，避免直接拆切感）[cite: 5]
+                    val topFadeBrush = Brush.verticalGradient(
+                        0.00f to Color.Black.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.36f).coerceIn(0.45f, 0.78f) else 0.90f),
+                        0.45f to Color.Black.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.16f).coerceIn(0.24f, 0.50f) else 0.58f),
+                        0.78f to Color.Black.copy(alpha = if (hasCustomBg) (bgDimAlpha * 0.30f).coerceIn(0.05f, 0.16f) else 0.16f),
                         1.00f to Color.Transparent
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(106.dp)
+                            .height(122.dp)
                             .align(Alignment.TopCenter)
-                            .blur(14.dp)
-                            .background(hazeMaskBrush)
+                            .graphicsLayer {
+                                alpha = 0.96f
+                            }
+                            .blur(radius = 18.dp)
+                            .background(topFadeBrush)
                     )
 
                     Row(
