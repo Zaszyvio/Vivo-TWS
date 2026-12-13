@@ -142,20 +142,22 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 29
-private const val LOCAL_VERSION_NAME = "v1.14.8"
+private const val LOCAL_VERSION_CODE = 30
+private const val LOCAL_VERSION_NAME = "v1.14.9"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk"
 private const val DEFAULT_SCRIPT_URL =
-    "https://script.google.com/macros/s/AKfycbx8iQyIgJsyxucAg_a27a_JWiezBDTalcweBJ7QcIaw5M8LWHIbVjCXnlLbRxGMCwpM/exec"
+    "https://script.google.com/macros/s/AKfycbzm0PSWzj1I8WopXx026Ttcv1ZZUVKJnbrX4hxxuYOXLpltMjv78iKwNiaKPVprmVZg/exec"
 
 private const val HISTORICAL_CHANGELOG = """
-- v1.14.7 (Sync & Lock):
+- v1.14.7:
   - 排班、店员名单与手机/配件库存同步写入 Google Sheet
-  - 员工与多设备自动轮询刷新库存与时间表，无需手动填 Sheet 链接
-  - 云端同步门店店长绑定状态，防止非店长账号抢占店长权限
+  - 员工与多设备自动轮询刷新库存与时间表，无需手动填写 Sheet 链接
+  - 员工端隐藏 Google Sheet 链接配置，按所属门店自动同步数据
+  - 云端同步门店店长绑定状态，限制单店唯一店长权限
+  - 优化顶部过渡朦胧感，移除壁纸滑块分层深色底框
 
 - v1.14.6:
   - 修复配件页出不到配件的问题（支持多字段识别与即时刷新）
@@ -1421,14 +1423,14 @@ private fun pullGoogleSheetData(
                         parseStockArrayIntoLists(phoneArr, false, phones, accs, "ph")
                     }
 
-                    root.optJSONObject("shifts")?.let { sh ->
+                    (root.optJSONObject("shifts") ?: root.optJSONObject("roster"))?.let { sh ->
                         val keys = sh.keys()
                         while (keys.hasNext()) {
                             val k = keys.next()
                             shiftsMap[k] = sh.optString(k)
                         }
                     }
-                    root.optJSONArray("staffNames")?.let { sn ->
+                    (root.optJSONArray("staffNames") ?: root.optJSONArray("staff"))?.let { sn ->
                         for (i in 0 until minOf(4, sn.length())) {
                             val v = sn.optString(i).trim()
                             if (v.isNotEmpty()) namesMap[i] = v
@@ -1466,7 +1468,7 @@ class MainActivity : ComponentActivity() {
             if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
             val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
             if (id != -1L && id == activeDownloadId) {
-                // 由轮询统一使用 targetFile 调起安装，避免重复弹出安装器
+                // 由轮询统一使用 targetFile 调起安装
             }
         }
     }
@@ -3014,29 +3016,28 @@ fun VivoLiquidGlassApp(
                         .fillMaxSize()
                         .statusBarsPadding()
                 ) {
-                    val topFadeBg = if (hasCustomBg) {
+                    // 顶部柔和朦胧过渡，无生硬分界线[cite: 3]
+                    val topHazeBrush = if (hasCustomBg) {
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = (bgDimAlpha + 0.28f).coerceIn(0.28f, 0.78f)),
-                                Color.Black.copy(alpha = (bgDimAlpha + 0.10f).coerceIn(0.10f, 0.50f)),
-                                Color.Transparent
-                            )
+                            0.00f to Color.Black.copy(alpha = (bgDimAlpha + 0.34f).coerceIn(0.42f, 0.78f)),
+                            0.48f to Color.Black.copy(alpha = (bgDimAlpha + 0.14f).coerceIn(0.20f, 0.46f)),
+                            0.82f to Color.Black.copy(alpha = (bgDimAlpha * 0.35f).coerceIn(0.04f, 0.18f)),
+                            1.00f to Color.Transparent
                         )
                     } else {
                         Brush.verticalGradient(
-                            colors = listOf(
-                                palette.pageBg,
-                                palette.pageBg.copy(alpha = 0.92f),
-                                Color.Transparent
-                            )
+                            0.00f to palette.pageBg,
+                            0.55f to palette.pageBg.copy(alpha = 0.72f),
+                            0.85f to palette.pageBg.copy(alpha = 0.22f),
+                            1.00f to Color.Transparent
                         )
                     }
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(topFadeBg)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .background(topHazeBrush)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -4177,14 +4178,12 @@ fun VivoLiquidGlassApp(
                                                 }
                                             }
 
+                                            // 去掉深色分层框，与卡片统一融入[cite: 4]
                                             if (customBgBitmap != null) {
                                                 Column(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .clip(RoundedCornerShape(14.dp))
-                                                        .background(if (palette.isDark) Color(0xFF19191D) else Color(0xFFF9FAFB))
-                                                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                                                        .padding(10.dp),
+                                                        .padding(top = 4.dp),
                                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
                                                     SlidingDropletSelectorRow(
