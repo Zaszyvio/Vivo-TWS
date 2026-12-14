@@ -1,6 +1,6 @@
 {
-  "versionCode": 33,
-  "versionName": "v1.15.2",
+  "versionCode": 34,
+  "versionName": "v1.15.3",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "- v1.15.2:\n  - 版本号更新至 33 (v1.15.2)\n  - 完整整合并闭合排班、手机/配件库存与壁纸调节代码，修复顶层语法错误\n  - 同步更新更新日志记录"
+  "notes": "- v1.15.3:\n  - 版本号更新至 34 (v1.15.3)\n  - 延续无重框与苹果式柔和模糊渐隐过渡排版"
 }
