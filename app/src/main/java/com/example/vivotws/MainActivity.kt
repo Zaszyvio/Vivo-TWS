@@ -143,8 +143,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 34
-private const val LOCAL_VERSION_NAME = "v1.15.3"
+private const val LOCAL_VERSION_CODE = 35
+private const val LOCAL_VERSION_NAME = "v1.15.4"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -153,9 +153,12 @@ private const val DEFAULT_SCRIPT_URL =
     "https://script.google.com/macros/s/AKfycbzm0PSWzj1I8WopXx026Ttcv1ZZUVKJnbrX4hxxuYOXLpltMjv78iKwNiaKPVprmVZg/exec"
 
 private const val HISTORICAL_CHANGELOG = """
+- v1.15.4:
+  - 版本号更新至 35 (v1.15.4)
+  - 员工端新增手动刷新与实时同步状态反馈，避免轮询静默失败
+
 - v1.15.3:
   - 版本号更新至 34 (v1.15.3)
-  - 员工端新增手动刷新与实时同步状态反馈，避免轮询静默失败
   - 延续无重框与苹果式柔和模糊渐隐过渡排版
 
 - v1.15.2:
