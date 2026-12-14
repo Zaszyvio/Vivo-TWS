@@ -143,8 +143,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 32
-private const val LOCAL_VERSION_NAME = "v1.15.1"
+private const val LOCAL_VERSION_CODE = 33
+private const val LOCAL_VERSION_NAME = "v1.15.2"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -153,6 +153,11 @@ private const val DEFAULT_SCRIPT_URL =
     "https://script.google.com/macros/s/AKfycbzm0PSWzj1I8WopXx026Ttcv1ZZUVKJnbrX4hxxuYOXLpltMjv78iKwNiaKPVprmVZg/exec"
 
 private const val HISTORICAL_CHANGELOG = """
+- v1.15.2:
+  - 版本号更新至 33 (v1.15.2)
+  - 完整整合并闭合排班、手机/配件库存与壁纸调节代码，修复顶层语法错误
+  - 同步更新更新日志记录
+
 - v1.15.1:
   - 版本号更新至 32 (v1.15.1)
   - 顶部区域改用长跨度柔和模糊与渐变过渡，避免直接拆切感
