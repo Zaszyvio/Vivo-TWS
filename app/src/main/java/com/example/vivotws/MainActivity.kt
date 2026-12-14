@@ -73,7 +73,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -135,6 +134,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
@@ -155,6 +155,7 @@ private const val DEFAULT_SCRIPT_URL =
 private const val HISTORICAL_CHANGELOG = """
 - v1.15.3:
   - 版本号更新至 34 (v1.15.3)
+  - 员工端新增手动刷新与实时同步状态反馈，避免轮询静默失败
   - 延续无重框与苹果式柔和模糊渐隐过渡排版
 
 - v1.15.2:
@@ -751,7 +752,7 @@ private fun isAccessoryItem(category: String, model: String, itemType: String = 
 private fun normalizePhoneCategory(category: String, model: String): String {
     val c = category.trim().uppercase(Locale.ROOT)
     val m = model.trim().uppercase(Locale.ROOT)
-    if (c == "X" || c == "V" || c == "Y" || c == "IQOO") return c
+    if (c == "X" || c == "V" || c == "Y" || c == "IQOO") return if (c == "IQOO") "iQOO" else c
     return when {
         m.contains("IQOO") -> "iQOO"
         m.startsWith("X") -> "X"
@@ -2265,6 +2266,7 @@ fun VivoLiquidGlassApp(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
     val appScope = rememberCoroutineScope()
+    val timeFmt = remember { DateTimeFormatter.ofPattern("HH:mm:ss") }
 
     var lastCrashLog by remember { mutableStateOf(prefs.getString(KEY_LAST_CRASH, "") ?: "") }
     var isDark by remember { mutableStateOf(prefs.getBoolean("is_dark", true)) }
@@ -2482,9 +2484,9 @@ fun VivoLiquidGlassApp(
             phoneStocks.addAll(remotePhones)
         }
         if (remoteAcc != null) {
-    accessoryStocks.clear()
-    accessoryStocks.addAll(remoteAcc)
-}
+            accessoryStocks.clear()
+            accessoryStocks.addAll(remoteAcc)
+        }
         if (remoteShifts != null) {
             shifts.clear()
             shifts.putAll(remoteShifts)
@@ -2495,13 +2497,73 @@ fun VivoLiquidGlassApp(
         saveStoreSpaceData(currentStore.id)
     }
 
-    LaunchedEffect(currentStore.id) {
-        loadStoreSpaceData(currentStore.id)
-        pullGoogleSheetData(effectiveSyncUrl(), currentStore.id) { rPhones, rAcc, rShifts, rNames, err ->
-            if (err == null) {
-                applyRemoteSnapshot(rPhones, rAcc, rShifts, rNames)
+    fun persistAll(pushCloud: Boolean = false) {
+        saveStoreSpaceData(currentStore.id)
+        prefs.edit().apply {
+            putBoolean("is_dark", isDark)
+            putString("custom_bg_path", customBgPath)
+            putFloat("bg_scale", bgScale)
+            putFloat("bg_offset_x", bgOffsetX)
+            putFloat("bg_offset_y", bgOffsetY)
+            putFloat("bg_dim_alpha", bgDimAlpha)
+            putBoolean("bg_fit_full", bgFitFull)
+            putString("app_lang", lang)
+            putFloat("btn_opacity", glassOpacity)
+            putFloat("tab_opacity", glassOpacity)
+            putFloat("font_scale", fontScale)
+            putFloat("droplet_strength", dropletStrength)
+            putBoolean("auto_sync_cloud", autoSyncCloud)
+            putString("sheet_url", sheetUrl.trim())
+            putString("apk_qr_url", sanitizeApkUrl(apkQrUrl))
+            putBoolean("google_logged_in", googleLoggedIn)
+            putString("google_email", googleEmail.trim())
+            putString("google_name", googleDisplayName.trim())
+            putString("active_store_id", currentStore.id)
+            putString("active_role", currentRole.code)
+            apply()
+        }
+        if (pushCloud && autoSyncCloud) {
+            pushGoogleSheetData(
+                rawUrl = effectiveSyncUrl(),
+                store = currentStore,
+                phones = phoneStocks.toList(),
+                accessories = accessoryStocks.toList(),
+                shiftsMap = shifts.toMap(),
+                staffNamesMap = staffNames.toMap()
+            ) { _, msg ->
+                stockSyncMsg = msg
             }
         }
+    }
+
+    fun pullFromSheetNow(showToast: Boolean = true) {
+        if (isPullingFromSheet) return
+        val targetUrl = effectiveSyncUrl()
+        val targetStoreId = currentStore.id
+        isPullingFromSheet = true
+        pullGoogleSheetData(targetUrl, targetStoreId) { remotePhones, remoteAcc, remoteShifts, remoteNames, err ->
+            isPullingFromSheet = false
+            val nowStr = LocalTime.now().format(timeFmt)
+            if (err != null) {
+                stockSyncMsg = "Sync err ($nowStr): $err"
+                if (showToast) {
+                    Toast.makeText(context, stockSyncMsg, Toast.LENGTH_SHORT).show()
+                }
+                return@pullGoogleSheetData
+            }
+
+            applyRemoteSnapshot(remotePhones, remoteAcc, remoteShifts, remoteNames)
+            persistAll(pushCloud = false)
+            stockSyncMsg = "Synced ($nowStr): ${phoneStocks.size}P / ${accessoryStocks.size}A / ${shifts.size}S"
+            if (showToast) {
+                Toast.makeText(context, "已同步 (${phoneStocks.size} 手机 · ${accessoryStocks.size} 配件)", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    LaunchedEffect(currentStore.id) {
+        loadStoreSpaceData(currentStore.id)
+        pullFromSheetNow(showToast = false)
     }
 
     LaunchedEffect(googleLoggedIn, currentStore.id, isManager) {
@@ -2509,11 +2571,7 @@ fun VivoLiquidGlassApp(
         while (true) {
             delay(8000L)
             if (!isPullingFromSheet) {
-                pullGoogleSheetData(effectiveSyncUrl(), currentStore.id) { rPhones, rAcc, rShifts, rNames, err ->
-                    if (err == null) {
-                        applyRemoteSnapshot(rPhones, rAcc, rShifts, rNames)
-                    }
-                }
+                pullFromSheetNow(showToast = false)
             }
         }
     }
@@ -2614,45 +2672,6 @@ fun VivoLiquidGlassApp(
         }
     }
 
-    fun persistAll(pushCloud: Boolean = false) {
-        saveStoreSpaceData(currentStore.id)
-        prefs.edit().apply {
-            putBoolean("is_dark", isDark)
-            putString("custom_bg_path", customBgPath)
-            putFloat("bg_scale", bgScale)
-            putFloat("bg_offset_x", bgOffsetX)
-            putFloat("bg_offset_y", bgOffsetY)
-            putFloat("bg_dim_alpha", bgDimAlpha)
-            putBoolean("bg_fit_full", bgFitFull)
-            putString("app_lang", lang)
-            putFloat("btn_opacity", glassOpacity)
-            putFloat("tab_opacity", glassOpacity)
-            putFloat("font_scale", fontScale)
-            putFloat("droplet_strength", dropletStrength)
-            putBoolean("auto_sync_cloud", autoSyncCloud)
-            putString("sheet_url", sheetUrl.trim())
-            putString("apk_qr_url", sanitizeApkUrl(apkQrUrl))
-            putBoolean("google_logged_in", googleLoggedIn)
-            putString("google_email", googleEmail.trim())
-            putString("google_name", googleDisplayName.trim())
-            putString("active_store_id", currentStore.id)
-            putString("active_role", currentRole.code)
-            apply()
-        }
-        if (pushCloud && autoSyncCloud) {
-            pushGoogleSheetData(
-                rawUrl = effectiveSyncUrl(),
-                store = currentStore,
-                phones = phoneStocks.toList(),
-                accessories = accessoryStocks.toList(),
-                shiftsMap = shifts.toMap(),
-                staffNamesMap = staffNames.toMap()
-            ) { _, msg ->
-                stockSyncMsg = msg
-            }
-        }
-    }
-
     fun finalizeSignIn(cleanEmail: String, cleanName: String, chosenStore: StoreBranch, chosenRole: UserRole) {
         val storeChanged = chosenStore.id != currentStore.id
         if (!storeChanged) {
@@ -2681,11 +2700,7 @@ fun VivoLiquidGlassApp(
             putString("active_role", chosenRole.code)
             apply()
         }
-        pullGoogleSheetData(effectiveSyncUrl(), chosenStore.id) { rPhones, rAcc, rShifts, rNames, err ->
-            if (err == null) {
-                applyRemoteSnapshot(rPhones, rAcc, rShifts, rNames)
-            }
-        }
+        pullFromSheetNow(showToast = false)
         Toast.makeText(
             context,
             "${chosenStore.displayName} · ${chosenRole.label(lang)}",
@@ -2767,25 +2782,6 @@ fun VivoLiquidGlassApp(
             showDeleteAccountConfirm = false
             showLoginDialog = true
             Toast.makeText(context, ui.deleteAccountBtn, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    fun pullFromSheetNow() {
-        if (isPullingFromSheet) return
-        val targetUrl = effectiveSyncUrl()
-        isPullingFromSheet = true
-        pullGoogleSheetData(targetUrl, currentStore.id) { remotePhones, remoteAcc, remoteShifts, remoteNames, err ->
-            isPullingFromSheet = false
-            if (err != null) {
-                stockSyncMsg = err
-                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                return@pullGoogleSheetData
-            }
-
-            applyRemoteSnapshot(remotePhones, remoteAcc, remoteShifts, remoteNames)
-            persistAll(pushCloud = false)
-            stockSyncMsg = "${currentStore.shortTag}: ${phoneStocks.size}P / ${accessoryStocks.size}A"
-            Toast.makeText(context, "已同步 (${phoneStocks.size} 手机 · ${accessoryStocks.size} 配件)", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -3633,7 +3629,7 @@ fun VivoLiquidGlassApp(
                                                         onSelect = { idx -> phoneCatFilter = filterOptions[idx].first },
                                                         palette = palette,
                                                         glassOpacity = glassOpacity,
-                                                        fontScale = (fontScale * 0.85f).coerceAtLeast(0.75f),
+                                                        fontScale = (fontScale * 0.86f).coerceAtLeast(0.76f),
                                                         dropletStrength = dropletStrength,
                                                         heightDp = 34
                                                     )
@@ -3664,7 +3660,7 @@ fun VivoLiquidGlassApp(
                                                                 color = palette.text
                                                             )
                                                             Text(
-                                                                text = "${item.color} · ${normalizePhoneCategory(item.category, item.model)}",
+                                                                text = "${item.color} · ${item.category}",
                                                                 fontSize = (12 * fontScale).sp,
                                                                 color = palette.muted
                                                             )
@@ -4027,6 +4023,103 @@ fun VivoLiquidGlassApp(
                                         }
                                     }
 
+                                    item(key = "settings_staff_card") {
+                                        GlassCard(palette, glassOpacity, dropletStrength) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Text(
+                                                    text = ui.staffTitle,
+                                                    fontSize = (15 * fontScale).sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.text
+                                                )
+                                                for (idx in 0..3) {
+                                                    LiquidInput(
+                                                        value = staffNames[idx] ?: "",
+                                                        onValueChange = { if (isManager) staffNames[idx] = it },
+                                                        placeholder = "Staff ${idx + 1}",
+                                                        palette = palette,
+                                                        fontScale = fontScale
+                                                    )
+                                                }
+                                                if (isManager) {
+                                                    GlassActionButton(
+                                                        text = ui.saveStaff,
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = fontScale,
+                                                        sheenStrength = dropletStrength,
+                                                        emphasized = true,
+                                                        compact = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        persistAll(pushCloud = true)
+                                                        Toast.makeText(context, ui.saveStaff, Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    item(key = "settings_sync_card") {
+                                        GlassCard(palette, glassOpacity, dropletStrength) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Text(
+                                                    text = ui.sheetSyncTitle,
+                                                    fontSize = (15 * fontScale).sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.text
+                                                )
+                                                if (isManager) {
+                                                    LiquidInput(
+                                                        value = sheetUrl,
+                                                        onValueChange = { sheetUrl = it },
+                                                        placeholder = ui.sheetPlaceholder,
+                                                        palette = palette,
+                                                        fontScale = fontScale
+                                                    )
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    GlassActionButton(
+                                                        text = if (isPullingFromSheet) ui.pullingBtn else ui.pullCloudBtn,
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = fontScale,
+                                                        sheenStrength = dropletStrength,
+                                                        emphasized = true,
+                                                        compact = true,
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        pullFromSheetNow(showToast = true)
+                                                    }
+                                                    if (isManager) {
+                                                        GlassActionButton(
+                                                            text = ui.pushCloudBtn,
+                                                            palette = palette,
+                                                            glassOpacity = glassOpacity,
+                                                            fontScale = fontScale,
+                                                            sheenStrength = dropletStrength,
+                                                            compact = true,
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            persistAll(pushCloud = true)
+                                                            Toast.makeText(context, ui.pushCloudBtn, Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    }
+                                                }
+                                                if (stockSyncMsg.isNotBlank()) {
+                                                    Text(
+                                                        text = stockSyncMsg,
+                                                        fontSize = (11.5 * fontScale).sp,
+                                                        color = palette.muted
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     item(key = "settings_theme_lang_card") {
                                         GlassCard(palette, glassOpacity, dropletStrength) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4177,7 +4270,7 @@ fun VivoLiquidGlassApp(
                                                         }
                                                         SegmentedDotSlider(
                                                             value = bgScale,
-                                                            onValueChange = { bgScale = it },
+                                                            onValueChange = { bgScale = it.coerceIn(0.5f, 2.2f) },
                                                             onValueChangeFinished = { persistAll(pushCloud = false) },
                                                             valueRange = 0.5f..2.2f,
                                                             palette = palette,
@@ -4185,13 +4278,14 @@ fun VivoLiquidGlassApp(
                                                         )
 
                                                         Text(
-                                                            text = "左右位置: ${(bgOffsetX * 100).roundToInt()}%",
+                                                            text = "水平位置: ${(bgOffsetX * 100).roundToInt()}%",
                                                             fontSize = (12 * fontScale).sp,
-                                                            color = palette.text
+                                                            color = palette.text,
+                                                            fontWeight = FontWeight.SemiBold
                                                         )
                                                         SegmentedDotSlider(
                                                             value = bgOffsetX,
-                                                            onValueChange = { bgOffsetX = it },
+                                                            onValueChange = { bgOffsetX = it.coerceIn(-1f, 1f) },
                                                             onValueChangeFinished = { persistAll(pushCloud = false) },
                                                             valueRange = -1f..1f,
                                                             palette = palette,
@@ -4199,13 +4293,14 @@ fun VivoLiquidGlassApp(
                                                         )
 
                                                         Text(
-                                                            text = "上下位置: ${(bgOffsetY * 100).roundToInt()}%",
+                                                            text = "垂直位置: ${(bgOffsetY * 100).roundToInt()}%",
                                                             fontSize = (12 * fontScale).sp,
-                                                            color = palette.text
+                                                            color = palette.text,
+                                                            fontWeight = FontWeight.SemiBold
                                                         )
                                                         SegmentedDotSlider(
                                                             value = bgOffsetY,
-                                                            onValueChange = { bgOffsetY = it },
+                                                            onValueChange = { bgOffsetY = it.coerceIn(-1f, 1f) },
                                                             onValueChangeFinished = { persistAll(pushCloud = false) },
                                                             valueRange = -1f..1f,
                                                             palette = palette,
@@ -4213,127 +4308,18 @@ fun VivoLiquidGlassApp(
                                                         )
 
                                                         Text(
-                                                            text = "壁纸遮暗: ${(bgDimAlpha * 100).roundToInt()}%",
+                                                            text = "背景暗化遮罩: ${(bgDimAlpha * 100).roundToInt()}%",
                                                             fontSize = (12 * fontScale).sp,
-                                                            color = palette.text
+                                                            color = palette.text,
+                                                            fontWeight = FontWeight.SemiBold
                                                         )
                                                         SegmentedDotSlider(
                                                             value = bgDimAlpha,
-                                                            onValueChange = { bgDimAlpha = it },
+                                                            onValueChange = { bgDimAlpha = it.coerceIn(0f, 0.85f) },
                                                             onValueChangeFinished = { persistAll(pushCloud = false) },
                                                             valueRange = 0f..0.85f,
                                                             palette = palette,
                                                             segments = 4
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    if (isManager) {
-                                        item(key = "settings_staff_card") {
-                                            GlassCard(palette, glassOpacity, dropletStrength) {
-                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Text(
-                                                        text = ui.staffTitle,
-                                                        fontSize = (15 * fontScale).sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = palette.text
-                                                    )
-                                                    for (i in 0..3) {
-                                                        LiquidInput(
-                                                            value = staffNames[i] ?: "",
-                                                            onValueChange = { staffNames[i] = it },
-                                                            placeholder = "Staff ${i + 1}",
-                                                            palette = palette,
-                                                            fontScale = fontScale
-                                                        )
-                                                    }
-                                                    GlassActionButton(
-                                                        text = ui.saveStaff,
-                                                        palette = palette,
-                                                        glassOpacity = glassOpacity,
-                                                        fontScale = fontScale,
-                                                        sheenStrength = dropletStrength,
-                                                        emphasized = true,
-                                                        compact = true,
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    ) {
-                                                        persistAll(pushCloud = true)
-                                                        Toast.makeText(context, ui.saveStaff, Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        item(key = "settings_sheet_card") {
-                                            GlassCard(palette, glassOpacity, dropletStrength) {
-                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Text(
-                                                            text = ui.sheetSyncTitle,
-                                                            fontSize = (15 * fontScale).sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = palette.text
-                                                        )
-                                                        Switch(
-                                                            checked = autoSyncCloud,
-                                                            onCheckedChange = {
-                                                                autoSyncCloud = it
-                                                                persistAll(pushCloud = false)
-                                                            }
-                                                        )
-                                                    }
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                        Box(modifier = Modifier.weight(1f)) {
-                                                            LiquidInput(
-                                                                value = sheetUrl,
-                                                                onValueChange = { sheetUrl = it },
-                                                                placeholder = ui.sheetPlaceholder,
-                                                                palette = palette,
-                                                                fontScale = fontScale
-                                                            )
-                                                        }
-                                                        GlassActionButton(ui.saveBtn, palette, glassOpacity, fontScale, dropletStrength, emphasized = true) {
-                                                            persistAll(pushCloud = false)
-                                                            stockSyncMsg = if (sheetUrl.trim().isNotEmpty()) "OK" else "-"
-                                                            Toast.makeText(context, ui.saveBtn, Toast.LENGTH_SHORT).show()
-                                                        }
-                                                    }
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                                        GlassActionButton(
-                                                            text = if (isPullingFromSheet) ui.pullingBtn else ui.pullCloudBtn,
-                                                            palette = palette,
-                                                            glassOpacity = glassOpacity,
-                                                            fontScale = fontScale,
-                                                            sheenStrength = dropletStrength,
-                                                            emphasized = true,
-                                                            compact = true,
-                                                            modifier = Modifier.weight(1f)
-                                                        ) { pullFromSheetNow() }
-                                                        GlassActionButton(
-                                                            text = ui.pushCloudBtn,
-                                                            palette = palette,
-                                                            glassOpacity = glassOpacity,
-                                                            fontScale = fontScale,
-                                                            sheenStrength = dropletStrength,
-                                                            compact = true,
-                                                            modifier = Modifier.weight(1f)
-                                                        ) {
-                                                            persistAll(pushCloud = true)
-                                                            Toast.makeText(context, ui.pushCloudBtn, Toast.LENGTH_SHORT).show()
-                                                        }
-                                                    }
-                                                    if (stockSyncMsg.isNotBlank()) {
-                                                        Text(
-                                                            text = stockSyncMsg,
-                                                            fontSize = (11.5 * fontScale).sp,
-                                                            color = palette.muted
                                                         )
                                                     }
                                                 }
@@ -4454,7 +4440,6 @@ fun VivoLiquidGlassApp(
                         }
                     }
 
-                    // 顶部柔和朦胧过渡（上柔暗+模糊，向下平滑羽化至全透明，避免直接拆切感）
                     val topFadeBrush = Brush.verticalGradient(
                         0.00f to Color.Black.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.36f).coerceIn(0.45f, 0.78f) else 0.90f),
                         0.45f to Color.Black.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.16f).coerceIn(0.24f, 0.50f) else 0.58f),
