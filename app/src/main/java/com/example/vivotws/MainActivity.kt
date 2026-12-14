@@ -2482,9 +2482,9 @@ fun VivoLiquidGlassApp(
             phoneStocks.addAll(remotePhones)
         }
         if (remoteAcc != null) {
-            accessoryStocks.clear()
-            accessoryStocks.addAll(remoteAcc)
-        }
+    accessoryStocks.clear()
+    accessoryStocks.addAll(remoteAcc)
+}
         if (remoteShifts != null) {
             shifts.clear()
             shifts.putAll(remoteShifts)
