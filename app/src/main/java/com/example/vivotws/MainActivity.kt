@@ -3438,8 +3438,13 @@ fun VivoLiquidGlassApp(
                                                             }
                                                         }
                                                         Text(
-                                                            text = "${ui.fullDayLabel}: ${if (day.fullDay.isEmpty()) "-" else day.fullDay.joinToString(", ")} | ${ui.morningLabel}: ${if (day.morning.isEmpty()) "-" else day.morning.joinToString(", ")} | ${ui.nightLabel}: ${if (day.night.isEmpty()) "-" else day.night.joinToString(", ")}",
+                                                            text = "${ui.fullDayLabel}: ${if (day.fullDay.isEmpty()) "-" else day.fullDay.joinToString(", ")}  ·  ${ui.shiftOff}: ${if (day.offDay.isEmpty()) "-" else day.offDay.joinToString(", ")}",
                                                             color = palette.text,
+                                                            fontSize = (12 * fontScale).sp
+                                                        )
+                                                        Text(
+                                                            text = "${ui.morningLabel}: ${if (day.morning.isEmpty()) "-" else day.morning.joinToString(", ")}  ·  ${ui.nightLabel}: ${if (day.night.isEmpty()) "-" else day.night.joinToString(", ")}",
+                                                            color = palette.muted,
                                                             fontSize = (11.5 * fontScale).sp
                                                         )
                                                     }
@@ -3452,58 +3457,47 @@ fun VivoLiquidGlassApp(
                                         GlassCard(palette, glassOpacity, dropletStrength) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Text(
-                                                    text = String.format(ui.monthStatsTitle, currentMonth.toString()),
+                                                    text = String.format(ui.monthStatsTitle, "${currentMonth.year}/${currentMonth.monthValue}"),
+                                                    color = palette.text,
                                                     fontSize = (15 * fontScale).sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = palette.text
+                                                    fontWeight = FontWeight.Bold
                                                 )
-                                                for (row in 0..1) {
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                                        for (col in 0..1) {
-                                                            val (name, workDays, offDays) = monthlyStats[row * 2 + col]
-                                                            Column(
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .clip(RoundedCornerShape(14.dp))
-                                                                    .background(if (palette.isDark) Color(0xFF19191D) else Color(0xFFF9FAFB))
-                                                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                                                                    .padding(10.dp),
-                                                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                                                            ) {
-                                                                Text(
-                                                                    text = name,
-                                                                    fontSize = (13.5 * fontScale).sp,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    color = palette.text
-                                                                )
-                                                                Text(
-                                                                    text = String.format(ui.monthWorkOffFmt, workDays, offDays),
-                                                                    fontSize = (12 * fontScale).sp,
-                                                                    color = palette.muted
-                                                                )
-                                                            }
-                                                        }
+                                                monthlyStats.forEach { (sName, workD, offD) ->
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = sName,
+                                                            color = palette.text,
+                                                            fontSize = (13 * fontScale).sp,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                        Text(
+                                                            text = String.format(ui.monthWorkOffFmt, workD, offD),
+                                                            color = palette.muted,
+                                                            fontSize = (12 * fontScale).sp
+                                                        )
                                                     }
                                                 }
                                             }
                                         }
                                     }
                                 } else if (targetTab == 1) {
-                                    item(key = "stock_mode_switcher") {
-                                        GlassCard(palette, glassOpacity, dropletStrength) {
-                                            SlidingDropletSelectorRow(
-                                                items = listOf(ui.phonePageTab, ui.accPageTab),
-                                                selectedIndex = if (stockPageMode == StockPageMode.PHONES) 0 else 1,
-                                                onSelect = { idx ->
-                                                    stockPageMode = if (idx == 0) StockPageMode.PHONES else StockPageMode.ACCESSORIES
-                                                },
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                dropletStrength = dropletStrength,
-                                                heightDp = 38
-                                            )
-                                        }
+                                    item(key = "stock_mode_switch") {
+                                        SlidingDropletSelectorRow(
+                                            items = listOf(ui.phonePageTab, ui.accPageTab),
+                                            selectedIndex = if (stockPageMode == StockPageMode.PHONES) 0 else 1,
+                                            onSelect = { idx ->
+                                                stockPageMode = if (idx == 0) StockPageMode.PHONES else StockPageMode.ACCESSORIES
+                                            },
+                                            palette = palette,
+                                            glassOpacity = glassOpacity,
+                                            fontScale = fontScale,
+                                            dropletStrength = dropletStrength,
+                                            heightDp = 38
+                                        )
                                     }
 
                                     if (stockPageMode == StockPageMode.PHONES) {
@@ -3517,39 +3511,28 @@ fun VivoLiquidGlassApp(
                                                             fontWeight = FontWeight.Bold,
                                                             color = palette.text
                                                         )
-                                                        val phoneCatOptions = listOf(
-                                                            "X" to ui.catX,
-                                                            "V" to ui.catV,
-                                                            "Y" to ui.catY,
-                                                            "iQOO" to ui.catIqoo
-                                                        )
-                                                        val catIdx = phoneCatOptions.indexOfFirst { it.first == newPhoneCat }.coerceAtLeast(0)
+                                                        val catOptions = listOf("X", "V", "Y", "iQOO")
                                                         SlidingDropletSelectorRow(
-                                                            items = phoneCatOptions.map { it.second },
-                                                            selectedIndex = catIdx,
-                                                            onSelect = { idx -> newPhoneCat = phoneCatOptions[idx].first },
+                                                            items = catOptions,
+                                                            selectedIndex = catOptions.indexOfFirst { it.equals(newPhoneCat, true) }.coerceAtLeast(0),
+                                                            onSelect = { idx -> newPhoneCat = catOptions[idx] },
                                                             palette = palette,
                                                             glassOpacity = glassOpacity,
-                                                            fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
+                                                            fontScale = fontScale,
                                                             dropletStrength = dropletStrength,
                                                             heightDp = 34
                                                         )
-                                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                            Box(modifier = Modifier.weight(1.25f)) {
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                            Box(modifier = Modifier.weight(1.2f)) {
                                                                 LiquidInput(
                                                                     value = newPhoneModel,
-                                                                    onValueChange = {
-                                                                        newPhoneModel = it
-                                                                        if (it.isNotBlank()) {
-                                                                            newPhoneCat = normalizePhoneCategory("", it)
-                                                                        }
-                                                                    },
+                                                                    onValueChange = { newPhoneModel = it },
                                                                     placeholder = ui.newPhoneModelPlaceholder,
                                                                     palette = palette,
                                                                     fontScale = fontScale
                                                                 )
                                                             }
-                                                            Box(modifier = Modifier.weight(0.85f)) {
+                                                            Box(modifier = Modifier.weight(0.9f)) {
                                                                 LiquidInput(
                                                                     value = newPhoneColor,
                                                                     onValueChange = { newPhoneColor = it },
@@ -3560,16 +3543,17 @@ fun VivoLiquidGlassApp(
                                                             }
                                                             GlassActionButton(ui.addBtn, palette, glassOpacity, fontScale, dropletStrength, emphasized = true) {
                                                                 if (newPhoneModel.isNotBlank()) {
-                                                                    val finalCat = normalizePhoneCategory(newPhoneCat, newPhoneModel)
+                                                                    val normCat = normalizePhoneCategory(newPhoneCat, newPhoneModel)
                                                                     phoneStocks.add(
                                                                         0,
                                                                         StoreStockItem(
                                                                             id = "p_${System.currentTimeMillis()}",
                                                                             model = newPhoneModel.trim(),
                                                                             color = newPhoneColor.trim().ifEmpty { "Standard" },
-                                                                            category = finalCat,
+                                                                            category = normCat,
                                                                             stock = 1,
-                                                                            sold = 0
+                                                                            sold = 0,
+                                                                            itemType = "PHONE"
                                                                         )
                                                                     )
                                                                     newPhoneModel = ""
@@ -3592,21 +3576,15 @@ fun VivoLiquidGlassApp(
                                                         fontWeight = FontWeight.Bold,
                                                         color = palette.text
                                                     )
-                                                    val filterOptions = listOf(
-                                                        "ALL" to ui.catAll,
-                                                        "X" to ui.catX,
-                                                        "V" to ui.catV,
-                                                        "Y" to ui.catY,
-                                                        "iQOO" to ui.catIqoo
-                                                    )
-                                                    val filterIdx = filterOptions.indexOfFirst { it.first == phoneCatFilter }.coerceAtLeast(0)
+                                                    val filterCodes = listOf("ALL", "X", "V", "Y", "iQOO")
+                                                    val filterLabels = listOf(ui.catAll, ui.catX, ui.catV, ui.catY, ui.catIqoo)
                                                     SlidingDropletSelectorRow(
-                                                        items = filterOptions.map { it.second },
-                                                        selectedIndex = filterIdx,
-                                                        onSelect = { idx -> phoneCatFilter = filterOptions[idx].first },
+                                                        items = filterLabels,
+                                                        selectedIndex = filterCodes.indexOfFirst { it.equals(phoneCatFilter, true) }.coerceAtLeast(0),
+                                                        onSelect = { idx -> phoneCatFilter = filterCodes[idx] },
                                                         palette = palette,
                                                         glassOpacity = glassOpacity,
-                                                        fontScale = (fontScale * 0.85f).coerceAtLeast(0.75f),
+                                                        fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
                                                         dropletStrength = dropletStrength,
                                                         heightDp = 34
                                                     )
@@ -3745,7 +3723,7 @@ fun VivoLiquidGlassApp(
                                                             fontWeight = FontWeight.Bold,
                                                             color = palette.text
                                                         )
-                                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                                             Box(modifier = Modifier.weight(1.2f)) {
                                                                 LiquidInput(
                                                                     value = newAccModel,
@@ -3755,7 +3733,7 @@ fun VivoLiquidGlassApp(
                                                                     fontScale = fontScale
                                                                 )
                                                             }
-                                                            Box(modifier = Modifier.weight(0.8f)) {
+                                                            Box(modifier = Modifier.weight(0.9f)) {
                                                                 LiquidInput(
                                                                     value = newAccColor,
                                                                     onValueChange = { newAccColor = it },
@@ -3764,6 +3742,8 @@ fun VivoLiquidGlassApp(
                                                                     fontScale = fontScale
                                                                 )
                                                             }
+                                                        }
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                                             Box(modifier = Modifier.weight(0.8f)) {
                                                                 LiquidInput(
                                                                     value = newAccType,
@@ -4427,7 +4407,7 @@ fun VivoLiquidGlassApp(
                         }
                     }
 
-                    // 顶部柔和朦胧过渡（上柔暗+模糊，向下平滑羽化至全透明，避免直接拆切感）[cite: 5]
+                    // 顶部柔和朦胧过渡（上柔暗+模糊，向下平滑羽化至全透明，避免直接拆切感）
                     val topFadeBrush = Brush.verticalGradient(
                         0.00f to Color.Black.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.36f).coerceIn(0.45f, 0.78f) else 0.90f),
                         0.45f to Color.Black.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.16f).coerceIn(0.24f, 0.50f) else 0.58f),
@@ -5135,4 +5115,5 @@ fun VivoLiquidGlassApp(
             }
         }
     }
+}
 }
