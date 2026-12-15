@@ -1,6 +1,6 @@
 {
-  "versionCode": 35,
-  "versionName": "v1.15.4",
+  "versionCode": 36,
+  "versionName": "v1.15.5",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "- v1.15.4:\n  - 版本号更新至 35 (v1.15.4)\n  - 员工端新增手动刷新与实时同步状态反馈"
+  "notes": "- v1.15.5 (36): 修复退货回弹与删除闪回，支持一次退多个货，员工进入店员空间后锁定门店与身份，优化跨设备同步稳定性。"
 }
