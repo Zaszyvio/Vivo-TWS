@@ -139,8 +139,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 36
-private const val LOCAL_VERSION_NAME = "v1.15.5"
+private const val LOCAL_VERSION_CODE = 37
+private const val LOCAL_VERSION_NAME = "v1.15.6"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -151,21 +151,17 @@ private const val DEFAULT_SCRIPT_URL =
 private const val LOCAL_MUTATION_GRACE_MS = 12_000L
 
 private const val HISTORICAL_CHANGELOG = """
+- v1.15.6:
+  - 版本号更新至 37 (v1.15.6)
+  - 完善配件与手机新增数量输入，支持批量录入库存
+  - 强化配件页切页刷新与跨端数据同步防回弹
+
 - v1.15.5:
   - 版本号更新至 36 (v1.15.5)
-  - 修复退货后被后台轮询覆盖回弹的问题（新增本地变更保护锁与推送互斥）
-  - 支持一次退多个货（快捷选量与自定义退货数量）
-  - 修复删除条目闪回延迟问题（新增已删除条目黑名单与云端同步确认）
-  - 强化员工空间锁定：员工进入店员空间后禁止切换其他门店或进入店长页面
-  - 优化手机、配件、排班与店员名单跨设备同步稳定性
-
-- v1.15.4:
-  - 版本号更新至 35 (v1.15.4)
-  - 员工端新增手动刷新与实时同步状态反馈，避免轮询静默失败
-
-- v1.15.3:
-  - 版本号更新至 34 (v1.15.3)
-  - 延续无重框与苹果式柔和模糊渐隐过渡排版
+  - 支持新增手机与配件时自定义入库数量，不再局限于 1 件
+  - 修复配件页跨端同步与切页刷新逻辑
+  - 修复退货回弹与删除闪回，支持一次退多个货
+  - 员工进入店员空间后锁定门店与身份，禁止切换其他门店或店长页
 """
 
 private val WEEK_SHORT_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
