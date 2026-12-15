@@ -152,6 +152,10 @@ private const val DEFAULT_SCRIPT_URL =
 private const val LOCAL_MUTATION_GRACE_MS = 12_000L
 
 private const val HISTORICAL_CHANGELOG = """
+- v1.15.7:
+  - 版本号更新至 38 (v1.15.7)
+  - 同步更新远端版本信息与更新日志
+
 - v1.15.6:
   - 版本号更新至 37 (v1.15.6)
   - 完善配件与手机新增数量输入，支持批量录入库存
