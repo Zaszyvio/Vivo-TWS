@@ -2286,6 +2286,9 @@ fun VivoLiquidGlassApp(
     var newPhoneColor by remember { mutableStateOf("") }
     var newPhoneCat by remember { mutableStateOf("V") }
 
+    var newPhoneQty by remember { mutableStateOf("1") }
+    var newAccQty by remember { mutableStateOf("1") }
+
     var accSearch by remember { mutableStateOf("") }
     var newAccModel by remember { mutableStateOf("") }
     var newAccColor by remember { mutableStateOf("") }
@@ -3422,85 +3425,106 @@ fun VivoLiquidGlassApp(
                                         }
                                     }
 
-                                    if (stockPageMode == StockPageMode.PHONES) {
-                                        if (isManager) {
-                                            item(key = "phone_add_card") {
-                                                GlassCard(palette, glassOpacity, dropletStrength) {
-                                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        Text(
-                                                            text = ui.addPhoneHeader,
-                                                            fontSize = (15 * fontScale).sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = palette.text
-                                                        )
-                                                        val phoneCatOptions = listOf(
-                                                            "X" to ui.catX,
-                                                            "V" to ui.catV,
-                                                            "Y" to ui.catY,
-                                                            "iQOO" to ui.catIqoo
-                                                        )
-                                                        val catIdx = phoneCatOptions.indexOfFirst { it.first == newPhoneCat }.coerceAtLeast(0)
-                                                        SlidingDropletSelectorRow(
-                                                            items = phoneCatOptions.map { it.second },
-                                                            selectedIndex = catIdx,
-                                                            onSelect = { idx -> newPhoneCat = phoneCatOptions[idx].first },
-                                                            palette = palette,
-                                                            glassOpacity = glassOpacity,
-                                                            fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
-                                                            dropletStrength = dropletStrength,
-                                                            heightDp = 34
-                                                        )
-                                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                            Box(modifier = Modifier.weight(1.25f)) {
-                                                                LiquidInput(
-                                                                    value = newPhoneModel,
-                                                                    onValueChange = {
-                                                                        newPhoneModel = it
-                                                                        if (it.isNotBlank()) {
-                                                                            newPhoneCat = normalizePhoneCategory("", it)
-                                                                        }
-                                                                    },
-                                                                    placeholder = ui.newPhoneModelPlaceholder,
-                                                                    palette = palette,
-                                                                    fontScale = fontScale
-                                                                )
-                                                            }
-                                                            Box(modifier = Modifier.weight(0.85f)) {
-                                                                LiquidInput(
-                                                                    value = newPhoneColor,
-                                                                    onValueChange = { newPhoneColor = it },
-                                                                    placeholder = ui.newColorPlaceholder,
-                                                                    palette = palette,
-                                                                    fontScale = fontScale
-                                                                )
-                                                            }
-                                                            GlassActionButton(ui.addBtn, palette, glassOpacity, fontScale, dropletStrength, emphasized = true) {
-                                                                if (newPhoneModel.isNotBlank()) {
-                                                                    val finalCat = normalizePhoneCategory(newPhoneCat, newPhoneModel)
-                                                                    val mTrim = newPhoneModel.trim()
-                                                                    val cTrim = newPhoneColor.trim().ifEmpty { "Standard" }
-                                                                    deletedItemKeys.remove(buildStockDedupKey(finalCat, mTrim, cTrim, false))
-                                                                    phoneStocks.add(
-                                                                        0,
-                                                                        StoreStockItem(
-                                                                            id = "p_${System.currentTimeMillis()}",
-                                                                            model = mTrim,
-                                                                            color = cTrim,
-                                                                            category = finalCat,
-                                                                            stock = 1,
-                                                                            sold = 0
-                                                                        )
-                                                                    )
-                                                                    newPhoneModel = ""
-                                                                    newPhoneColor = ""
-                                                                    triggerSyncPush()
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
+                                   if (stockPageMode == StockPageMode.PHONES) {
+    if (isManager) {
+        item(key = "phone_add_card") {
+            GlassCard(palette, glassOpacity, dropletStrength) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = ui.addPhoneHeader,
+                        fontSize = (15 * fontScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.text
+                    )
+                    val phoneCatOptions = listOf(
+                        "X" to ui.catX,
+                        "V" to ui.catV,
+                        "Y" to ui.catY,
+                        "iQOO" to ui.catIqoo
+                    )
+                    val catIdx = phoneCatOptions.indexOfFirst { it.first == newPhoneCat }.coerceAtLeast(0)
+                    SlidingDropletSelectorRow(
+                        items = phoneCatOptions.map { it.second },
+                        selectedIndex = catIdx,
+                        onSelect = { idx -> newPhoneCat = phoneCatOptions[idx].first },
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
+                        dropletStrength = dropletStrength,
+                        heightDp = 34
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.weight(1.2f)) {
+                            LiquidInput(
+                                value = newPhoneModel,
+                                onValueChange = {
+                                    newPhoneModel = it
+                                    if (it.isNotBlank()) {
+                                        newPhoneCat = normalizePhoneCategory("", it)
+                                    }
+                                },
+                                placeholder = ui.newPhoneModelPlaceholder,
+                                palette = palette,
+                                fontScale = fontScale
+                            )
+                        }
+                        Box(modifier = Modifier.weight(0.8f)) {
+                            LiquidInput(
+                                value = newPhoneColor,
+                                onValueChange = { newPhoneColor = it },
+                                placeholder = ui.newColorPlaceholder,
+                                palette = palette,
+                                fontScale = fontScale
+                            )
+                        }
+                        Box(modifier = Modifier.weight(0.55f)) {
+                            LiquidInput(
+                                value = newPhoneQty,
+                                onValueChange = { raw ->
+                                    newPhoneQty = raw.filter { it.isDigit() }
+                                },
+                                placeholder = ui.stockLabel,
+                                palette = palette,
+                                fontScale = fontScale
+                            )
+                        }
+                    }
+                    GlassActionButton(
+                        text = ui.addBtn,
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        sheenStrength = dropletStrength,
+                        emphasized = true,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (newPhoneModel.isNotBlank()) {
+                            val addCount = newPhoneQty.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                            val finalCat = normalizePhoneCategory(newPhoneCat, newPhoneModel)
+                            val mTrim = newPhoneModel.trim()
+                            val cTrim = newPhoneColor.trim().ifEmpty { "Standard" }
+                            deletedItemKeys.remove(buildStockDedupKey(finalCat, mTrim, cTrim, false))
+                            phoneStocks.add(
+                                0,
+                                StoreStockItem(
+                                    id = "p_${System.currentTimeMillis()}",
+                                    model = mTrim,
+                                    color = cTrim,
+                                    category = finalCat,
+                                    stock = addCount,
+                                    sold = 0
+                                )
+                            )
+                            newPhoneModel = ""
+                            newPhoneColor = ""
+                            newPhoneQty = "1"
+                            triggerSyncPush()
+                        }
+                    }
+                }
+            }
+        }
+    }
 
                                         item(key = "phone_filter_card") {
                                             GlassCard(palette, glassOpacity, dropletStrength) {
