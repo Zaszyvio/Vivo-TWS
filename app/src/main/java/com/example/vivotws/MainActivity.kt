@@ -1,12 +1,9 @@
 package com.example.vivotws
 
-import android.app.DownloadManager
-import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -15,7 +12,6 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -43,7 +39,6 @@ import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +76,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -143,8 +139,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 35
-private const val LOCAL_VERSION_NAME = "v1.15.4"
+private const val LOCAL_VERSION_CODE = 36
+private const val LOCAL_VERSION_NAME = "v1.15.5"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -152,7 +148,17 @@ private const val DEFAULT_APK_URL = "https://raw.githubusercontent.com/Zaszyvio/
 private const val DEFAULT_SCRIPT_URL =
     "https://script.google.com/macros/s/AKfycbzm0PSWzj1I8WopXx026Ttcv1ZZUVKJnbrX4hxxuYOXLpltMjv78iKwNiaKPVprmVZg/exec"
 
+private const val LOCAL_MUTATION_GRACE_MS = 12_000L
+
 private const val HISTORICAL_CHANGELOG = """
+- v1.15.5:
+  - 版本号更新至 36 (v1.15.5)
+  - 修复退货后被后台轮询覆盖回弹的问题（新增本地变更保护锁与推送互斥）
+  - 支持一次退多个货（快捷选量与自定义退货数量）
+  - 修复删除条目闪回延迟问题（新增已删除条目黑名单与云端同步确认）
+  - 强化员工空间锁定：员工进入店员空间后禁止切换其他门店或进入店长页面
+  - 优化手机、配件、排班与店员名单跨设备同步稳定性
+
 - v1.15.4:
   - 版本号更新至 35 (v1.15.4)
   - 员工端新增手动刷新与实时同步状态反馈，避免轮询静默失败
@@ -160,27 +166,6 @@ private const val HISTORICAL_CHANGELOG = """
 - v1.15.3:
   - 版本号更新至 34 (v1.15.3)
   - 延续无重框与苹果式柔和模糊渐隐过渡排版
-
-- v1.15.2:
-  - 版本号更新至 33 (v1.15.2)
-  - 移除名字栏、排班操作与本周排班总览多余框体，改用柔和模糊与渐隐叠加过渡
-  - 完整整合并闭合代码结构，确保编译稳定
-
-- v1.15.1:
-  - 版本号更新至 32 (v1.15.1)
-  - 顶部区域改用长跨度柔和模糊与渐变过渡，避免直接拆切感
-
-- v1.14.9:
-  - 移除壁纸调节滑块外层深色分层框，整体平面统一
-  - 排班、店员名单与手机/配件库存同步写入 Google Sheet
-  - 员工与多设备自动轮询刷新库存与时间表，无需手动填写 Sheet 链接
-  - 云端同步门店店长绑定状态，限制单店唯一店长权限
-
-- v1.14.6:
-  - 修复配件页出不到配件的问题（支持多字段识别与即时刷新）
-  - 加快 Google Sheets 拉取与推送刷新速度
-  - 登录页不再写死默认名字，随当前账号动态读取
-  - 添加 Sign Out 与 Delete Account 按钮
 """
 
 private val WEEK_SHORT_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -445,7 +430,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         scopeMonth = "Month",
         clearLabel = "Clear",
         googleLoginTitle = "Store Sign-In",
-        googleLoginDesc = "Each store allows only 1 Manager. Staff auto-syncs stock & roster.",
+        googleLoginDesc = "Staff are locked to their assigned store & role once signed in.",
         googleNamePlaceholder = "Display Name",
         selectStoreLabel = "Store",
         selectRoleLabel = "Role",
@@ -453,7 +438,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         switchAccountBtn = "Store / Role",
         signOutBtn = "Sign Out",
         deleteAccountBtn = "Delete Account",
-        staffReadOnlyHint = "Staff mode: auto-syncs stock & roster."
+        staffReadOnlyHint = "Staff mode locked to assigned store: auto-syncs stock & roster."
     )
     "ms" -> UiStrings(
         tabRoster = "Jadual",
@@ -541,7 +526,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         scopeMonth = "Bulan",
         clearLabel = "Padam",
         googleLoginTitle = "Log Masuk Kedai",
-        googleLoginDesc = "Setiap kedai hanya 1 Pengurus. Staf menyegerak stok & jadual automatik.",
+        googleLoginDesc = "Staf dikunci ke cawangan & peranan selepas masuk.",
         googleNamePlaceholder = "Nama",
         selectStoreLabel = "Cawangan",
         selectRoleLabel = "Peranan",
@@ -549,7 +534,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         switchAccountBtn = "Kedai / Peranan",
         signOutBtn = "Log Keluar",
         deleteAccountBtn = "Padam Akaun",
-        staffReadOnlyHint = "Mod staf: stok & jadual disegerak automatik."
+        staffReadOnlyHint = "Mod staf terkunci ke cawangan: stok & jadual disegerak automatik."
     )
     else -> UiStrings(
         tabRoster = "排班",
@@ -637,7 +622,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         scopeMonth = "整月",
         clearLabel = "清除",
         googleLoginTitle = "门店与账号登录",
-        googleLoginDesc = "每店仅限 1 位店长（云端锁定）；店员自动同步门店库存与排班。",
+        googleLoginDesc = "每店仅限 1 位店长；员工进入店员空间后锁定门店与身份，不可切换其他门店或店长页。",
         googleNamePlaceholder = "显示名称",
         selectStoreLabel = "选择门店",
         selectRoleLabel = "选择身份",
@@ -645,7 +630,7 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         switchAccountBtn = "切换门店/身份",
         signOutBtn = "Sign Out",
         deleteAccountBtn = "Delete Account",
-        staffReadOnlyHint = "店员模式：自动同步库存与排班，无需配置表格链接。"
+        staffReadOnlyHint = "店员空间已锁定当前门店与店员身份，自动同步库存与排班。"
     )
 }
 
@@ -724,6 +709,14 @@ private data class StoreStockItem(
     val sold: Int,
     val itemType: String = "PHONE"
 )
+
+private fun buildStockDedupKey(category: String, model: String, color: String, isAccessory: Boolean): String {
+    val group = if (isAccessory) "ACC" else "PHONE"
+    val m = model.trim().lowercase(Locale.ROOT)
+    val c = color.trim().ifEmpty { "Standard" }.lowercase(Locale.ROOT)
+    val cat = if (isAccessory) "accessory" else normalizePhoneCategory(category, model).lowercase(Locale.ROOT)
+    return "$group|$cat|$m|$c"
+}
 
 private data class RemoteUpdateInfo(
     val versionCode: Int,
@@ -882,19 +875,6 @@ private fun buildWeekRosterSummaries(
             offDay = off
         )
     }
-}
-
-private fun formatWeekRosterText(storeName: String, summaries: List<DayRosterSummary>): String {
-    return buildString {
-        append("$storeName Weekly Roster\n")
-        summaries.forEach { day ->
-            append("${day.shortDay} (${day.shortDate}): ")
-            append("Full=${if (day.fullDay.isEmpty()) "-" else day.fullDay.joinToString("/")} | ")
-            append("M=${if (day.morning.isEmpty()) "-" else day.morning.joinToString("/")} | ")
-            append("N=${if (day.night.isEmpty()) "-" else day.night.joinToString("/")} | ")
-            append("Off=${if (day.offDay.isEmpty()) "-" else day.offDay.joinToString("/")}\n")
-        }
-    }.trim()
 }
 
 private fun createRosterBitmapAndGetUri(
@@ -1236,6 +1216,7 @@ private fun pushGoogleSheetData(
                 put("action", "push")
                 put("storeId", store.id)
                 put("storeName", store.displayName)
+                put("clientTs", System.currentTimeMillis())
                 val arr = JSONArray()
                 phones.forEach { p ->
                     arr.put(
@@ -1278,8 +1259,8 @@ private fun pushGoogleSheetData(
 
             val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 7000
-                readTimeout = 7000
+                connectTimeout = 8000
+                readTimeout = 8000
                 doOutput = true
                 instanceFollowRedirects = true
                 setRequestProperty("Content-Type", "text/plain; charset=utf-8")
@@ -1289,9 +1270,17 @@ private fun pushGoogleSheetData(
                 writer.flush()
             }
             val code = conn.responseCode
+            val respText = BufferedReader(InputStreamReader(if (code in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
             conn.disconnect()
+            var ok = code in 200..299
+            if (ok && respText.trim().startsWith("{")) {
+                val respJson = JSONObject(respText.trim())
+                if (respJson.has("ok") && !respJson.optBoolean("ok", true)) {
+                    ok = false
+                }
+            }
             Handler(Looper.getMainLooper()).post {
-                if (code in 200..299) onResult(true, "Synced (${store.shortTag})")
+                if (ok) onResult(true, "Synced (${store.shortTag})")
                 else onResult(false, "HTTP $code")
             }
         } catch (e: Exception) {
@@ -1321,8 +1310,8 @@ private fun deleteGoogleSheetItem(
             }
             val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 7000
-                readTimeout = 7000
+                connectTimeout = 8000
+                readTimeout = 8000
                 doOutput = true
                 instanceFollowRedirects = true
                 setRequestProperty("Content-Type", "text/plain; charset=utf-8")
@@ -1400,8 +1389,8 @@ private fun pullGoogleSheetData(
             val fullUrl = "$cleanUrl${sep}action=pull&storeId=${URLEncoder.encode(storeId, "UTF-8")}&t=${System.currentTimeMillis()}"
             val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 7000
-                readTimeout = 7000
+                connectTimeout = 8000
+                readTimeout = 8000
                 instanceFollowRedirects = true
             }
             val code = conn.responseCode
@@ -1480,16 +1469,6 @@ class MainActivity : ComponentActivity() {
         pollDownloadRunnable = null
     }
 
-    private val downloadReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
-            val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
-            if (id != -1L && id == activeDownloadId) {
-                // 由轮询统一使用 targetFile 调起安装
-            }
-        }
-    }
-
     private fun triggerApkInstall(context: Context, apkFile: File): Pair<Boolean, String> {
         return try {
             if (!apkFile.exists() || apkFile.length() <= 0L) {
@@ -1511,90 +1490,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startApkDownload(
-        rawUrl: String,
-        onProgress: (String) -> Unit,
-        onDone: (Boolean, String) -> Unit
-    ) {
-        stopDownloadPolling()
-        onDownloadProgressCallback = onProgress
-        onDownloadDoneCallback = onDone
-        try {
-            val url = sanitizeApkUrl(rawUrl)
-            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val downloadDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: cacheDir
-            downloadDir.listFiles()?.filter { it.name.endsWith(".apk") }?.forEach { it.delete() }
-            val targetFile = File(downloadDir, "VivoTWS-update-${System.currentTimeMillis()}.apk")
-
-            val request = DownloadManager.Request(Uri.parse(url)).apply {
-                setTitle("Vivo TWS Update")
-                setDescription(url)
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setDestinationUri(Uri.fromFile(targetFile))
-                setAllowedOverMetered(true)
-                setAllowedOverRoaming(true)
-            }
-            val enqueueId = dm.enqueue(request)
-            activeDownloadId = enqueueId
-            onProgress("Downloading APK...")
-
-            val checker = object : Runnable {
-                override fun run() {
-                    if (activeDownloadId != enqueueId) return
-                    dm.query(DownloadManager.Query().setFilterById(enqueueId))?.use { cursor ->
-                        if (cursor.moveToFirst()) {
-                            val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
-                            val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
-                            val soFarIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                            val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-
-                            val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
-                            val reason = if (reasonIdx >= 0) cursor.getInt(reasonIdx) else -1
-                            val soFar = if (soFarIdx >= 0) cursor.getLong(soFarIdx) else 0L
-                            val total = if (totalIdx >= 0) cursor.getLong(totalIdx) else -1L
-
-                            when (status) {
-                                DownloadManager.STATUS_RUNNING -> {
-                                    if (total > 0L) {
-                                        val pct = ((soFar * 100) / total).toInt().coerceIn(0, 99)
-                                        onProgress("Downloading APK... $pct%")
-                                    } else {
-                                        onProgress("Downloading APK...")
-                                    }
-                                    mainHandler.postDelayed(this, 450L)
-                                }
-                                DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
-                                    mainHandler.postDelayed(this, 450L)
-                                }
-                                DownloadManager.STATUS_SUCCESSFUL -> {
-                                    stopDownloadPolling()
-                                    activeDownloadId = -1L
-                                    val (ok, msg) = triggerApkInstall(this@MainActivity, targetFile)
-                                    onDone(ok, msg)
-                                }
-                                DownloadManager.STATUS_FAILED -> {
-                                    stopDownloadPolling()
-                                    activeDownloadId = -1L
-                                    onDone(false, "下载失败 (原因: $reason)")
-                                }
-                                else -> {
-                                    mainHandler.postDelayed(this, 450L)
-                                }
-                            }
-                        } else {
-                            mainHandler.postDelayed(this, 450L)
-                        }
-                    } ?: mainHandler.postDelayed(this, 450L)
-                }
-            }
-            pollDownloadRunnable = checker
-            mainHandler.postDelayed(checker, 450L)
-        } catch (e: Exception) {
-            stopDownloadPolling()
-            onDone(false, e.message ?: "Download error")
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -1612,18 +1507,20 @@ class MainActivity : ComponentActivity() {
             prevHandler?.uncaughtException(thread, throwable)
         }
 
-        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(downloadReceiver, filter, Context.RECEIVER_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(downloadReceiver, filter)
-        }
-
         setContent {
             VivoLiquidGlassApp(
                 onDownloadAndInstallApk = { apkUrl, prog, done ->
-                    startApkDownload(apkUrl, prog, done)
+                    onDownloadProgressCallback = prog
+                    onDownloadDoneCallback = done
+                    startInAppSilentDownload(
+                        context = this,
+                        apkUrl = apkUrl,
+                        onProgress = { pct -> prog("Downloading APK... $pct%") },
+                        onDone = { ok, msg ->
+                            if (ok) done(true, "已调起安装")
+                            else done(false, msg ?: "Download failed")
+                        }
+                    )
                 }
             )
         }
@@ -1631,10 +1528,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         stopDownloadPolling()
-        try {
-            unregisterReceiver(downloadReceiver)
-        } catch (_: Exception) {
-        }
         super.onDestroy()
     }
 }
@@ -2324,12 +2217,14 @@ fun VivoLiquidGlassApp(
         mutableStateOf(UserRole.fromCode(prefs.getString("active_role", UserRole.MANAGER.code)))
     }
     val isManager = currentRole == UserRole.MANAGER
+    // 员工一旦进入店员空间，锁定当前门店与店员身份，禁止切换其他门店或店长页面
+    val isStaffSpaceLocked = googleLoggedIn && !isManager
 
     val lockedManagerStores = remember { mutableStateMapOf<String, Boolean>() }
     val lockedManagerEmails = remember { mutableStateMapOf<String, String>() }
 
     var topRightTapCount by remember { mutableIntStateOf(0) }
-    var lastTopRightTapMs by remember { mutableStateOf(0L) }
+    var lastTopRightTapMs by remember { mutableLongStateOf(0L) }
     var showAdminPasswordDialog by remember { mutableStateOf(false) }
     var adminPasswordInput by remember { mutableStateOf("") }
     var showAdminUnlockPage by remember { mutableStateOf(false) }
@@ -2342,6 +2237,10 @@ fun VivoLiquidGlassApp(
     var showLinkQrDialog by remember { mutableStateOf(false) }
     var showCrashDialog by remember { mutableStateOf(false) }
     var isDownloadingUpdate by remember { mutableStateOf(false) }
+
+    // 批量 / 多数量退货弹窗状态
+    var returnTargetItem by remember { mutableStateOf<Pair<StoreStockItem, Boolean>?>(null) }
+    var returnQty by remember { mutableIntStateOf(1) }
 
     var sheetUrl by remember {
         mutableStateOf(prefs.getString("sheet_url", DEFAULT_SCRIPT_URL)?.ifBlank { DEFAULT_SCRIPT_URL } ?: DEFAULT_SCRIPT_URL)
@@ -2366,6 +2265,11 @@ fun VivoLiquidGlassApp(
 
     val phoneStocks = remember { mutableStateListOf<StoreStockItem>() }
     val accessoryStocks = remember { mutableStateListOf<StoreStockItem>() }
+
+    // 退货/增减/删除防回弹与黑名单控制
+    var localMutationUntilMs by remember { mutableLongStateOf(0L) }
+    var isPushingToSheet by remember { mutableStateOf(false) }
+    val deletedItemKeys = remember { mutableStateMapOf<String, Long>() }
 
     var activeStaff by remember { mutableIntStateOf(0) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
@@ -2397,6 +2301,10 @@ fun VivoLiquidGlassApp(
         }
     }
 
+    fun markLocalMutation() {
+        localMutationUntilMs = System.currentTimeMillis() + LOCAL_MUTATION_GRACE_MS
+    }
+
     fun setStoreManagerLock(storeId: String, locked: Boolean, email: String = "") {
         lockedManagerStores[storeId] = locked
         lockedManagerEmails[storeId] = if (locked) email.trim().lowercase(Locale.ROOT) else ""
@@ -2407,6 +2315,10 @@ fun VivoLiquidGlassApp(
     }
 
     fun handleTopRightSecretTap() {
+        if (isStaffSpaceLocked) {
+            Toast.makeText(context, "店员空间已锁定当前门店与身份", Toast.LENGTH_SHORT).show()
+            return
+        }
         val now = System.currentTimeMillis()
         if (now - lastTopRightTapMs > 2500L) {
             topRightTapCount = 1
@@ -2476,19 +2388,37 @@ fun VivoLiquidGlassApp(
         editor.apply()
     }
 
+    fun isDeletedKeyActive(key: String, nowMs: Long): Boolean {
+        val exp = deletedItemKeys[key] ?: return false
+        if (nowMs > exp) {
+            deletedItemKeys.remove(key)
+            return false
+        }
+        return true
+    }
+
     fun applyRemoteSnapshot(
         remotePhones: List<StoreStockItem>?,
         remoteAcc: List<StoreStockItem>?,
         remoteShifts: Map<String, String>?,
         remoteNames: Map<Int, String>?
     ) {
+        val nowMs = System.currentTimeMillis()
         if (remotePhones != null && remotePhones.isNotEmpty()) {
+            val cleanPhones = remotePhones.filter { p ->
+                val k = buildStockDedupKey(p.category, p.model, p.color, false)
+                !isDeletedKeyActive(k, nowMs)
+            }
             phoneStocks.clear()
-            phoneStocks.addAll(remotePhones)
+            phoneStocks.addAll(cleanPhones)
         }
         if (remoteAcc != null) {
+            val cleanAcc = remoteAcc.filter { a ->
+                val k = buildStockDedupKey(a.category, a.model, a.color, true)
+                !isDeletedKeyActive(k, nowMs)
+            }
             accessoryStocks.clear()
-            accessoryStocks.addAll(remoteAcc)
+            accessoryStocks.addAll(cleanAcc)
         }
         if (remoteShifts != null) {
             shifts.clear()
@@ -2498,6 +2428,25 @@ fun VivoLiquidGlassApp(
             remoteNames.forEach { (idx, name) -> staffNames[idx] = name }
         }
         saveStoreSpaceData(currentStore.id)
+    }
+
+    fun triggerSyncPush() {
+        markLocalMutation()
+        saveStoreSpaceData(currentStore.id)
+        if (!autoSyncCloud) return
+        isPushingToSheet = true
+        pushGoogleSheetData(
+            rawUrl = effectiveSyncUrl(),
+            store = currentStore,
+            phones = phoneStocks.toList(),
+            accessories = accessoryStocks.toList(),
+            shiftsMap = shifts.toMap(),
+            staffNamesMap = staffNames.toMap()
+        ) { ok, msg ->
+            isPushingToSheet = false
+            markLocalMutation()
+            stockSyncMsg = if (ok) msg else "Push err: $msg"
+        }
     }
 
     fun persistAll(pushCloud: Boolean = false) {
@@ -2526,26 +2475,23 @@ fun VivoLiquidGlassApp(
             apply()
         }
         if (pushCloud && autoSyncCloud) {
-            pushGoogleSheetData(
-                rawUrl = effectiveSyncUrl(),
-                store = currentStore,
-                phones = phoneStocks.toList(),
-                accessories = accessoryStocks.toList(),
-                shiftsMap = shifts.toMap(),
-                staffNamesMap = staffNames.toMap()
-            ) { _, msg ->
-                stockSyncMsg = msg
-            }
+            triggerSyncPush()
         }
     }
 
-    fun pullFromSheetNow(showToast: Boolean = true) {
-        if (isPullingFromSheet) return
+    fun pullFromSheetNow(showToast: Boolean = true, forceBypassGrace: Boolean = false) {
+        if (isPullingFromSheet || isPushingToSheet) return
+        if (!forceBypassGrace && System.currentTimeMillis() < localMutationUntilMs) {
+            return
+        }
         val targetUrl = effectiveSyncUrl()
         val targetStoreId = currentStore.id
         isPullingFromSheet = true
         pullGoogleSheetData(targetUrl, targetStoreId) { remotePhones, remoteAcc, remoteShifts, remoteNames, err ->
             isPullingFromSheet = false
+            if (!forceBypassGrace && (isPushingToSheet || System.currentTimeMillis() < localMutationUntilMs)) {
+                return@pullGoogleSheetData
+            }
             val nowStr = LocalTime.now().format(timeFmt)
             if (err != null) {
                 stockSyncMsg = "Sync err ($nowStr): $err"
@@ -2566,45 +2512,58 @@ fun VivoLiquidGlassApp(
 
     LaunchedEffect(currentStore.id) {
         loadStoreSpaceData(currentStore.id)
-        pullFromSheetNow(showToast = false)
+        pullFromSheetNow(showToast = false, forceBypassGrace = true)
     }
 
     LaunchedEffect(googleLoggedIn, currentStore.id, isManager) {
         if (!googleLoggedIn) return@LaunchedEffect
         while (true) {
             delay(8000L)
-            if (!isPullingFromSheet) {
-                pullFromSheetNow(showToast = false)
+            if (!isPullingFromSheet && !isPushingToSheet && System.currentTimeMillis() >= localMutationUntilMs) {
+                pullFromSheetNow(showToast = false, forceBypassGrace = false)
             }
         }
     }
 
-    fun triggerSyncPush() {
-        saveStoreSpaceData(currentStore.id)
-        if (autoSyncCloud) {
-            pushGoogleSheetData(
-                rawUrl = effectiveSyncUrl(),
-                store = currentStore,
-                phones = phoneStocks.toList(),
-                accessories = accessoryStocks.toList(),
-                shiftsMap = shifts.toMap(),
-                staffNamesMap = staffNames.toMap()
-            ) { _, msg ->
-                stockSyncMsg = msg
-            }
+    fun applyReturnQuantity(item: StoreStockItem, isAccessory: Boolean, qtyToReturn: Int) {
+        val safeQty = qtyToReturn.coerceIn(1, item.stock.coerceAtLeast(1))
+        if (item.stock <= 0) {
+            Toast.makeText(context, "当前库存为 0，无法退货", Toast.LENGTH_SHORT).show()
+            return
         }
+        val nextStock = (item.stock - safeQty).coerceAtLeast(0)
+        val nextSold = (item.sold - safeQty).coerceAtLeast(0)
+        val updated = item.copy(stock = nextStock, sold = nextSold)
+        if (isAccessory) {
+            val idx = accessoryStocks.indexOfFirst { it.id == item.id }
+            if (idx >= 0) accessoryStocks[idx] = updated
+        } else {
+            val idx = phoneStocks.indexOfFirst { it.id == item.id }
+            if (idx >= 0) phoneStocks[idx] = updated
+        }
+        Toast.makeText(context, "${ui.returnBtn} -$safeQty: ${item.model}", Toast.LENGTH_SHORT).show()
+        triggerSyncPush()
     }
 
     fun deleteStockItem(item: StoreStockItem, isAccessory: Boolean) {
+        val dedupKey = buildStockDedupKey(item.category, item.model, item.color, isAccessory)
+        deletedItemKeys[dedupKey] = System.currentTimeMillis() + 60_000L
+        markLocalMutation()
+
         if (isAccessory) {
-            accessoryStocks.removeAll { it.id == item.id }
+            accessoryStocks.removeAll {
+                it.id == item.id || buildStockDedupKey(it.category, it.model, it.color, true) == dedupKey
+            }
         } else {
-            phoneStocks.removeAll { it.id == item.id }
+            phoneStocks.removeAll {
+                it.id == item.id || buildStockDedupKey(it.category, it.model, it.color, false) == dedupKey
+            }
         }
         saveStoreSpaceData(currentStore.id)
         Toast.makeText(context, "${ui.deleteBtn}: ${item.model}", Toast.LENGTH_SHORT).show()
         if (autoSyncCloud) {
             deleteGoogleSheetItem(effectiveSyncUrl(), currentStore, item, isAccessory) { _, msg ->
+                markLocalMutation()
                 stockSyncMsg = "${item.model} · $msg"
             }
         }
@@ -2703,7 +2662,7 @@ fun VivoLiquidGlassApp(
             putString("active_role", chosenRole.code)
             apply()
         }
-        pullFromSheetNow(showToast = false)
+        pullFromSheetNow(showToast = false, forceBypassGrace = true)
         Toast.makeText(
             context,
             "${chosenStore.displayName} · ${chosenRole.label(lang)}",
@@ -2712,41 +2671,44 @@ fun VivoLiquidGlassApp(
     }
 
     fun applyGoogleSignIn(emailInput: String, nameInput: String, chosenStore: StoreBranch, chosenRole: UserRole) {
-        val cleanEmail = emailInput.trim().lowercase(Locale.ROOT).ifEmpty { "${chosenStore.id}@gmail.com" }
+        val effectiveStore = if (isStaffSpaceLocked) currentStore else chosenStore
+        val effectiveRole = if (isStaffSpaceLocked) UserRole.STAFF else chosenRole
+
+        val cleanEmail = emailInput.trim().lowercase(Locale.ROOT).ifEmpty { "${effectiveStore.id}@gmail.com" }
         val cleanName = nameInput.trim().ifEmpty {
             cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase(Locale.ROOT) }
         }
 
-        val localLocked = lockedManagerStores[chosenStore.id] == true
-        val localLockedEmail = lockedManagerEmails[chosenStore.id].orEmpty().trim().lowercase(Locale.ROOT)
+        val localLocked = lockedManagerStores[effectiveStore.id] == true
+        val localLockedEmail = lockedManagerEmails[effectiveStore.id].orEmpty().trim().lowercase(Locale.ROOT)
 
-        if (chosenRole == UserRole.MANAGER && localLocked && localLockedEmail.isNotBlank() && localLockedEmail != cleanEmail) {
+        if (effectiveRole == UserRole.MANAGER && localLocked && localLockedEmail.isNotBlank() && localLockedEmail != cleanEmail) {
             Toast.makeText(
                 context,
-                "${chosenStore.displayName} 店长已锁定为 $localLockedEmail，请以店员身份进入",
+                "${effectiveStore.displayName} 店长已锁定为 $localLockedEmail，请以店员身份进入",
                 Toast.LENGTH_LONG
             ).show()
             return
         }
 
-        if (chosenRole == UserRole.MANAGER) {
-            syncManagerLockRemote(effectiveSyncUrl(), chosenStore, cleanEmail, "check_manager") { remoteLocked, remoteMgrEmail, allowed, msg ->
+        if (effectiveRole == UserRole.MANAGER) {
+            syncManagerLockRemote(effectiveSyncUrl(), effectiveStore, cleanEmail, "check_manager") { remoteLocked, remoteMgrEmail, allowed, msg ->
                 val normRemoteEmail = remoteMgrEmail.trim().lowercase(Locale.ROOT)
                 if (remoteLocked && normRemoteEmail.isNotBlank()) {
-                    setStoreManagerLock(chosenStore.id, true, normRemoteEmail)
+                    setStoreManagerLock(effectiveStore.id, true, normRemoteEmail)
                     if (!allowed && normRemoteEmail != cleanEmail) {
                         Toast.makeText(
                             context,
-                            msg.ifBlank { "${chosenStore.displayName} 店长已锁定为 $normRemoteEmail，无法重复登录店长" },
+                            msg.ifBlank { "${effectiveStore.displayName} 店长已锁定为 $normRemoteEmail，无法重复登录店长" },
                             Toast.LENGTH_LONG
                         ).show()
                         return@syncManagerLockRemote
                     }
                 }
-                finalizeSignIn(cleanEmail, cleanName, chosenStore, chosenRole)
+                finalizeSignIn(cleanEmail, cleanName, effectiveStore, effectiveRole)
             }
         } else {
-            finalizeSignIn(cleanEmail, cleanName, chosenStore, UserRole.STAFF)
+            finalizeSignIn(cleanEmail, cleanName, effectiveStore, UserRole.STAFF)
         }
     }
 
@@ -2801,6 +2763,7 @@ fun VivoLiquidGlassApp(
         } else {
             shifts[key] = code
         }
+        markLocalMutation()
         saveStoreSpaceData(currentStore.id)
         if (isManager && autoSyncCloud) {
             triggerSyncPush()
@@ -2828,6 +2791,7 @@ fun VivoLiquidGlassApp(
                 shifts.remove("${staffIdx}_$d")
             }
         }
+        markLocalMutation()
         saveStoreSpaceData(currentStore.id)
         if (isManager && autoSyncCloud) {
             triggerSyncPush()
@@ -2912,6 +2876,7 @@ fun VivoLiquidGlassApp(
                 shifts["${staffIdx}_$d"] = code
             }
         }
+        markLocalMutation()
         saveStoreSpaceData(currentStore.id)
         if (isManager && autoSyncCloud) {
             triggerSyncPush()
@@ -3358,81 +3323,6 @@ fun VivoLiquidGlassApp(
                                                     fontSize = (11.5 * fontScale).sp
                                                 )
                                             }
-                                        }
-                                    }
-
-                                    item(key = "roster_week_summary") {
-                                        Column(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            AppleBlurOverlayRow(palette = palette, glassOpacity = glassOpacity) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Text(
-                                                        text = ui.weekOverviewTitle,
-                                                        color = palette.text,
-                                                        fontSize = (15 * fontScale).sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        maxLines = 1,
-                                                        softWrap = false
-                                                    )
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                        GlassActionButton(
-                                                            text = ui.copyWeekBtn,
-                                                            palette = palette,
-                                                            glassOpacity = glassOpacity,
-                                                            fontScale = fontScale,
-                                                            sheenStrength = dropletStrength,
-                                                            compact = true
-                                                        ) {
-                                                            val txt = formatWeekRosterText(currentStore.displayName, weekSummaries)
-                                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                            cm.setPrimaryClip(ClipData.newPlainText(currentStore.displayName, txt))
-                                                            rosterHint = txt.lines().firstOrNull() ?: ui.copyWeekBtn
-                                                            Toast.makeText(context, ui.copyWeekBtn, Toast.LENGTH_SHORT).show()
-                                                        }
-                                                        GlassActionButton(
-                                                            text = ui.makeScheduleImgBtn,
-                                                            palette = palette,
-                                                            glassOpacity = glassOpacity,
-                                                            fontScale = fontScale,
-                                                            sheenStrength = dropletStrength,
-                                                            emphasized = true,
-                                                            compact = true
-                                                        ) {
-                                                            Thread {
-                                                                try {
-                                                                    val uri = createRosterBitmapAndGetUri(context, currentStore.displayName, weekSummaries)
-                                                                    Handler(Looper.getMainLooper()).post {
-                                                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                                            type = "image/png"
-                                                                            putExtra(Intent.EXTRA_STREAM, uri)
-                                                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                                        }
-                                                                        context.startActivity(Intent.createChooser(shareIntent, ui.makeScheduleImgBtn))
-                                                                    }
-                                                                } catch (_: Exception) {
-                                                                    Handler(Looper.getMainLooper()).post {
-                                                                        Toast.makeText(context, "PNG", Toast.LENGTH_SHORT).show()
-                                                                    }
-                                                                }
-                                                            }.start()
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            if (rosterHint.isNotBlank()) {
-                                                Text(
-                                                    text = rosterHint,
-                                                    color = palette.muted,
-                                                    fontSize = (11.5 * fontScale).sp
-                                                )
-                                            }
 
                                             weekSummaries.forEach { day ->
                                                 AppleBlurOverlayRow(palette = palette, glassOpacity = glassOpacity) {
@@ -3587,12 +3477,15 @@ fun VivoLiquidGlassApp(
                                                             GlassActionButton(ui.addBtn, palette, glassOpacity, fontScale, dropletStrength, emphasized = true) {
                                                                 if (newPhoneModel.isNotBlank()) {
                                                                     val finalCat = normalizePhoneCategory(newPhoneCat, newPhoneModel)
+                                                                    val mTrim = newPhoneModel.trim()
+                                                                    val cTrim = newPhoneColor.trim().ifEmpty { "Standard" }
+                                                                    deletedItemKeys.remove(buildStockDedupKey(finalCat, mTrim, cTrim, false))
                                                                     phoneStocks.add(
                                                                         0,
                                                                         StoreStockItem(
                                                                             id = "p_${System.currentTimeMillis()}",
-                                                                            model = newPhoneModel.trim(),
-                                                                            color = newPhoneColor.trim().ifEmpty { "Standard" },
+                                                                            model = mTrim,
+                                                                            color = cTrim,
                                                                             category = finalCat,
                                                                             stock = 1,
                                                                             sold = 0
@@ -3710,7 +3603,8 @@ fun VivoLiquidGlassApp(
                                                             compact = true,
                                                             modifier = Modifier.weight(1f)
                                                         ) {
-                                                            updatePhone(item.copy(stock = (item.stock - 1).coerceAtLeast(0)))
+                                                            returnQty = 1
+                                                            returnTargetItem = item to false
                                                         }
                                                         GlassActionButton(
                                                             text = ui.plusOneBtn,
@@ -3802,16 +3696,20 @@ fun VivoLiquidGlassApp(
                                                             }
                                                             GlassActionButton(ui.addBtn, palette, glassOpacity, fontScale, dropletStrength, emphasized = true) {
                                                                 if (newAccModel.isNotBlank()) {
+                                                                    val mTrim = newAccModel.trim()
+                                                                    val cTrim = newAccColor.trim().ifEmpty { "Standard" }
+                                                                    val tTrim = newAccType.trim().ifEmpty { "ACCESSORY" }
+                                                                    deletedItemKeys.remove(buildStockDedupKey("Accessory", mTrim, cTrim, true))
                                                                     accessoryStocks.add(
                                                                         0,
                                                                         StoreStockItem(
                                                                             id = "a_${System.currentTimeMillis()}",
-                                                                            model = newAccModel.trim(),
-                                                                            color = newAccColor.trim().ifEmpty { "Standard" },
+                                                                            model = mTrim,
+                                                                            color = cTrim,
                                                                             category = "Accessory",
                                                                             stock = 1,
                                                                             sold = 0,
-                                                                            itemType = newAccType.trim().ifEmpty { "ACCESSORY" }
+                                                                            itemType = tTrim
                                                                         )
                                                                     )
                                                                     newAccModel = ""
@@ -3908,7 +3806,8 @@ fun VivoLiquidGlassApp(
                                                             compact = true,
                                                             modifier = Modifier.weight(1f)
                                                         ) {
-                                                            updateAcc(item.copy(stock = (item.stock - 1).coerceAtLeast(0)))
+                                                            returnQty = 1
+                                                            returnTargetItem = item to true
                                                         }
                                                         GlassActionButton(
                                                             text = ui.plusOneBtn,
@@ -3969,7 +3868,8 @@ fun VivoLiquidGlassApp(
                                                     color = palette.text
                                                 )
                                                 Text(
-                                                    text = "${currentStore.displayName} · ${currentRole.label(lang)}",
+                                                    text = "${currentStore.displayName} · ${currentRole.label(lang)}" +
+                                                        if (isStaffSpaceLocked) " [已锁定店员空间]" else "",
                                                     fontSize = (12.5 * fontScale).sp,
                                                     color = palette.accent,
                                                     fontWeight = FontWeight.SemiBold
@@ -3981,17 +3881,19 @@ fun VivoLiquidGlassApp(
                                                         color = palette.muted
                                                     )
                                                 }
-                                                GlassActionButton(
-                                                    text = ui.switchAccountBtn,
-                                                    palette = palette,
-                                                    glassOpacity = glassOpacity,
-                                                    fontScale = fontScale,
-                                                    sheenStrength = dropletStrength,
-                                                    emphasized = true,
-                                                    compact = true,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    showLoginDialog = true
+                                                if (!isStaffSpaceLocked) {
+                                                    GlassActionButton(
+                                                        text = ui.switchAccountBtn,
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = fontScale,
+                                                        sheenStrength = dropletStrength,
+                                                        emphasized = true,
+                                                        compact = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        showLoginDialog = true
+                                                    }
                                                 }
                                                 if (googleLoggedIn) {
                                                     Row(
@@ -4095,7 +3997,7 @@ fun VivoLiquidGlassApp(
                                                         compact = true,
                                                         modifier = Modifier.weight(1f)
                                                     ) {
-                                                        pullFromSheetNow(showToast = true)
+                                                        pullFromSheetNow(showToast = true, forceBypassGrace = true)
                                                     }
                                                     if (isManager) {
                                                         GlassActionButton(
@@ -4473,7 +4375,7 @@ fun VivoLiquidGlassApp(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { handleTopRightSecretTap() }
+                                .tapPressFeedback(enabled = !isStaffSpaceLocked) { handleTopRightSecretTap() }
                         ) {
                             Text(
                                 text = headerTitle,
@@ -4489,7 +4391,11 @@ fun VivoLiquidGlassApp(
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            val lockBadge = if (isManager && lockedManagerStores[currentStore.id] == true) " [已锁定]" else ""
+                            val lockBadge = when {
+                                isStaffSpaceLocked -> " [员工已锁定]"
+                                isManager && lockedManagerStores[currentStore.id] == true -> " [已锁定]"
+                                else -> ""
+                            }
                             Text(
                                 text = "${currentRole.label(lang)}$lockBadge · ${if (googleEmail.isNotBlank()) googleEmail else "Guest"}",
                                 style = readableTextStyle(
@@ -4505,17 +4411,8 @@ fun VivoLiquidGlassApp(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier.pointerInput(Unit) {
-                                detectTapGestures(
-                                    onTap = {
-                                        handleTopRightSecretTap()
-                                        showLoginDialog = true
-                                    }
-                                )
-                            }
-                        ) {
+                        if (!isStaffSpaceLocked) {
+                            Spacer(Modifier.width(8.dp))
                             GlassActionButton(
                                 text = ui.switchAccountBtn,
                                 palette = palette,
@@ -4531,11 +4428,102 @@ fun VivoLiquidGlassApp(
                     }
                 }
 
+                // 一次退多个货弹窗
+                val retPair = returnTargetItem
+                if (retPair != null) {
+                    val (targetItem, targetIsAcc) = retPair
+                    val maxReturn = targetItem.stock.coerceAtLeast(1)
+                    val safeReturnQty = returnQty.coerceIn(1, maxReturn)
+                    FrostedGlassModal(
+                        title = "${ui.returnBtn} · ${targetItem.model}",
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = "${ui.returnBtn} ($safeReturnQty)",
+                        onDismiss = { returnTargetItem = null },
+                        onConfirm = {
+                            applyReturnQuantity(targetItem, targetIsAcc, safeReturnQty)
+                            returnTargetItem = null
+                        },
+                        dismissText = ui.clearLabel,
+                        onDismissAction = { returnTargetItem = null }
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "${targetItem.color} · 当前${ui.stockLabel}: ${targetItem.stock}",
+                                fontSize = (12.5 * fontScale).sp,
+                                color = palette.muted
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                GlassActionButton(
+                                    text = "-1",
+                                    palette = palette,
+                                    glassOpacity = glassOpacity,
+                                    fontScale = fontScale,
+                                    sheenStrength = dropletStrength,
+                                    compact = true,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    returnQty = (safeReturnQty - 1).coerceAtLeast(1)
+                                }
+                                Text(
+                                    text = "$safeReturnQty",
+                                    fontSize = (22 * fontScale).sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = palette.accent,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.weight(1.2f)
+                                )
+                                GlassActionButton(
+                                    text = "+1",
+                                    palette = palette,
+                                    glassOpacity = glassOpacity,
+                                    fontScale = fontScale,
+                                    sheenStrength = dropletStrength,
+                                    emphasized = true,
+                                    compact = true,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    returnQty = (safeReturnQty + 1).coerceAtMost(maxReturn)
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(1, 2, 3, 5, maxReturn).distinct().forEach { preset ->
+                                    GlassActionButton(
+                                        text = if (preset == maxReturn) "全部($preset)" else "${preset}件",
+                                        palette = palette,
+                                        glassOpacity = glassOpacity,
+                                        fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
+                                        sheenStrength = dropletStrength,
+                                        emphasized = safeReturnQty == preset,
+                                        compact = true,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        returnQty = preset.coerceIn(1, maxReturn)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (showLoginDialog) {
                     var draftEmail by remember(googleEmail) { mutableStateOf(googleEmail) }
                     var draftName by remember(googleDisplayName) { mutableStateOf(googleDisplayName) }
-                    var draftStore by remember(currentStore) { mutableStateOf(currentStore) }
-                    var draftRole by remember(currentRole) { mutableStateOf(currentRole) }
+                    var draftStore by remember(currentStore, isStaffSpaceLocked) {
+                        mutableStateOf(if (isStaffSpaceLocked) currentStore else currentStore)
+                    }
+                    var draftRole by remember(currentRole, isStaffSpaceLocked) {
+                        mutableStateOf(if (isStaffSpaceLocked) UserRole.STAFF else currentRole)
+                    }
                     val loginScope = rememberCoroutineScope()
                     var isSigningIn by remember { mutableStateOf(false) }
 
@@ -4559,7 +4547,11 @@ fun VivoLiquidGlassApp(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                text = ui.googleLoginDesc,
+                                text = if (isStaffSpaceLocked) {
+                                    "当前处于店员空间（${currentStore.displayName}），已锁定门店与身份；如需更换请先 Sign Out。"
+                                } else {
+                                    ui.googleLoginDesc
+                                },
                                 fontSize = (12 * fontScale).sp,
                                 color = palette.muted
                             )
@@ -4607,23 +4599,38 @@ fun VivoLiquidGlassApp(
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.text
                             )
-                            ALLOWED_STORES.forEach { st ->
-                                val selected = draftStore.id == st.id
-                                val isLocked = lockedManagerStores[st.id] == true
-                                val lockedEmail = lockedManagerEmails[st.id].orEmpty()
+                            if (isStaffSpaceLocked) {
                                 GlassActionButton(
-                                    text = if (isLocked) "${st.displayName} [店长:${lockedEmail.substringBefore("@")}]" else st.displayName,
+                                    text = "${currentStore.displayName} [已锁定门店]",
                                     palette = palette,
                                     glassOpacity = glassOpacity,
                                     fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
                                     sheenStrength = dropletStrength,
-                                    emphasized = selected,
+                                    emphasized = true,
                                     compact = true,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    draftStore = st
-                                    if (isLocked && lockedEmail.isNotBlank() && !lockedEmail.equals(draftEmail.trim(), ignoreCase = true)) {
-                                        draftRole = UserRole.STAFF
+                                    Toast.makeText(context, "店员空间已锁定当前门店", Toast.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                ALLOWED_STORES.forEach { st ->
+                                    val selected = draftStore.id == st.id
+                                    val isLocked = lockedManagerStores[st.id] == true
+                                    val lockedEmail = lockedManagerEmails[st.id].orEmpty()
+                                    GlassActionButton(
+                                        text = if (isLocked) "${st.displayName} [店长:${lockedEmail.substringBefore("@")}]" else st.displayName,
+                                        palette = palette,
+                                        glassOpacity = glassOpacity,
+                                        fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
+                                        sheenStrength = dropletStrength,
+                                        emphasized = selected,
+                                        compact = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        draftStore = st
+                                        if (isLocked && lockedEmail.isNotBlank() && !lockedEmail.equals(draftEmail.trim(), ignoreCase = true)) {
+                                            draftRole = UserRole.STAFF
+                                        }
                                     }
                                 }
                             }
@@ -4633,37 +4640,52 @@ fun VivoLiquidGlassApp(
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.text
                             )
-                            val targetStoreLocked = lockedManagerStores[draftStore.id] == true
-                            val targetStoreMgrEmail = lockedManagerEmails[draftStore.id].orEmpty()
-                            val managerBlockedForDraft = targetStoreLocked &&
-                                targetStoreMgrEmail.isNotBlank() &&
-                                !targetStoreMgrEmail.equals(draftEmail.trim(), ignoreCase = true)
+                            if (isStaffSpaceLocked) {
+                                GlassActionButton(
+                                    text = "${UserRole.STAFF.label(lang)} [已锁定]",
+                                    palette = palette,
+                                    glassOpacity = glassOpacity,
+                                    fontScale = fontScale,
+                                    sheenStrength = dropletStrength,
+                                    emphasized = true,
+                                    compact = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Toast.makeText(context, "店员身份已锁定，无法进入店长页", Toast.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                val targetStoreLocked = lockedManagerStores[draftStore.id] == true
+                                val targetStoreMgrEmail = lockedManagerEmails[draftStore.id].orEmpty()
+                                val managerBlockedForDraft = targetStoreLocked &&
+                                    targetStoreMgrEmail.isNotBlank() &&
+                                    !targetStoreMgrEmail.equals(draftEmail.trim(), ignoreCase = true)
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf(UserRole.MANAGER, UserRole.STAFF).forEach { roleItem ->
-                                    val isMgrBlocked = roleItem == UserRole.MANAGER && managerBlockedForDraft
-                                    GlassActionButton(
-                                        text = if (isMgrBlocked) "${roleItem.label(lang)}(已锁)" else roleItem.label(lang),
-                                        palette = palette,
-                                        glassOpacity = glassOpacity,
-                                        fontScale = fontScale,
-                                        sheenStrength = dropletStrength,
-                                        emphasized = draftRole == roleItem && !isMgrBlocked,
-                                        compact = true,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        if (isMgrBlocked) {
-                                            draftRole = UserRole.STAFF
-                                            Toast.makeText(
-                                                context,
-                                                "${draftStore.displayName} 店长已锁定为 $targetStoreMgrEmail",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        } else {
-                                            draftRole = roleItem
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(UserRole.MANAGER, UserRole.STAFF).forEach { roleItem ->
+                                        val isMgrBlocked = roleItem == UserRole.MANAGER && managerBlockedForDraft
+                                        GlassActionButton(
+                                            text = if (isMgrBlocked) "${roleItem.label(lang)}(已锁)" else roleItem.label(lang),
+                                            palette = palette,
+                                            glassOpacity = glassOpacity,
+                                            fontScale = fontScale,
+                                            sheenStrength = dropletStrength,
+                                            emphasized = draftRole == roleItem && !isMgrBlocked,
+                                            compact = true,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            if (isMgrBlocked) {
+                                                draftRole = UserRole.STAFF
+                                                Toast.makeText(
+                                                    context,
+                                                    "${draftStore.displayName} 店长已锁定为 $targetStoreMgrEmail",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            } else {
+                                                draftRole = roleItem
+                                            }
                                         }
                                     }
                                 }
@@ -4723,7 +4745,7 @@ fun VivoLiquidGlassApp(
                     }
                 }
 
-                if (showAdminPasswordDialog) {
+                if (showAdminPasswordDialog && !isStaffSpaceLocked) {
                     FrostedGlassModal(
                         title = "管理员密码验证",
                         palette = palette,
@@ -4760,7 +4782,7 @@ fun VivoLiquidGlassApp(
                     }
                 }
 
-                if (showAdminUnlockPage) {
+                if (showAdminUnlockPage && !isStaffSpaceLocked) {
                     FrostedGlassModal(
                         title = "门店店长锁定管理",
                         palette = palette,
@@ -5008,10 +5030,12 @@ fun VivoLiquidGlassApp(
                                             if (isFixedMode) {
                                                 if (dayIdx !in takenByOthers) {
                                                     fixedOffDays[sIdx] = if (fixedOffDays[sIdx] == dayIdx) -1 else dayIdx
+                                                    markLocalMutation()
                                                     saveStoreSpaceData(currentStore.id)
                                                 }
                                             } else {
                                                 customOffDays[sIdx] = dayIdx
+                                                markLocalMutation()
                                                 saveStoreSpaceData(currentStore.id)
                                             }
                                         },
