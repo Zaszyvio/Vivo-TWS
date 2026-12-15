@@ -1,6 +1,6 @@
 {
-  "versionCode": 37,
-  "versionName": "v1.15.6",
+  "versionCode": 38,
+  "versionName": "v1.15.7",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "- v1.15.6:\n  - 版本号更新至 37 (v1.15.6)\n  - 完善配件与手机新增数量输入，支持批量录入库存\n  - 强化配件页切页刷新与跨端数据同步防回弹"
+  "notes": "- v1.15.7:\n  - 版本号更新至 38 (v1.15.7)\n  - 同步更新远端版本信息与更新日志"
 }
