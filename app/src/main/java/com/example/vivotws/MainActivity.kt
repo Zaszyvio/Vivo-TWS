@@ -114,6 +114,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -873,64 +874,6 @@ private fun buildWeekRosterSummaries(
     }
 }
 
-private fun createRosterBitmapAndGetUri(
-    context: Context,
-    storeName: String,
-    summaries: List<DayRosterSummary>
-): Uri {
-    val width = 1080
-    val height = 1320
-    val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bmp)
-    canvas.drawColor(android.graphics.Color.parseColor("#000000"))
-
-    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        textSize = 42f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#70B5FF")
-        textSize = 26f
-    }
-    val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#E5E7EB")
-        textSize = 24f
-    }
-    val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#141416")
-    }
-
-    canvas.drawText("$storeName · Weekly Roster", 48f, 84f, titlePaint)
-    canvas.drawText("${summaries.firstOrNull()?.shortDate ?: ""} - ${summaries.lastOrNull()?.shortDate ?: ""}", 48f, 124f, subPaint)
-
-    var y = 160f
-    summaries.forEach { day ->
-        canvas.drawRoundRect(48f, y, width - 48f, y + 146f, 24f, 24f, cardPaint)
-        canvas.drawText("${day.shortDay} (${day.shortDate})", 72f, y + 40f, subPaint)
-        canvas.drawText(
-            "Full: ${if (day.fullDay.isEmpty()) "-" else day.fullDay.joinToString(", ")}  |  Off: ${if (day.offDay.isEmpty()) "-" else day.offDay.joinToString(", ")}",
-            72f,
-            y + 78f,
-            bodyPaint
-        )
-        canvas.drawText(
-            "Morning: ${if (day.morning.isEmpty()) "-" else day.morning.joinToString(", ")}  |  Night: ${if (day.night.isEmpty()) "-" else day.night.joinToString(", ")}",
-            72f,
-            y + 116f,
-            bodyPaint
-        )
-        y += 162f
-    }
-
-    val outFile = File(context.cacheDir, "shared_schedule.png")
-    FileOutputStream(outFile).use { fos ->
-        bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
-    }
-    bmp.recycle()
-    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
-}
-
 private fun fetchRemoteUpdate(onResult: (RemoteUpdateInfo?, String?) -> Unit) {
     Thread {
         try {
@@ -1070,11 +1013,7 @@ private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<Stri
     }
 
     fun buildSignInWithGoogleRequest(): GetCredentialRequest {
-        val signInWithGoogleOption =
-            com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-                .Builder(WEB_CLIENT_ID)
-                .build()
-
+        val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(WEB_CLIENT_ID).build()
         return GetCredentialRequest.Builder()
             .addCredentialOption(signInWithGoogleOption)
             .build()
@@ -1110,15 +1049,11 @@ private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<Stri
             val email = googleIdTokenCredential.id
             val displayName = googleIdTokenCredential.displayName ?: email.substringBefore("@")
             val photoUrl = googleIdTokenCredential.profilePictureUri?.toString().orEmpty()
-            android.util.Log.d(GOOGLE_AUTH_TAG, "Google sign-in success: $email")
             Result.success(Triple(email, displayName, photoUrl))
         } catch (e: Exception) {
-            val parseErr = e.message ?: e.toString()
-            android.util.Log.e(GOOGLE_AUTH_TAG, "Parse GoogleIdTokenCredential failed: $parseErr")
-            Result.failure(Exception("Parse failed: $parseErr", e))
+            Result.failure(Exception("Parse failed: ${e.message ?: e.toString()}", e))
         }
     } else {
-        android.util.Log.e(GOOGLE_AUTH_TAG, "Unsupported credential type: ${credential.type}")
         Result.failure(Exception("Unsupported credential type"))
     }
 }
@@ -1453,39 +1388,6 @@ private fun pullGoogleSheetData(
 }
 
 class MainActivity : ComponentActivity() {
-
-    private var activeDownloadId: Long = -1L
-    private var onDownloadDoneCallback: ((Boolean, String) -> Unit)? = null
-    private var onDownloadProgressCallback: ((String) -> Unit)? = null
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private var pollDownloadRunnable: Runnable? = null
-
-    private fun stopDownloadPolling() {
-        pollDownloadRunnable?.let { mainHandler.removeCallbacks(it) }
-        pollDownloadRunnable = null
-    }
-
-    private fun triggerApkInstall(context: Context, apkFile: File): Pair<Boolean, String> {
-        return try {
-            if (!apkFile.exists() || apkFile.length() <= 0L) {
-                return false to "安装包不存在或大小为 0"
-            }
-            val contentUri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                apkFile
-            )
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(contentUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            context.startActivity(intent)
-            true to "已调起系统安装器"
-        } catch (e: Exception) {
-            false to "调起安装失败: ${e.javaClass.simpleName}: ${e.message}"
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -1504,27 +1406,8 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            VivoLiquidGlassApp(
-                onDownloadAndInstallApk = { apkUrl, prog, done ->
-                    onDownloadProgressCallback = prog
-                    onDownloadDoneCallback = done
-                    startInAppSilentDownload(
-                        context = this,
-                        apkUrl = apkUrl,
-                        onProgress = { pct -> prog("Downloading APK... $pct%") },
-                        onDone = { ok, msg ->
-                            if (ok) done(true, "已调起安装")
-                            else done(false, msg ?: "Download failed")
-                        }
-                    )
-                }
-            )
+            VivoLiquidGlassApp()
         }
-    }
-
-    override fun onDestroy() {
-        stopDownloadPolling()
-        super.onDestroy()
     }
 }
 
@@ -1621,7 +1504,6 @@ private fun SegmentedDotSlider(
                 strokeWidth = 2.5.dp.toPx(),
                 cap = StrokeCap.Round
             )
-
             drawLine(
                 color = activeColor,
                 start = Offset(leftX, cy),
@@ -1629,7 +1511,6 @@ private fun SegmentedDotSlider(
                 strokeWidth = 3.dp.toPx(),
                 cap = StrokeCap.Round
             )
-
             val safeSegments = segments.coerceAtLeast(1)
             for (i in 0..safeSegments) {
                 val segFrac = i.toFloat() / safeSegments.toFloat()
@@ -1640,7 +1521,6 @@ private fun SegmentedDotSlider(
                     center = Offset(dotX, cy)
                 )
             }
-
             drawCircle(
                 color = Color.White,
                 radius = thumbRadiusPx,
@@ -2152,9 +2032,7 @@ private fun LiquidInput(
 }
 
 @Composable
-fun VivoLiquidGlassApp(
-    onDownloadAndInstallApk: (String, (String) -> Unit, (Boolean, String) -> Unit) -> Unit = { _, _, _ -> }
-) {
+fun VivoLiquidGlassApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
     val appScope = rememberCoroutineScope()
@@ -2213,7 +2091,6 @@ fun VivoLiquidGlassApp(
         mutableStateOf(UserRole.fromCode(prefs.getString("active_role", UserRole.MANAGER.code)))
     }
     val isManager = currentRole == UserRole.MANAGER
-    // 员工一旦进入店员空间，锁定当前门店与店员身份，禁止切换其他门店或店长页面
     val isStaffSpaceLocked = googleLoggedIn && !isManager
 
     val lockedManagerStores = remember { mutableStateMapOf<String, Boolean>() }
@@ -2234,7 +2111,6 @@ fun VivoLiquidGlassApp(
     var showCrashDialog by remember { mutableStateOf(false) }
     var isDownloadingUpdate by remember { mutableStateOf(false) }
 
-    // 批量 / 多数量退货弹窗状态
     var returnTargetItem by remember { mutableStateOf<Pair<StoreStockItem, Boolean>?>(null) }
     var returnQty by remember { mutableIntStateOf(1) }
 
@@ -2262,7 +2138,6 @@ fun VivoLiquidGlassApp(
     val phoneStocks = remember { mutableStateListOf<StoreStockItem>() }
     val accessoryStocks = remember { mutableStateListOf<StoreStockItem>() }
 
-    // 退货/增减/删除防回弹与黑名单控制
     var localMutationUntilMs by remember { mutableLongStateOf(0L) }
     var isPushingToSheet by remember { mutableStateOf(false) }
     val deletedItemKeys = remember { mutableStateMapOf<String, Long>() }
@@ -2281,14 +2156,13 @@ fun VivoLiquidGlassApp(
     var newPhoneModel by remember { mutableStateOf("") }
     var newPhoneColor by remember { mutableStateOf("") }
     var newPhoneCat by remember { mutableStateOf("V") }
-
     var newPhoneQty by remember { mutableStateOf("1") }
-    var newAccQty by remember { mutableStateOf("1") }
 
     var accSearch by remember { mutableStateOf("") }
     var newAccModel by remember { mutableStateOf("") }
     var newAccColor by remember { mutableStateOf("") }
     var newAccType by remember { mutableStateOf("EARPHONE") }
+    var newAccQty by remember { mutableStateOf("1") }
 
     var rosterHint by remember { mutableStateOf("") }
     var isPullingFromSheet by remember { mutableStateOf(false) }
@@ -3012,9 +2886,7 @@ fun VivoLiquidGlassApp(
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier.fillMaxSize()
-                    ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
                         Spacer(modifier = Modifier.statusBarsPadding().height(68.dp))
 
                         AnimatedContent(
@@ -3411,6 +3283,7 @@ fun VivoLiquidGlassApp(
                                                 selectedIndex = if (stockPageMode == StockPageMode.PHONES) 0 else 1,
                                                 onSelect = { idx ->
                                                     stockPageMode = if (idx == 0) StockPageMode.PHONES else StockPageMode.ACCESSORIES
+                                                    pullFromSheetNow(showToast = false, forceBypassGrace = true)
                                                 },
                                                 palette = palette,
                                                 glassOpacity = glassOpacity,
@@ -3421,106 +3294,104 @@ fun VivoLiquidGlassApp(
                                         }
                                     }
 
-                                   if (stockPageMode == StockPageMode.PHONES) {
-    if (isManager) {
-        item(key = "phone_add_card") {
-            GlassCard(palette, glassOpacity, dropletStrength) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = ui.addPhoneHeader,
-                        fontSize = (15 * fontScale).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.text
-                    )
-                    val phoneCatOptions = listOf(
-                        "X" to ui.catX,
-                        "V" to ui.catV,
-                        "Y" to ui.catY,
-                        "iQOO" to ui.catIqoo
-                    )
-                    val catIdx = phoneCatOptions.indexOfFirst { it.first == newPhoneCat }.coerceAtLeast(0)
-                    SlidingDropletSelectorRow(
-                        items = phoneCatOptions.map { it.second },
-                        selectedIndex = catIdx,
-                        onSelect = { idx -> newPhoneCat = phoneCatOptions[idx].first },
-                        palette = palette,
-                        glassOpacity = glassOpacity,
-                        fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
-                        dropletStrength = dropletStrength,
-                        heightDp = 34
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.weight(1.2f)) {
-                            LiquidInput(
-                                value = newPhoneModel,
-                                onValueChange = {
-                                    newPhoneModel = it
-                                    if (it.isNotBlank()) {
-                                        newPhoneCat = normalizePhoneCategory("", it)
-                                    }
-                                },
-                                placeholder = ui.newPhoneModelPlaceholder,
-                                palette = palette,
-                                fontScale = fontScale
-                            )
-                        }
-                        Box(modifier = Modifier.weight(0.8f)) {
-                            LiquidInput(
-                                value = newPhoneColor,
-                                onValueChange = { newPhoneColor = it },
-                                placeholder = ui.newColorPlaceholder,
-                                palette = palette,
-                                fontScale = fontScale
-                            )
-                        }
-                        Box(modifier = Modifier.weight(0.55f)) {
-                            LiquidInput(
-                                value = newPhoneQty,
-                                onValueChange = { raw ->
-                                    newPhoneQty = raw.filter { it.isDigit() }
-                                },
-                                placeholder = ui.stockLabel,
-                                palette = palette,
-                                fontScale = fontScale
-                            )
-                        }
-                    }
-                    GlassActionButton(
-                        text = ui.addBtn,
-                        palette = palette,
-                        glassOpacity = glassOpacity,
-                        fontScale = fontScale,
-                        sheenStrength = dropletStrength,
-                        emphasized = true,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (newPhoneModel.isNotBlank()) {
-                            val addCount = newPhoneQty.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                            val finalCat = normalizePhoneCategory(newPhoneCat, newPhoneModel)
-                            val mTrim = newPhoneModel.trim()
-                            val cTrim = newPhoneColor.trim().ifEmpty { "Standard" }
-                            deletedItemKeys.remove(buildStockDedupKey(finalCat, mTrim, cTrim, false))
-                            phoneStocks.add(
-                                0,
-                                StoreStockItem(
-                                    id = "p_${System.currentTimeMillis()}",
-                                    model = mTrim,
-                                    color = cTrim,
-                                    category = finalCat,
-                                    stock = addCount,
-                                    sold = 0
-                                )
-                            )
-                            newPhoneModel = ""
-                            newPhoneColor = ""
-                            newPhoneQty = "1"
-                            triggerSyncPush()
-                        }
-                    }
-                }
-            }
-        }
-    }
+                                    if (stockPageMode == StockPageMode.PHONES) {
+                                        if (isManager) {
+                                            item(key = "phone_add_card") {
+                                                GlassCard(palette, glassOpacity, dropletStrength) {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        Text(
+                                                            text = ui.addPhoneHeader,
+                                                            fontSize = (15 * fontScale).sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = palette.text
+                                                        )
+                                                        val phoneCatOptions = listOf(
+                                                            "X" to ui.catX,
+                                                            "V" to ui.catV,
+                                                            "Y" to ui.catY,
+                                                            "iQOO" to ui.catIqoo
+                                                        )
+                                                        val catIdx = phoneCatOptions.indexOfFirst { it.first == newPhoneCat }.coerceAtLeast(0)
+                                                        SlidingDropletSelectorRow(
+                                                            items = phoneCatOptions.map { it.second },
+                                                            selectedIndex = catIdx,
+                                                            onSelect = { idx -> newPhoneCat = phoneCatOptions[idx].first },
+                                                            palette = palette,
+                                                            glassOpacity = glassOpacity,
+                                                            fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
+                                                            dropletStrength = dropletStrength,
+                                                            heightDp = 34
+                                                        )
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                            Box(modifier = Modifier.weight(1.2f)) {
+                                                                LiquidInput(
+                                                                    value = newPhoneModel,
+                                                                    onValueChange = {
+                                                                        newPhoneModel = it
+                                                                        if (it.isNotBlank()) {
+                                                                            newPhoneCat = normalizePhoneCategory("", it)
+                                                                        }
+                                                                    },
+                                                                    placeholder = ui.newPhoneModelPlaceholder,
+                                                                    palette = palette,
+                                                                    fontScale = fontScale
+                                                                )
+                                                            }
+                                                            Box(modifier = Modifier.weight(0.8f)) {
+                                                                LiquidInput(
+                                                                    value = newPhoneColor,
+                                                                    onValueChange = { newPhoneColor = it },
+                                                                    placeholder = ui.newColorPlaceholder,
+                                                                    palette = palette,
+                                                                    fontScale = fontScale
+                                                                )
+                                                            }
+                                                            Box(modifier = Modifier.weight(0.55f)) {
+                                                                LiquidInput(
+                                                                    value = newPhoneQty,
+                                                                    onValueChange = { raw -> newPhoneQty = raw.filter { it.isDigit() } },
+                                                                    placeholder = ui.stockLabel,
+                                                                    palette = palette,
+                                                                    fontScale = fontScale
+                                                                )
+                                                            }
+                                                        }
+                                                        GlassActionButton(
+                                                            text = ui.addBtn,
+                                                            palette = palette,
+                                                            glassOpacity = glassOpacity,
+                                                            fontScale = fontScale,
+                                                            sheenStrength = dropletStrength,
+                                                            emphasized = true,
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        ) {
+                                                            if (newPhoneModel.isNotBlank()) {
+                                                                val addCount = newPhoneQty.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                                                                val finalCat = normalizePhoneCategory(newPhoneCat, newPhoneModel)
+                                                                val mTrim = newPhoneModel.trim()
+                                                                val cTrim = newPhoneColor.trim().ifEmpty { "Standard" }
+                                                                deletedItemKeys.remove(buildStockDedupKey(finalCat, mTrim, cTrim, false))
+                                                                phoneStocks.add(
+                                                                    0,
+                                                                    StoreStockItem(
+                                                                        id = "p_${System.currentTimeMillis()}",
+                                                                        model = mTrim,
+                                                                        color = cTrim,
+                                                                        category = finalCat,
+                                                                        stock = addCount,
+                                                                        sold = 0
+                                                                    )
+                                                                )
+                                                                newPhoneModel = ""
+                                                                newPhoneColor = ""
+                                                                newPhoneQty = "1"
+                                                                triggerSyncPush()
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
 
                                         item(key = "phone_filter_card") {
                                             GlassCard(palette, glassOpacity, dropletStrength) {
@@ -3703,6 +3574,15 @@ fun VivoLiquidGlassApp(
                                                                     fontScale = fontScale
                                                                 )
                                                             }
+                                                            Box(modifier = Modifier.weight(0.55f)) {
+                                                                LiquidInput(
+                                                                    value = newAccQty,
+                                                                    onValueChange = { raw -> newAccQty = raw.filter { it.isDigit() } },
+                                                                    placeholder = ui.stockLabel,
+                                                                    palette = palette,
+                                                                    fontScale = fontScale
+                                                                )
+                                                            }
                                                         }
                                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                                             Box(modifier = Modifier.weight(0.8f)) {
@@ -3716,6 +3596,7 @@ fun VivoLiquidGlassApp(
                                                             }
                                                             GlassActionButton(ui.addBtn, palette, glassOpacity, fontScale, dropletStrength, emphasized = true) {
                                                                 if (newAccModel.isNotBlank()) {
+                                                                    val addCount = newAccQty.toIntOrNull()?.coerceAtLeast(1) ?: 1
                                                                     val mTrim = newAccModel.trim()
                                                                     val cTrim = newAccColor.trim().ifEmpty { "Standard" }
                                                                     val tTrim = newAccType.trim().ifEmpty { "ACCESSORY" }
@@ -3727,13 +3608,14 @@ fun VivoLiquidGlassApp(
                                                                             model = mTrim,
                                                                             color = cTrim,
                                                                             category = "Accessory",
-                                                                            stock = 1,
+                                                                            stock = addCount,
                                                                             sold = 0,
                                                                             itemType = tTrim
                                                                         )
                                                                     )
                                                                     newAccModel = ""
                                                                     newAccColor = ""
+                                                                    newAccQty = "1"
                                                                     triggerSyncPush()
                                                                 }
                                                             }
@@ -4256,7 +4138,7 @@ fun VivoLiquidGlassApp(
                                         GlassCard(palette, glassOpacity, dropletStrength) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Text(
-                                                    text = updateStatusText,
+                                                    text = "$LOCAL_VERSION_NAME (code $LOCAL_VERSION_CODE) · $updateStatusText",
                                                     fontSize = (12 * fontScale).sp,
                                                     color = palette.muted
                                                 )
@@ -4335,6 +4217,7 @@ fun VivoLiquidGlassApp(
                                                             phoneStocks.addAll(defaultPhoneStocks())
                                                             accessoryStocks.clear()
                                                             accessoryStocks.addAll(defaultAccessoryStocks())
+                                                            deletedItemKeys.clear()
                                                             triggerSyncPush()
                                                             Toast.makeText(context, ui.resetStockBtn, Toast.LENGTH_SHORT).show()
                                                         }
@@ -4356,7 +4239,12 @@ fun VivoLiquidGlassApp(
                             GlassDropletBottomBar(
                                 tabs = listOf(ui.tabRoster, ui.tabStock, ui.tabSettings),
                                 selectedIndex = currentTab,
-                                onSelect = { currentTab = it },
+                                onSelect = { idx ->
+                                    currentTab = idx
+                                    if (idx == 1) {
+                                        pullFromSheetNow(showToast = false, forceBypassGrace = true)
+                                    }
+                                },
                                 palette = palette,
                                 glassOpacity = glassOpacity,
                                 fontScale = fontScale,
@@ -4376,9 +4264,7 @@ fun VivoLiquidGlassApp(
                             .fillMaxWidth()
                             .height(122.dp)
                             .align(Alignment.TopCenter)
-                            .graphicsLayer {
-                                alpha = 0.96f
-                            }
+                            .graphicsLayer { alpha = 0.96f }
                             .blur(radius = 18.dp)
                             .background(topFadeBrush)
                     )
@@ -4538,9 +4424,7 @@ fun VivoLiquidGlassApp(
                 if (showLoginDialog) {
                     var draftEmail by remember(googleEmail) { mutableStateOf(googleEmail) }
                     var draftName by remember(googleDisplayName) { mutableStateOf(googleDisplayName) }
-                    var draftStore by remember(currentStore, isStaffSpaceLocked) {
-                        mutableStateOf(if (isStaffSpaceLocked) currentStore else currentStore)
-                    }
+                    var draftStore by remember(currentStore, isStaffSpaceLocked) { mutableStateOf(currentStore) }
                     var draftRole by remember(currentRole, isStaffSpaceLocked) {
                         mutableStateOf(if (isStaffSpaceLocked) UserRole.STAFF else currentRole)
                     }
