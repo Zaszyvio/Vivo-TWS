@@ -2292,38 +2292,42 @@ fun VivoLiquidGlassApp() {
     }
 
     fun applyRemoteSnapshot(
-        remotePhones: List<StoreStockItem>?,
-        remoteAcc: List<StoreStockItem>?,
-        remoteShifts: Map<String, String>?,
-        remoteNames: Map<Int, String>?
-    ) {
-        val nowMs = System.currentTimeMillis()
-        if (remotePhones != null && remotePhones.isNotEmpty()) {
-            val cleanPhones = remotePhones.filter { p ->
-                val k = buildStockDedupKey(p.category, p.model, p.color, false)
-                !isDeletedKeyActive(k, nowMs)
-            }
-            phoneStocks.clear()
-            phoneStocks.addAll(cleanPhones)
+    remotePhones: List<StoreStockItem>?,
+    remoteAcc: List<StoreStockItem>?,
+    remoteShifts: Map<String, String>?,
+    remoteNames: Map<Int, String>?
+) {
+    val nowMs = System.currentTimeMillis()
+    if (!remotePhones.isNullOrEmpty()) {
+        val cleanPhones = remotePhones.filter { p ->
+            val k = buildStockDedupKey(p.category, p.model, p.color, false)
+            !isDeletedKeyActive(k, nowMs)
         }
-        if (remoteAcc != null) {
-            val cleanAcc = remoteAcc.filter { a ->
-                val k = buildStockDedupKey(a.category, a.model, a.color, true)
-                !isDeletedKeyActive(k, nowMs)
-            }
-            accessoryStocks.clear()
-            accessoryStocks.addAll(cleanAcc)
-        }
-        if (remoteShifts != null) {
-            shifts.clear()
-            shifts.putAll(remoteShifts)
-        }
-        if (remoteNames != null) {
-            remoteNames.forEach { (idx, name) -> staffNames[idx] = name }
-        }
-        saveStoreSpaceData(currentStore.id)
+        phoneStocks.clear()
+        phoneStocks.addAll(cleanPhones)
     }
-
+    if (!remoteAcc.isNullOrEmpty()) {
+        val cleanAcc = remoteAcc.filter { a ->
+            val k = buildStockDedupKey(a.category, a.model, a.color, true)
+            !isDeletedKeyActive(k, nowMs)
+        }
+        accessoryStocks.clear()
+        accessoryStocks.addAll(cleanAcc)
+    }
+    if (!remoteShifts.isNullOrEmpty()) {
+        shifts.clear()
+        shifts.putAll(remoteShifts)
+    }
+    if (!remoteNames.isNullOrEmpty()) {
+        for (i in 0..3) {
+            val cleanName = remoteNames[i]?.trim()
+            if (!cleanName.isNullOrEmpty()) {
+                staffNames[i] = cleanName
+            }
+        }
+    }
+    saveStoreSpaceData(currentStore.id)
+}
     fun triggerSyncPush() {
         markLocalMutation()
         saveStoreSpaceData(currentStore.id)
