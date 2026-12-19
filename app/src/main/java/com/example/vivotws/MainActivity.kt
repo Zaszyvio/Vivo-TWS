@@ -1364,17 +1364,35 @@ private fun pullGoogleSheetData(
                         parseStockArrayIntoLists(phoneArr, false, phones, accs, "ph")
                     }
 
-                    (root.optJSONObject("shifts") ?: root.optJSONObject("roster"))?.let { sh ->
+                    val shiftsObj = root.optJSONObject("shifts")
+                        ?: root.optJSONObject("roster")
+                        ?: root.optJSONObject("schedules")
+                    shiftsObj?.let { sh ->
                         val keys = sh.keys()
                         while (keys.hasNext()) {
                             val k = keys.next()
-                            shiftsMap[k] = sh.optString(k)
+                            val v = sh.optString(k).trim()
+                            if (v.isNotEmpty()) shiftsMap[k] = v
                         }
                     }
-                    (root.optJSONArray("staffNames") ?: root.optJSONArray("staff"))?.let { sn ->
-                        for (i in 0 until minOf(4, sn.length())) {
-                            val v = sn.optString(i).trim()
+
+                    val staffArr = root.optJSONArray("staffNames")
+                        ?: root.optJSONArray("staff")
+                        ?: root.optJSONArray("staff_names")
+                    if (staffArr != null) {
+                        for (i in 0 until minOf(4, staffArr.length())) {
+                            val v = staffArr.optString(i).trim()
                             if (v.isNotEmpty()) namesMap[i] = v
+                        }
+                    } else {
+                        val staffObj = root.optJSONObject("staffNames")
+                            ?: root.optJSONObject("staff")
+                            ?: root.optJSONObject("staff_names")
+                        staffObj?.let { obj ->
+                            for (i in 0..3) {
+                                val v = obj.optString("$i").trim().ifEmpty { obj.optString("staff_$i").trim() }
+                                if (v.isNotEmpty()) namesMap[i] = v
+                            }
                         }
                     }
                 }
@@ -1390,7 +1408,6 @@ private fun pullGoogleSheetData(
         }
     }.start()
 }
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
