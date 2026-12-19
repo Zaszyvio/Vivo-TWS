@@ -147,8 +147,7 @@ private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
 private const val DEFAULT_APK_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk"
 private const val DEFAULT_SCRIPT_URL =
-    "https://script.google.com/macros/s/AKfycbzm0PSWzj1I8WopXx026Ttcv1ZZUVKJnbrX4hxxuYOXLpltMjv78iKwNiaKPVprmVZg/exec"
-
+    "https://script.google.com/macros/s/AKfycbzf4tn3iSQLU5JzInsCf0TQ2v0FMelOHHndnJME08yw2o-clH4TiBGm4GlzYZaiTTvD/exec"
 private const val LOCAL_MUTATION_GRACE_MS = 12_000L
 
 private const val HISTORICAL_CHANGELOG = """
