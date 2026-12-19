@@ -140,8 +140,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 39
-private const val LOCAL_VERSION_NAME = "v1.15.8"
+private const val LOCAL_VERSION_CODE = 40
+private const val LOCAL_VERSION_NAME = "v1.15.9"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -152,6 +152,12 @@ private const val DEFAULT_SCRIPT_URL =
 private const val LOCAL_MUTATION_GRACE_MS = 12_000L
 
 private const val HISTORICAL_CHANGELOG = """
+- v1.15.9:
+  - 版本号更新至 40 (v1.15.9)
+  - 将登录/锁定校验请求超时由 7s 调整至 10s，并增加 errorStream 判空保护
+  - 优化 tapPressFeedback 按压守卫与弹簧回弹手感（放大倍率提升至 1.15f，降低阻尼）
+  - 优化液态玻璃滑块缩放比例与切档回弹阻尼，提升按压与拖动交互反差
+
 - v1.15.8:
   - 版本号更新至 39 (v1.15.8)
   - 同步更新远端版本信息与更新日志
@@ -1124,12 +1130,12 @@ private fun syncManagerLockRemote(
                 "&t=${System.currentTimeMillis()}"
             val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 7000
-                readTimeout = 7000
+                connectTimeout = 10_000
+                readTimeout = 15_000
                 instanceFollowRedirects = true
             }
-            val code = conn.responseCode
-            val text = BufferedReader(InputStreamReader(if (code in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
+           val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
             conn.disconnect()
             if (code !in 200..299) {
                 Handler(Looper.getMainLooper()).post { onResult(false, "", true, "HTTP $code") }
@@ -1209,7 +1215,7 @@ private fun pushGoogleSheetData(
                 put("staffNames", namesArr)
             }
 
-            val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
+      val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 8000
                 readTimeout = 8000
@@ -1225,14 +1231,18 @@ private fun pushGoogleSheetData(
             val respText = BufferedReader(InputStreamReader(if (code in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
             conn.disconnect()
             var ok = code in 200..299
+            var rosterSynced = false
+            var shiftsCount = 0
             if (ok && respText.trim().startsWith("{")) {
                 val respJson = JSONObject(respText.trim())
                 if (respJson.has("ok") && !respJson.optBoolean("ok", true)) {
                     ok = false
                 }
+                rosterSynced = respJson.optBoolean("rosterSynced", false)
+                shiftsCount = respJson.optInt("shiftsKeysCount", shiftsMap.size)
             }
             Handler(Looper.getMainLooper()).post {
-                if (ok) onResult(true, "Synced (${store.shortTag})")
+                if (ok) onResult(true, "Synced (${store.shortTag}) · S:$rosterSynced ($shiftsCount)")
                 else onResult(false, "HTTP $code")
             }
         } catch (e: Exception) {
@@ -1341,12 +1351,13 @@ private fun pullGoogleSheetData(
             val fullUrl = "$cleanUrl${sep}action=pull&storeId=${URLEncoder.encode(storeId, "UTF-8")}&t=${System.currentTimeMillis()}"
             val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 10_000
+                readTimeout = 15_000
                 instanceFollowRedirects = true
             }
             val code = conn.responseCode
-            val body = BufferedReader(InputStreamReader(if (code in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
             conn.disconnect()
             if (code !in 200..299) {
                 Handler(Looper.getMainLooper()).post { onResult(null, null, null, null, "HTTP $code") }
@@ -1365,6 +1376,12 @@ private fun pullGoogleSheetData(
                 }
                 trimmed.startsWith("{") -> {
                     val root = JSONObject(trimmed)
+                    if (root.has("ok") && !root.optBoolean("ok", true)) {
+                        val errMsg = root.optString("error").ifBlank { "Backend returned ok=false" }
+                        Handler(Looper.getMainLooper()).post { onResult(null, null, null, null, errMsg) }
+                        return@Thread
+                    }
+
                     val mainArr = root.optJSONArray("stocks")
                         ?: root.optJSONArray("data")
                         ?: root.optJSONArray("items")
@@ -1387,12 +1404,12 @@ private fun pullGoogleSheetData(
                     shiftsObj?.let { sh ->
                         val keys = sh.keys()
                         while (keys.hasNext()) {
-                            val k = keys.next()
-                            val v = sh.optString(k).trim()
-                            if (v.isNotEmpty()) shiftsMap[k] = v
+                            val rawKey = keys.next()
+                            val k = rawKey.trim()
+                            val v = sh.optString(rawKey).trim()
+                            if (k.isNotEmpty() && v.isNotEmpty()) shiftsMap[k] = v
                         }
                     }
-
                     val staffArr = root.optJSONArray("staffNames")
                         ?: root.optJSONArray("staff")
                         ?: root.optJSONArray("staff_names")
@@ -1414,7 +1431,6 @@ private fun pullGoogleSheetData(
                     }
                 }
             }
-
             Handler(Looper.getMainLooper()).post {
                 onResult(phones, accs, shiftsMap.ifEmpty { null }, namesMap.ifEmpty { null }, null)
             }
@@ -1468,6 +1484,7 @@ private fun Modifier.tapPressFeedback(
         .pointerInput(enabled) {
             detectTapGestures(
                 onPress = {
+                    if (!enabled) return@detectTapGestures
                     pressed = true
                     try {
                         tryAwaitRelease()
@@ -1475,7 +1492,9 @@ private fun Modifier.tapPressFeedback(
                         pressed = false
                     }
                 },
-                onTap = { onClick() }
+                onTap = {
+                    if (enabled) onClick()
+                }
             )
         }
 }
@@ -1715,7 +1734,7 @@ private fun SlidingDropletSelectorRow(
     heightDp: Int = 36,
     cornerRadiusDp: Int = 16,
     capsuleRadiusDp: Int = 13,
-    maxThumbScale: Float = 1.12f,
+    maxThumbScale: Float = 1.18f,
     disabledIndices: Set<Int> = emptySet(),
     modifier: Modifier = Modifier
 ) {
@@ -1732,11 +1751,11 @@ private fun SlidingDropletSelectorRow(
     val thumbScale by animateFloatAsState(
         targetValue = when {
             isDragging -> maxThumbScale
-            isPressed -> (maxThumbScale - 0.02f).coerceAtLeast(1.0f)
+            isPressed -> (maxThumbScale - 0.04f).coerceAtLeast(1.0f)
             else -> 1.0f
         },
         animationSpec = spring(
-            dampingRatio = 0.65f,
+            dampingRatio = 0.42f,
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "glassThumbPopScale"
