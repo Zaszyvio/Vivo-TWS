@@ -140,8 +140,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 37
-private const val LOCAL_VERSION_NAME = "v1.15.6"
+private const val LOCAL_VERSION_CODE = 39
+private const val LOCAL_VERSION_NAME = "v1.15.8"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -152,9 +152,15 @@ private const val DEFAULT_SCRIPT_URL =
 private const val LOCAL_MUTATION_GRACE_MS = 12_000L
 
 private const val HISTORICAL_CHANGELOG = """
+- v1.15.8:
+  - 版本号更新至 39 (v1.15.8)
+  - 同步更新远端版本信息与更新日志
+
 - v1.15.7:
   - 版本号更新至 38 (v1.15.7)
-  - 同步更新远端版本信息与更新日志
+  - 增强 pullGoogleSheetData 与 applyRemoteSnapshot 对 shifts、roster、schedules 及 staffNames 数组/对象的兼容
+  - 排班周汇总忽略大小写与空格，修复店长端名单/排班同步到店员端后显示 0S 或默认名的问题
+  - 修复 Apps Script doPost 空排班/空名单覆盖旧数据的逻辑
 
 - v1.15.6:
   - 版本号更新至 37 (v1.15.6)
@@ -168,7 +174,6 @@ private const val HISTORICAL_CHANGELOG = """
   - 修复退货回弹与删除闪回，支持一次退多个货
   - 员工进入店员空间后锁定门店与身份，禁止切换其他门店或店长页
 """
-
 private val WEEK_SHORT_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 private data class StoreBranch(
