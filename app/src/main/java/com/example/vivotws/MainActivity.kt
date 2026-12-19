@@ -140,8 +140,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 40
-private const val LOCAL_VERSION_NAME = "v1.15.9"
+private const val LOCAL_VERSION_CODE = 41
+private const val LOCAL_VERSION_NAME = "v1.16.0"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -151,6 +151,10 @@ private const val DEFAULT_SCRIPT_URL =
 private const val LOCAL_MUTATION_GRACE_MS = 12_000L
 
 private const val HISTORICAL_CHANGELOG = """
+- v1.16.0:
+  - 版本号更新至 41 (v1.16.0)
+  - 统一默认 Apps Script Web App URL 至最新部署，解决店员端因无 URL 输入框无法同步的问题
+
 - v1.15.9:
   - 版本号更新至 40 (v1.15.9)
   - 将登录/锁定校验请求超时由 7s 调整至 10s，并增加 errorStream 判空保护
