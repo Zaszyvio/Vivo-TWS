@@ -1114,6 +1114,7 @@ private fun syncManagerLockRemote(
     onResult: (locked: Boolean, managerEmail: String, allowed: Boolean, message: String) -> Unit
 ) {
     Thread {
+        var conn: HttpURLConnection? = null
         try {
             val cleanUrl = rawUrl.trim().ifBlank { DEFAULT_SCRIPT_URL }
             val sep = if (cleanUrl.contains("?")) "&" else "?"
@@ -1122,15 +1123,15 @@ private fun syncManagerLockRemote(
                 "&storeName=${URLEncoder.encode(store.displayName, "UTF-8")}" +
                 "&email=${URLEncoder.encode(email.trim().lowercase(Locale.ROOT), "UTF-8")}" +
                 "&t=${System.currentTimeMillis()}"
-            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+            conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 10_000
                 readTimeout = 15_000
                 instanceFollowRedirects = true
             }
-           val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
-            conn.disconnect()
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
             if (code !in 200..299) {
                 Handler(Looper.getMainLooper()).post { onResult(false, "", true, "HTTP $code") }
                 return@Thread
@@ -1148,10 +1149,14 @@ val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).u
             Handler(Looper.getMainLooper()).post { onResult(locked, mgrEmail, allowed, msg) }
         } catch (e: Exception) {
             Handler(Looper.getMainLooper()).post { onResult(false, "", true, e.message ?: "") }
+        } finally {
+            try {
+                conn?.disconnect()
+            } catch (_: Exception) {
+            }
         }
     }.start()
 }
-
 private fun pushGoogleSheetData(
     rawUrl: String,
     store: StoreBranch,
