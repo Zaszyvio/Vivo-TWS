@@ -858,14 +858,26 @@ private fun buildWeekRosterSummaries(
         val night = mutableListOf<String>()
         val off = mutableListOf<String>()
         for (i in 0..3) {
-            val sName = staffNames[i]?.trim().takeUnless { it.isNullOrEmpty() } ?: "Staff $i"
-            when (shifts["${i}_$d"] ?: "") {
-                "full day", "FULL", "全天", "早晚" -> full.add(sName)
-                "早班", "M", "Morning" -> morning.add(sName)
-                "晚班", "N", "Night" -> night.add(sName)
-                "offday", "OFF", "休息", "MC", "AL", "UL" -> off.add(sName)
+            val sName = staffNames[i]?.trim().takeUnless { it.isNullOrEmpty() } ?: "Staff ${i + 1}"
+            val rawCode = (shifts["${i}_$d"] ?: "").trim()
+            when (rawCode.lowercase(Locale.ROOT)) {
+                "full day", "full", "全天", "早晚" -> full.add(sName)
+                "早班", "m", "morning" -> morning.add(sName)
+                "晚班", "n", "night" -> night.add(sName)
+                "offday", "off", "休息", "mc", "al", "ul", "annual leave", "unpaid leave" -> off.add(sName)
             }
         }
+        DayRosterSummary(
+            dateStr = d.toString(),
+            shortDay = WEEK_SHORT_NAMES[offset],
+            shortDate = d.format(shortFormatter),
+            fullDay = full,
+            morning = morning,
+            night = night,
+            offDay = off
+        )
+    }
+}
         DayRosterSummary(
             dateStr = d.toString(),
             shortDay = WEEK_SHORT_NAMES[offset],
