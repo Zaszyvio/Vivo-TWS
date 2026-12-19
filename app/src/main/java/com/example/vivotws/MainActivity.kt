@@ -889,29 +889,19 @@ private fun buildWeekRosterSummaries(
         )
     }
 }
-        DayRosterSummary(
-            dateStr = d.toString(),
-            shortDay = WEEK_SHORT_NAMES[offset],
-            shortDate = d.format(shortFormatter),
-            fullDay = full,
-            morning = morning,
-            night = night,
-            offDay = off
-        )
-    }
-}
 
 private fun fetchRemoteUpdate(onResult: (RemoteUpdateInfo?, String?) -> Unit) {
     Thread {
+        var conn: HttpURLConnection? = null
         try {
-            val conn = (URL("$VERSION_JSON_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 6000
-                readTimeout = 6000
+            conn = (URL("$VERSION_JSON_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 10_000
                 requestMethod = "GET"
             }
             val code = conn.responseCode
-            val text = BufferedReader(InputStreamReader(if (code in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
-            conn.disconnect()
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
             if (code !in 200..299) {
                 Handler(Looper.getMainLooper()).post { onResult(null, "HTTP $code") }
                 return@Thread
@@ -926,10 +916,14 @@ private fun fetchRemoteUpdate(onResult: (RemoteUpdateInfo?, String?) -> Unit) {
             Handler(Looper.getMainLooper()).post { onResult(info, null) }
         } catch (e: Exception) {
             Handler(Looper.getMainLooper()).post { onResult(null, e.message ?: "Network error") }
+        } finally {
+            try {
+                conn?.disconnect()
+            } catch (_: Exception) {
+            }
         }
     }.start()
 }
-
 fun startInAppSilentDownload(
     context: Context,
     apkUrl: String,
