@@ -1,6 +1,6 @@
 {
-  "versionCode": 38,
-  "versionName": "v1.15.7",
+  "versionCode": 39,
+  "versionName": "v1.15.8",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "- v1.15.7:\n  - 版本号更新至 38 (v1.15.7)\n  - 同步更新远端版本信息与更新日志"
+  "notes": "- v1.15.8:\n  - 版本号更新至 39 (v1.15.8)\n  - 同步更新远端版本信息与更新日志"
 }
