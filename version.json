@@ -1,6 +1,6 @@
 {
-  "versionCode": 40,
-  "versionName": "v1.15.9",
+  "versionCode": 41,
+  "versionName": "v1.16.0",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "- v1.15.9:\n  - 版本号更新至 40 (v1.15.9)\n  - 将登录/锁定校验请求超时由 7s 调整至 10s，并增加 errorStream 判空保护\n  - 优化 tapPressFeedback 按压守卫与弹簧回弹手感（放大倍率提升至 1.15f，降低阻尼）\n  - 优化液态玻璃滑块缩放比例与切档回弹阻尼，提升按压与拖动交互反差"
+  "notes": "- v1.16.0:\n  - 版本号更新至 41 (v1.16.0)\n  - 统一默认 Apps Script Web App URL 至最新部署，解决店员端因无 URL 输入框无法同步的问题"
 }
