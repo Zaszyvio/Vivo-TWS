@@ -1,6 +1,6 @@
 {
-  "versionCode": 41,
-  "versionName": "v1.16.0",
+  "versionCode": 42,
+  "versionName": "v1.16.1",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
   "notes": "- v1.16.0:\n  - 版本号更新至 41 (v1.16.0)\n  - 统一默认 Apps Script Web App URL 至最新部署，解决店员端因无 URL 输入框无法同步的问题"
 }
