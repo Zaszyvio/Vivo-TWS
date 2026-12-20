@@ -98,14 +98,17 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -144,8 +147,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 42
-private const val LOCAL_VERSION_NAME = "v1.16.1"
+private const val LOCAL_VERSION_CODE = 41
+private const val LOCAL_VERSION_NAME = "v1.16.0"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -1930,6 +1933,56 @@ private fun SlidingDropletSelectorRow(
     }
 }
 
+// 底部栏的一排文字。会被画两次：一次是普通大小（底层），一次放大后放进"水滴"里（透镜层）。
+@Composable
+private fun LiquidTabLabelRow(
+    tabs: List<String>,
+    highlightedIdx: Int,
+    palette: LiquidPalette,
+    fontScale: Float,
+    inLens: Boolean,
+    labelAlpha: (Int) -> Float,
+    itemModifier: (Int) -> Modifier,
+    modifier: Modifier = Modifier
+) {
+    val isDark = palette.isDark
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        tabs.forEachIndexed { idx, label ->
+            val isHi = idx == highlightedIdx
+            val targetColor = when {
+                isHi -> if (isDark) Color.White else palette.accent
+                inLens -> if (isDark) Color.White.copy(alpha = 0.80f) else palette.text
+                else -> palette.muted
+            }
+            val textColor by animateColorAsState(
+                targetValue = targetColor,
+                label = "liquidTabLabel"
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .then(itemModifier(idx)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    color = textColor,
+                    fontSize = (13f * fontScale).sp,
+                    fontWeight = if (isHi) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.graphicsLayer { alpha = labelAlpha(idx) }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun GlassDropletBottomBar(
     tabs: List<String>,
@@ -1955,10 +2008,10 @@ private fun GlassDropletBottomBar(
     var isPressed by remember { mutableStateOf(false) }
     var hoverIdx by remember { mutableIntStateOf(safeSelected) }
 
-    // 按下 / 拖动时，玻璃滑块会"浮起"：变大、变透明、阴影变深
+    // 按下 / 拖动：玻璃水滴"鼓起来"，弹簧欠阻尼，所以会有明显的回弹
     val lift by animateFloatAsState(
         targetValue = if (isDragging || isPressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = 380f),
         label = "liquidGlassLift"
     )
 
@@ -1966,19 +2019,16 @@ private fun GlassDropletBottomBar(
     val thumbShape = RoundedCornerShape(percent = 50)
 
     // ---------- 外层玻璃条 ----------
-    // 底色（受"玻璃通透度"控制）
     val barTint = if (isDark) {
         Color(0xFF0B0B10).copy(alpha = (0.34f - clarity * 0.22f).coerceIn(0.10f, 0.38f))
     } else {
         white.copy(alpha = (0.34f - clarity * 0.18f).coerceIn(0.14f, 0.40f))
     }
-    // 上亮、中透、下微亮的光泽层
     val barSheen = Brush.verticalGradient(
         0.00f to white.copy(alpha = if (isDark) 0.22f else 0.55f),
         0.45f to white.copy(alpha = if (isDark) 0.03f else 0.08f),
         1.00f to white.copy(alpha = if (isDark) 0.10f else 0.26f)
     )
-    // 边缘光（受"玻璃边缘高光"控制）：左上、右下亮，中间淡
     val rimMid = if (isDark) white.copy(alpha = 0.10f) else Color(0xFF0F172A).copy(alpha = 0.10f)
     val barRim = Brush.linearGradient(
         0.00f to white.copy(alpha = (0.70f * rim).coerceIn(0.20f, 0.95f)),
@@ -1987,14 +2037,22 @@ private fun GlassDropletBottomBar(
     )
     val shadowColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.22f)
 
-    // ---------- 滑动的玻璃水滴 ----------
+    // ---------- 玻璃水滴 ----------
     val thumbBody = white.copy(
-        alpha = (if (isDark) 0.14f - lift * 0.07f else 0.46f - lift * 0.20f).coerceAtLeast(0.04f)
+        alpha = (if (isDark) 0.12f - lift * 0.06f else 0.40f - lift * 0.22f).coerceAtLeast(0.03f)
     )
     val thumbSheen = Brush.verticalGradient(
-        0.00f to white.copy(alpha = if (isDark) 0.34f else 0.80f),
-        0.50f to white.copy(alpha = 0.02f),
-        1.00f to white.copy(alpha = if (isDark) 0.14f else 0.34f)
+        0.00f to white.copy(alpha = if (isDark) 0.30f else 0.70f),
+        0.50f to white.copy(alpha = 0.00f),
+        1.00f to white.copy(alpha = if (isDark) 0.12f else 0.30f)
+    )
+    // 左右两端的亮边：模拟水滴边缘的折射
+    val edgeAlpha = (if (isDark) 0.22f else 0.40f) * rim
+    val thumbEdge = Brush.horizontalGradient(
+        0.00f to white.copy(alpha = edgeAlpha),
+        0.20f to white.copy(alpha = 0f),
+        0.80f to white.copy(alpha = 0f),
+        1.00f to white.copy(alpha = edgeAlpha)
     )
     val thumbRim = Brush.linearGradient(
         0.00f to white.copy(alpha = (0.95f * rim).coerceIn(0.30f, 1.00f)),
@@ -2002,168 +2060,202 @@ private fun GlassDropletBottomBar(
         1.00f to white.copy(alpha = (0.65f * rim).coerceIn(0.20f, 1.00f))
     )
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(64.dp)
-            .shadow(
-                elevation = 16.dp,
-                shape = barShape,
-                clip = false,
-                ambientColor = shadowColor,
-                spotColor = shadowColor
-            )
-            .clip(barShape)
-            .background(barTint)
-            .background(barSheen)
-            .border(1.dp, barRim, barShape)
-            .padding(5.dp)
     ) {
-        val innerWidthPx = with(density) { maxWidth.toPx() }
-        val stepPx = (innerWidthPx / count).coerceAtLeast(1f)
-        val settleOffsetPx = remember { Animatable(safeSelected * stepPx) }
-
-        // 弹簧稍微欠阻尼，切换时会有一点"液体"的回弹
-        LaunchedEffect(safeSelected, stepPx, isDragging) {
-            if (!isDragging) {
-                settleOffsetPx.animateTo(
-                    targetValue = safeSelected * stepPx,
-                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 700f)
-                )
-            }
-        }
-
-        val currentThumbPx = settleOffsetPx.value.coerceIn(0f, (count - 1) * stepPx)
-        // 滑动途中水滴被拉长（离目标越远越扁长）
-        val travel = if (isDragging) {
-            0f
-        } else {
-            (abs(currentThumbPx - safeSelected * stepPx) / stepPx).coerceIn(0f, 1f)
-        }
-        val gapPx = with(density) { 3.dp.toPx() }
-        val thumbWidthDp = with(density) { (stepPx - gapPx).coerceAtLeast(1f).toDp() }
-
+        // 玻璃条本体（单独一层，这样水滴鼓起来时可以超出它的边缘）
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(count, stepPx) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { startOffset ->
-                            isDragging = true
-                            isPressed = true
-                            hoverIdx = (startOffset.x / stepPx).toInt().coerceIn(0, count - 1)
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            val nextPx = (settleOffsetPx.value + dragAmount)
-                                .coerceIn(0f, (count - 1) * stepPx)
-                            scope.launch { settleOffsetPx.snapTo(nextPx) }
-                            hoverIdx = ((nextPx + stepPx * 0.5f) / stepPx).toInt().coerceIn(0, count - 1)
-                        },
-                        onDragEnd = {
-                            isDragging = false
-                            isPressed = false
-                            val targetIdx = hoverIdx
-                            scope.launch {
-                                settleOffsetPx.animateTo(
-                                    targetValue = targetIdx * stepPx,
-                                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 700f)
-                                )
-                            }
-                            onSelect(targetIdx)
-                        },
-                        onDragCancel = {
-                            isDragging = false
-                            isPressed = false
-                            scope.launch { settleOffsetPx.animateTo(safeSelected * stepPx) }
-                        }
+                .shadow(
+                    elevation = 16.dp,
+                    shape = barShape,
+                    clip = false,
+                    ambientColor = shadowColor,
+                    spotColor = shadowColor
+                )
+                .clip(barShape)
+                .background(barTint)
+                .background(barSheen)
+                .border(1.dp, barRim, barShape)
+        )
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(5.dp)
+        ) {
+            val innerWidthPx = with(density) { maxWidth.toPx() }
+            val stepPx = (innerWidthPx / count).coerceAtLeast(1f)
+            val settleOffsetPx = remember { Animatable(safeSelected * stepPx) }
+
+            LaunchedEffect(safeSelected, stepPx, isDragging) {
+                if (!isDragging) {
+                    settleOffsetPx.animateTo(
+                        targetValue = safeSelected * stepPx,
+                        animationSpec = spring(dampingRatio = 0.62f, stiffness = 700f)
                     )
                 }
-        ) {
-            // 玻璃水滴
+            }
+
+            val currentThumbPx = settleOffsetPx.value.coerceIn(0f, (count - 1) * stepPx)
+            val travel = if (isDragging) {
+                0f
+            } else {
+                (abs(currentThumbPx - safeSelected * stepPx) / stepPx).coerceIn(0f, 1f)
+            }
+            val gapPx = with(density) { 3.dp.toPx() }
+            val thumbLeftPx = currentThumbPx + gapPx / 2f
+            val thumbWidthDp = with(density) { (stepPx - gapPx).coerceAtLeast(1f).toDp() }
+            // 透镜放大倍数：平时 1.12 倍，按住时 1.42 倍
+            val lensScale = 1.12f + 0.30f * lift
+            val lensPivotX = ((currentThumbPx + stepPx / 2f) / innerWidthPx).coerceIn(0f, 1f)
+            val nearestIdx = (currentThumbPx / stepPx).roundToInt().coerceIn(0, count - 1)
+
             Box(
                 modifier = Modifier
-                    .offset { IntOffset((currentThumbPx + gapPx / 2f).roundToInt(), 0) }
-                    .width(thumbWidthDp)
-                    .fillMaxHeight()
-                    .graphicsLayer {
-                        scaleX = 1f + 0.10f * lift + 0.10f * travel
-                        scaleY = 1f + 0.06f * lift - 0.05f * travel
-                    }
-                    .shadow(
-                        elevation = (3f + 11f * lift).dp,
-                        shape = thumbShape,
-                        clip = false,
-                        ambientColor = shadowColor,
-                        spotColor = shadowColor
-                    )
-                    .clip(thumbShape)
-                    .background(thumbBody)
-                    .background(thumbSheen)
-                    .drawBehind {
-                        // 顶部的高光小椭圆，模拟玻璃的镜面反射
-                        val hlW = size.width * 0.60f
-                        val hlTop = size.height * 0.07f
-                        val hlH = size.height * 0.34f
-                        drawOval(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = if (isDark) 0.38f else 0.75f),
-                                    Color.Transparent
-                                ),
-                                startY = hlTop,
-                                endY = hlTop + hlH
-                            ),
-                            topLeft = Offset((size.width - hlW) / 2f, hlTop),
-                            size = Size(hlW, hlH)
+                    .fillMaxSize()
+                    .pointerInput(count, stepPx) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { startOffset ->
+                                isDragging = true
+                                isPressed = true
+                                hoverIdx = (startOffset.x / stepPx).toInt().coerceIn(0, count - 1)
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                val nextPx = (settleOffsetPx.value + dragAmount)
+                                    .coerceIn(0f, (count - 1) * stepPx)
+                                scope.launch { settleOffsetPx.snapTo(nextPx) }
+                                hoverIdx = ((nextPx + stepPx * 0.5f) / stepPx).toInt().coerceIn(0, count - 1)
+                            },
+                            onDragEnd = {
+                                isDragging = false
+                                isPressed = false
+                                val targetIdx = hoverIdx
+                                scope.launch {
+                                    settleOffsetPx.animateTo(
+                                        targetValue = targetIdx * stepPx,
+                                        animationSpec = spring(dampingRatio = 0.62f, stiffness = 700f)
+                                    )
+                                }
+                                onSelect(targetIdx)
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                isPressed = false
+                                scope.launch { settleOffsetPx.animateTo(safeSelected * stepPx) }
+                            }
                         )
                     }
-                    .border(1.dp, thumbRim, thumbShape)
-            )
-
-            // 标签文字
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically
             ) {
-                tabs.forEachIndexed { idx, label ->
-                    val isHighlighted = if (isDragging) idx == hoverIdx else idx == safeSelected
-                    val textColor by animateColorAsState(
-                        targetValue = when {
-                            isHighlighted -> if (isDark) Color.White else palette.accent
-                            else -> palette.muted
-                        },
-                        label = "liquidTabLabel"
-                    )
+                // 底层文字：被水滴盖住的那部分会淡出，免得和透镜里的字重影
+                LiquidTabLabelRow(
+                    tabs = tabs,
+                    highlightedIdx = nearestIdx,
+                    palette = palette,
+                    fontScale = fontScale,
+                    inLens = false,
+                    labelAlpha = { idx ->
+                        val cover = (1f - abs(currentThumbPx - idx * stepPx) / stepPx).coerceIn(0f, 1f)
+                        1f - cover
+                    },
+                    itemModifier = { idx ->
+                        Modifier.pointerInput(idx, stepPx) {
+                            detectTapGestures(
+                                onPress = {
+                                    isPressed = true
+                                    try {
+                                        tryAwaitRelease()
+                                    } finally {
+                                        isPressed = false
+                                    }
+                                },
+                                onTap = { onSelect(idx) }
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // 玻璃水滴
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(thumbLeftPx.roundToInt(), 0) }
+                        .width(thumbWidthDp)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            // 按住时明显鼓起（横向 +20%，纵向 +26%，会略微超出玻璃条）
+                            scaleX = 1f + 0.20f * lift + 0.10f * travel
+                            scaleY = 1f + 0.26f * lift - 0.05f * travel
+                        }
+                        .shadow(
+                            elevation = (3f + 13f * lift).dp,
+                            shape = thumbShape,
+                            clip = false,
+                            ambientColor = shadowColor,
+                            spotColor = shadowColor
+                        )
+                        .clip(thumbShape)
+                        .background(thumbBody)
+                ) {
+                    // 透镜层：把同一排文字放大后，对齐到玻璃条上的原位置，只露出水滴范围内的部分
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .pointerInput(idx, stepPx) {
-                                detectTapGestures(
-                                    onPress = {
-                                        isPressed = true
-                                        try {
-                                            tryAwaitRelease()
-                                        } finally {
-                                            isPressed = false
-                                        }
-                                    },
-                                    onTap = { onSelect(idx) }
+                            .fillMaxSize()
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(
+                                    Constraints.fixed(innerWidthPx.roundToInt(), constraints.maxHeight)
                                 )
-                            },
-                        contentAlignment = Alignment.Center
+                                layout(constraints.maxWidth, constraints.maxHeight) {
+                                    placeable.place(-thumbLeftPx.roundToInt(), 0)
+                                }
+                            }
+                            .graphicsLayer {
+                                scaleX = lensScale
+                                scaleY = lensScale
+                                transformOrigin = TransformOrigin(lensPivotX, 0.5f)
+                            }
                     ) {
-                        Text(
-                            text = label,
-                            color = textColor,
-                            fontSize = (13f * fontScale).sp,
-                            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                        LiquidTabLabelRow(
+                            tabs = tabs,
+                            highlightedIdx = nearestIdx,
+                            palette = palette,
+                            fontScale = fontScale,
+                            inLens = true,
+                            labelAlpha = { 1f },
+                            itemModifier = { Modifier },
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
+
+                    // 光泽 / 边缘折射 / 高光 / 边缘光，盖在透镜文字上面
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(thumbSheen)
+                            .background(thumbEdge)
+                            .drawBehind {
+                                val hlW = size.width * 0.60f
+                                val hlTop = size.height * 0.07f
+                                val hlH = size.height * 0.30f
+                                drawOval(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = if (isDark) 0.34f else 0.70f),
+                                            Color.Transparent
+                                        ),
+                                        startY = hlTop,
+                                        endY = hlTop + hlH
+                                    ),
+                                    topLeft = Offset((size.width - hlW) / 2f, hlTop),
+                                    size = Size(hlW, hlH)
+                                )
+                            }
+                            .border(1.dp, thumbRim, thumbShape)
+                    )
                 }
             }
         }
