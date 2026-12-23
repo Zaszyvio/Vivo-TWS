@@ -1,6 +1,6 @@
 {
-  "versionCode": 43,
-  "versionName": "v1.16.2",
+  "versionCode": 44,
+  "versionName": "v1.16.3",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "- v1.16.2:\n  - 版本号更新至 43 (v1.16.2)\n  - 优化liquid glass效果"
+  "notes": "- v1.16.3:\n  - 版本号更新至 44 (v1.16.3)\n  - 手机库存减货（-1）后新增分期付款（Grab / Atome）温馨提醒弹窗，支持一键跳转登记表单"
 }
