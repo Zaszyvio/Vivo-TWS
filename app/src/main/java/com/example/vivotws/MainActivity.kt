@@ -147,8 +147,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 44
-private const val LOCAL_VERSION_NAME = "v1.16.3"
+private const val LOCAL_VERSION_CODE = 43
+private const val LOCAL_VERSION_NAME = "v1.16.2"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -160,9 +160,48 @@ private const val LOCAL_MUTATION_GRACE_MS = 12_000L
 private const val INSTALLMENT_FORM_URL =
     "https://docs.google.com/forms/d/1fJBce1N0qAamcwVJwJNCYG_6qwCh0T2KoCaWVj6sB5c/edit?chromeless=1"
 
+// ===== 信用卡分期优惠（显示在"温馨提醒"里）=====
+// 想新增 / 修改优惠，只改下面这个列表。过了结束日期会自动隐藏，不用手动删。
+private data class CreditCardPromo(
+    val series: String,
+    val rebate: String,
+    val periodText: String,
+    val start: LocalDate,
+    val end: LocalDate,
+    val banks: String
+)
+
+private const val PROMO_BANKS =
+    "Hong Leong, Public Bank, OCBC, UOB, MayBank, Am Bank, Alliance Bank, Affin Bank"
+
+private val CREDIT_CARD_PROMOS = listOf(
+    CreditCardPromo(
+        series = "XFold6",
+        rebate = "RM200",
+        periodText = "31/10 - 28/2/27",
+        start = LocalDate.of(2026, 10, 31),
+        end = LocalDate.of(2027, 2, 28),
+        banks = PROMO_BANKS
+    ),
+    CreditCardPromo(
+        series = "X500 Series",
+        rebate = "RM100",
+        periodText = "31/10 - 28/2/27",
+        start = LocalDate.of(2026, 10, 31),
+        end = LocalDate.of(2027, 2, 28),
+        banks = PROMO_BANKS
+    ),
+    CreditCardPromo(
+        series = "V80",
+        rebate = "RM100",
+        periodText = "28/11 - 28/2/27",
+        start = LocalDate.of(2026, 11, 28),
+        end = LocalDate.of(2027, 2, 28),
+        banks = PROMO_BANKS
+    )
+)
+
 private const val HISTORICAL_CHANGELOG = """
-- v1.16.2:
-  - 手机库存减货（-1）后新增分期付款（Grab / Atome）温馨提醒弹窗，支持一键跳转登记表单
 - v1.16.2:
   - 版本号更新至 43 (v1.16.2)
   - 优化liquid glass 效果
@@ -4752,11 +4791,82 @@ fun VivoLiquidGlassApp() {
                         dismissText = ui.installmentNo,
                         onDismissAction = { showInstallmentReminder = false }
                     ) {
-                        Text(
-                            text = ui.installmentQuestion,
-                            fontSize = (14.5 * fontScale).sp,
-                            color = palette.text
-                        )
+                        val promoToday = LocalDate.now()
+                        val activePromos = CREDIT_CARD_PROMOS.filter {
+                            !promoToday.isBefore(it.start) && !promoToday.isAfter(it.end)
+                        }
+                        val sameBanks = activePromos.map { it.banks }.distinct().size == 1
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = ui.installmentQuestion,
+                                fontSize = (14.5 * fontScale).sp,
+                                color = palette.text
+                            )
+                            if (activePromos.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "Credit Card 信用卡分期优惠",
+                                        fontSize = (13 * fontScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.accent
+                                    )
+                                    Text(
+                                        text = "Exclusive of Concept Store Promotion Policy",
+                                        fontSize = (11 * fontScale).sp,
+                                        color = palette.muted
+                                    )
+                                }
+                                activePromos.forEach { promo ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(palette.accent.copy(alpha = 0.12f))
+                                            .border(1.dp, palette.accent.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = promo.series,
+                                                fontSize = (14.5 * fontScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.text
+                                            )
+                                            Text(
+                                                text = "Rebate ${promo.rebate}",
+                                                fontSize = (14.5 * fontScale).sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = palette.accent
+                                            )
+                                        }
+                                        Text(
+                                            text = "Date: ${promo.periodText}",
+                                            fontSize = (11.5 * fontScale).sp,
+                                            color = palette.muted
+                                        )
+                                        if (!sameBanks) {
+                                            Text(
+                                                text = "Bank: ${promo.banks}",
+                                                fontSize = (11.5 * fontScale).sp,
+                                                color = palette.muted
+                                            )
+                                        }
+                                    }
+                                }
+                                if (sameBanks) {
+                                    Text(
+                                        text = "Bank: ${activePromos.first().banks}",
+                                        fontSize = (11.5 * fontScale).sp,
+                                        color = palette.muted
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
