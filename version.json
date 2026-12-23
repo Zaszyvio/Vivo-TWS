@@ -1,6 +1,6 @@
 {
-  "versionCode": 45,
-  "versionName": "v1.16.4",
+  "versionCode": 46,
+  "versionName": "v1.16.5",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "增加了温馨提示内容"
+  "notes": "- 修复库存按钮只能加一次的问题 - 手机与 Google Sheet 同步改为只上传增减数量，不再覆盖表格手动修改"
 }
