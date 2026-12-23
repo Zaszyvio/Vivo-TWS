@@ -208,9 +208,7 @@ private val CREDIT_CARD_PROMOS = listOf(
         periodText = "12/12 - 28/2/27",
         start = LocalDate.of(2026, 12, 12),
         end = LocalDate.of(2027, 2, 28),
-        banks = PROMO_BANKS,
-        benefitLabel = "Discount",
-        note = "Installment Bank Discount\nMust use instalment with the 8 banks · Must fill in Google Form"
+        banks = PROMO_BANKS
     )
 )
 
