@@ -82,6 +82,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,8 +148,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 45
-private const val LOCAL_VERSION_NAME = "v1.16.4"
+private const val LOCAL_VERSION_CODE = 46
+private const val LOCAL_VERSION_NAME = "v1.16.5"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -202,6 +203,10 @@ private val CREDIT_CARD_PROMOS = listOf(
 )
 
 private const val HISTORICAL_CHANGELOG = """
+- v1.16.5:
+  - 修复库存按钮只能加一次的问题
+  - 手机与 Google Sheet 同步改为只上传增减数量，不再覆盖表格手动修改
+
  v1.16.3:
   - 版本号更新至 45 (v1.16.4)
   - Exclusive of Concept Store Promotion Policy
@@ -814,6 +819,14 @@ private data class StoreStockItem(
     val itemType: String = "PHONE"
 )
 
+// 一次库存操作"加了/减了多少"。云端按这个在表格现有数字上加减，不会用手机旧数字覆盖表格。
+private data class StockChange(
+    val model: String,
+    val color: String,
+    val stockDelta: Int,
+    val soldDelta: Int
+)
+
 private fun buildStockDedupKey(category: String, model: String, color: String, isAccessory: Boolean): String {
     val group = if (isAccessory) "ACC" else "PHONE"
     val m = model.trim().lowercase(Locale.ROOT)
@@ -1256,6 +1269,7 @@ private fun pushGoogleSheetData(
     accessories: List<StoreStockItem>,
     shiftsMap: Map<String, String>,
     staffNamesMap: Map<Int, String>,
+    changes: List<StockChange>,
     onResult: (Boolean, String) -> Unit
 ) {
     Thread {
@@ -1298,6 +1312,18 @@ private fun pushGoogleSheetData(
                     )
                 }
                 put("stocks", arr)
+                val changeArr = JSONArray()
+                changes.forEach { c ->
+                    changeArr.put(
+                        JSONObject().apply {
+                            put("model", c.model)
+                            put("color", c.color)
+                            put("stockDelta", c.stockDelta)
+                            put("soldDelta", c.soldDelta)
+                        }
+                    )
+                }
+                put("changes", changeArr)
                 put("shifts", JSONObject(shiftsMap))
                 val namesArr = JSONArray()
                 for (i in 0..3) {
@@ -1308,8 +1334,8 @@ private fun pushGoogleSheetData(
 
       val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 15_000
+                readTimeout = 30_000
                 doOutput = true
                 instanceFollowRedirects = true
                 setRequestProperty("Content-Type", "text/plain; charset=utf-8")
@@ -1561,6 +1587,8 @@ private fun Modifier.tapPressFeedback(
     onClick: () -> Unit
 ): Modifier = composed {
     if (!enabled) return@composed this
+    // pointerInput 不会跟着重组重启，必须这样拿最新的 onClick，否则一直用第一次的旧库存
+    val currentOnClick by rememberUpdatedState(onClick)
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) 1.06f else 1f,
@@ -1584,7 +1612,7 @@ private fun Modifier.tapPressFeedback(
                     }
                 },
                 onTap = {
-                    if (enabled) onClick()
+                    if (enabled) currentOnClick()
                 }
             )
         }
@@ -2749,7 +2777,7 @@ fun VivoLiquidGlassApp() {
     }
     saveStoreSpaceData(currentStore.id)
 }
-    fun triggerSyncPush() {
+    fun triggerSyncPush(changes: List<StockChange> = emptyList()) {
         markLocalMutation()
         saveStoreSpaceData(currentStore.id)
         if (!autoSyncCloud) return
@@ -2760,11 +2788,15 @@ fun VivoLiquidGlassApp() {
             phones = phoneStocks.toList(),
             accessories = accessoryStocks.toList(),
             shiftsMap = shifts.toMap(),
-            staffNamesMap = staffNames.toMap()
+            staffNamesMap = staffNames.toMap(),
+            changes = changes
         ) { ok, msg ->
             isPushingToSheet = false
             markLocalMutation()
             stockSyncMsg = if (ok) msg else "Push err: $msg"
+            if (!ok) {
+                Toast.makeText(context, "同步失败，请到设置按刷新，确认数字", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -2861,7 +2893,9 @@ fun VivoLiquidGlassApp() {
             if (idx >= 0) phoneStocks[idx] = updated
         }
         Toast.makeText(context, "${ui.returnBtn} -$safeQty: ${item.model}", Toast.LENGTH_SHORT).show()
-        triggerSyncPush()
+        triggerSyncPush(
+            listOf(StockChange(item.model, item.color, nextStock - item.stock, nextSold - item.sold))
+        )
     }
 
     fun deleteStockItem(item: StoreStockItem, isAccessory: Boolean) {
@@ -3842,7 +3876,7 @@ fun VivoLiquidGlassApp() {
                                                                 newPhoneModel = ""
                                                                 newPhoneColor = ""
                                                                 newPhoneQty = "1"
-                                                                triggerSyncPush()
+                                                                triggerSyncPush(listOf(StockChange(mTrim, cTrim, addCount, 0)))
                                                             }
                                                         }
                                                     }
@@ -3935,11 +3969,17 @@ fun VivoLiquidGlassApp() {
                                                     }
 
                                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                                        fun updatePhone(updated: StoreStockItem) {
+                                                        fun updatePhone(stockDelta: Int, soldDelta: Int) {
                                                             val idx = phoneStocks.indexOfFirst { it.id == item.id }
                                                             if (idx >= 0) {
-                                                                phoneStocks[idx] = updated
-                                                                triggerSyncPush()
+                                                                val old = phoneStocks[idx]
+                                                                phoneStocks[idx] = old.copy(
+                                                                    stock = (old.stock + stockDelta).coerceAtLeast(0),
+                                                                    sold = (old.sold + soldDelta).coerceAtLeast(0)
+                                                                )
+                                                                triggerSyncPush(
+                                                                    listOf(StockChange(old.model, old.color, stockDelta, soldDelta))
+                                                                )
                                                             }
                                                         }
                                                         GlassActionButton(
@@ -3964,7 +4004,7 @@ fun VivoLiquidGlassApp() {
                                                             compact = true,
                                                             modifier = Modifier.weight(1f)
                                                         ) {
-                                                            updatePhone(item.copy(stock = item.stock + 1))
+                                                            updatePhone(1, 0)
                                                         }
                                                         GlassActionButton(
                                                             text = ui.minusOneBtn,
@@ -3976,12 +4016,7 @@ fun VivoLiquidGlassApp() {
                                                             modifier = Modifier.weight(1f)
                                                         ) {
                                                             if (item.stock > 0) {
-                                                                updatePhone(
-                                                                    item.copy(
-                                                                        stock = item.stock - 1,
-                                                                        sold = item.sold + 1
-                                                                    )
-                                                                )
+                                                                updatePhone(-1, 1)
                                                                 showInstallmentReminder = true
                                                             }
                                                         }
@@ -4074,7 +4109,7 @@ fun VivoLiquidGlassApp() {
                                                                     newAccModel = ""
                                                                     newAccColor = ""
                                                                     newAccQty = "1"
-                                                                    triggerSyncPush()
+                                                                    triggerSyncPush(listOf(StockChange(mTrim, cTrim, addCount, 0)))
                                                                 }
                                                             }
                                                         }
@@ -4150,11 +4185,17 @@ fun VivoLiquidGlassApp() {
                                                     }
 
                                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                                        fun updateAcc(updated: StoreStockItem) {
+                                                        fun updateAcc(stockDelta: Int, soldDelta: Int) {
                                                             val idx = accessoryStocks.indexOfFirst { it.id == item.id }
                                                             if (idx >= 0) {
-                                                                accessoryStocks[idx] = updated
-                                                                triggerSyncPush()
+                                                                val old = accessoryStocks[idx]
+                                                                accessoryStocks[idx] = old.copy(
+                                                                    stock = (old.stock + stockDelta).coerceAtLeast(0),
+                                                                    sold = (old.sold + soldDelta).coerceAtLeast(0)
+                                                                )
+                                                                triggerSyncPush(
+                                                                    listOf(StockChange(old.model, old.color, stockDelta, soldDelta))
+                                                                )
                                                             }
                                                         }
                                                         GlassActionButton(
@@ -4179,7 +4220,7 @@ fun VivoLiquidGlassApp() {
                                                             compact = true,
                                                             modifier = Modifier.weight(1f)
                                                         ) {
-                                                            updateAcc(item.copy(stock = item.stock + 1))
+                                                            updateAcc(1, 0)
                                                         }
                                                         GlassActionButton(
                                                             text = ui.minusOneBtn,
@@ -4191,12 +4232,7 @@ fun VivoLiquidGlassApp() {
                                                             modifier = Modifier.weight(1f)
                                                         ) {
                                                             if (item.stock > 0) {
-                                                                updateAcc(
-                                                                    item.copy(
-                                                                        stock = item.stock - 1,
-                                                                        sold = item.sold + 1
-                                                                    )
-                                                                )
+                                                                updateAcc(-1, 1)
                                                             }
                                                         }
                                                         if (isManager) {
