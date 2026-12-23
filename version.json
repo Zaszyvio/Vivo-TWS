@@ -2,16 +2,5 @@
   "versionCode": 45,
   "versionName": "v1.16.4",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "Exclusive of Concept Store Promotion Policy
-XFold6 Credit Card 信用卡分期优惠 Rebate RM200
-Date：31/10-28/2/27
-Bank：Hong Leong，Public Bank，OCBC，UOB，MayBank，Am Bank，Alliance bank，Affin Bank
-
-X500 Series Credit Card 信用卡分期优惠 Rebate RM100
-Date：31/10-28/2/27
-Bank：Hong Leong，Public Bank，OCBC，UOB，MayBank，Am Bank，Alliance bank，Affin Bank
-
-V80 Credit Card 信用卡分期优惠 Rebate RM100
-Date：28/11-28/2/27
-Bank：Hong Leong，Public Bank，OCBC，UOB，MayBank，Am Bank，Alliance bank，Affin Bank"
+  "notes": "增加了温馨提示内容"
 }
