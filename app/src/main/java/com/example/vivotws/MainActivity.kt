@@ -148,8 +148,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 46
-private const val LOCAL_VERSION_NAME = "v1.16.5"
+private const val LOCAL_VERSION_CODE = 47
+private const val LOCAL_VERSION_NAME = "v1.16.6"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -159,7 +159,7 @@ private const val DEFAULT_SCRIPT_URL =
 private const val LOCAL_MUTATION_GRACE_MS = 12_000L
 // 卖出手机后，选"是"时跳转的表单链接（想换链接只改这一行）
 private const val INSTALLMENT_FORM_URL =
-    "https://docs.google.com/forms/d/1fJBce1N0qAamcwVJwJNCYG_6qwCh0T2KoCaWVj6sB5c/edit?chromeless=1"
+    "https://docs.google.com/forms/d/1fJBce1N0qAamcwVJwJNCYG_6qwCh0T2KoCaWVj6sB5c/viewform"
 
 // ===== 信用卡分期优惠（显示在"温馨提醒"里）=====
 // 想新增 / 修改优惠，只改下面这个列表。过了结束日期会自动隐藏，不用手动删。
@@ -169,7 +169,9 @@ private data class CreditCardPromo(
     val periodText: String,
     val start: LocalDate,
     val end: LocalDate,
-    val banks: String
+    val banks: String,
+    val benefitLabel: String = "Rebate",
+    val note: String = ""
 )
 
 private const val PROMO_BANKS =
@@ -199,10 +201,23 @@ private val CREDIT_CARD_PROMOS = listOf(
         start = LocalDate.of(2026, 11, 28),
         end = LocalDate.of(2027, 2, 28),
         banks = PROMO_BANKS
+    ),
+    CreditCardPromo(
+        series = "V80 FE",
+        rebate = "RM100",
+        periodText = "12/12 - 28/2/27",
+        start = LocalDate.of(2026, 12, 12),
+        end = LocalDate.of(2027, 2, 28),
+        banks = PROMO_BANKS,
+        benefitLabel = "Discount",
+        note = "Installment Bank Discount\nMust use instalment with the 8 banks · Must fill in Google Form"
     )
 )
 
 private const val HISTORICAL_CHANGELOG = """
+- v1.16.6:
+  - 新增 V80 FE 分期银行折扣 RM100 (12/12/26 - 28/2/27)
+
 - v1.16.5:
   - 修复库存按钮只能加一次的问题
   - 手机与 Google Sheet 同步改为只上传增减数量，不再覆盖表格手动修改
@@ -4892,7 +4907,7 @@ fun VivoLiquidGlassApp() {
                                                 color = palette.text
                                             )
                                             Text(
-                                                text = "Rebate ${promo.rebate}",
+                                                text = "${promo.benefitLabel} ${promo.rebate}",
                                                 fontSize = (14.5 * fontScale).sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = palette.accent
@@ -4903,6 +4918,14 @@ fun VivoLiquidGlassApp() {
                                             fontSize = (11.5 * fontScale).sp,
                                             color = palette.muted
                                         )
+                                        if (promo.note.isNotEmpty()) {
+                                            Text(
+                                                text = promo.note,
+                                                fontSize = (11.5 * fontScale).sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.text
+                                            )
+                                        }
                                         if (!sameBanks) {
                                             Text(
                                                 text = "Bank: ${promo.banks}",
