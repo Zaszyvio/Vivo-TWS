@@ -147,8 +147,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 43
-private const val LOCAL_VERSION_NAME = "v1.16.2"
+private const val LOCAL_VERSION_CODE = 45
+private const val LOCAL_VERSION_NAME = "v1.16.4"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -202,6 +202,24 @@ private val CREDIT_CARD_PROMOS = listOf(
 )
 
 private const val HISTORICAL_CHANGELOG = """
+ v1.16.3:
+  - 版本号更新至 45 (v1.16.4)
+  - Exclusive of Concept Store Promotion Policy
+XFold6 Credit Card 信用卡分期优惠 Rebate RM200
+Date：31/10-28/2/27
+Bank：Hong Leong，Public Bank，OCBC，UOB，MayBank，Am Bank，Alliance bank，Affin Bank
+
+X500 Series Credit Card 信用卡分期优惠 Rebate RM100
+Date：31/10-28/2/27
+Bank：Hong Leong，Public Bank，OCBC，UOB，MayBank，Am Bank，Alliance bank，Affin Bank
+
+V80 Credit Card 信用卡分期优惠 Rebate RM100
+Date：28/11-28/2/27
+Bank：Hong Leong，Public Bank，OCBC，UOB，MayBank，Am Bank，Alliance bank，Affin Bank
+
+ v1.16.3:
+- 手机库存减货（-1）后新增分期付款（Grab / Atome）温馨提醒弹窗，支持一键跳转登记表单
+
 - v1.16.2:
   - 版本号更新至 43 (v1.16.2)
   - 优化liquid glass 效果
