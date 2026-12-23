@@ -147,8 +147,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 43
-private const val LOCAL_VERSION_NAME = "v1.16.2"
+private const val LOCAL_VERSION_CODE = 44
+private const val LOCAL_VERSION_NAME = "v1.16.3"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -156,8 +156,13 @@ private const val DEFAULT_APK_URL = "https://raw.githubusercontent.com/Zaszyvio/
 private const val DEFAULT_SCRIPT_URL =
     "https://script.google.com/macros/s/AKfycbzf4tn3iSQLU5JzInsCf0TQ2v0FMelOHHndnJME08yw2o-clH4TiBGm4GlzYZaiTTvD/exec"
 private const val LOCAL_MUTATION_GRACE_MS = 12_000L
+// 卖出手机后，选"是"时跳转的表单链接（想换链接只改这一行）
+private const val INSTALLMENT_FORM_URL =
+    "https://docs.google.com/forms/d/1fJBce1N0qAamcwVJwJNCYG_6qwCh0T2KoCaWVj6sB5c/edit?chromeless=1"
 
 private const val HISTORICAL_CHANGELOG = """
+- v1.16.2:
+  - 手机库存减货（-1）后新增分期付款（Grab / Atome）温馨提醒弹窗，支持一键跳转登记表单
 - v1.16.2:
   - 版本号更新至 43 (v1.16.2)
   - 优化liquid glass 效果
@@ -318,6 +323,10 @@ private data class UiStrings(
     val returnBtn: String,
     val plusOneBtn: String,
     val minusOneBtn: String,
+    val installmentTitle: String,
+    val installmentQuestion: String,
+    val installmentYes: String,
+    val installmentNo: String,
     val deleteBtn: String,
     val themeModeTitle: String,
     val lightBtn: String,
@@ -416,6 +425,10 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         returnBtn = "Return",
         plusOneBtn = "+1",
         minusOneBtn = "-1",
+        installmentTitle = "Friendly Reminder",
+        installmentQuestion = "Did the customer pay by instalment, Grab or Atome?",
+        installmentYes = "Yes",
+        installmentNo = "No",
         deleteBtn = "Delete",
         themeModeTitle = "Theme & Wallpaper",
         lightBtn = "Light",
@@ -512,6 +525,10 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         returnBtn = "Pulang",
         plusOneBtn = "+1",
         minusOneBtn = "-1",
+        installmentTitle = "Peringatan Mesra",
+        installmentQuestion = "Adakah pelanggan membayar secara ansuran, Grab atau Atome?",
+        installmentYes = "Ya",
+        installmentNo = "Tidak",
         deleteBtn = "Padam",
         themeModeTitle = "Tema & Kertas Dinding",
         lightBtn = "Cerah",
@@ -608,6 +625,10 @@ private fun getUiStrings(lang: String): UiStrings = when (lang) {
         returnBtn = "退货",
         plusOneBtn = "+1",
         minusOneBtn = "-1",
+        installmentTitle = "温馨提醒",
+        installmentQuestion = "这部手机是否使用分期付款，或 Grab / Atome 付款？",
+        installmentYes = "是",
+        installmentNo = "不是",
         deleteBtn = "删除",
         themeModeTitle = "主题与壁纸调节",
         lightBtn = "浅色",
@@ -2476,6 +2497,7 @@ fun VivoLiquidGlassApp() {
 
     var returnTargetItem by remember { mutableStateOf<Pair<StoreStockItem, Boolean>?>(null) }
     var returnQty by remember { mutableIntStateOf(1) }
+    var showInstallmentReminder by remember { mutableStateOf(false) }
 
     var sheetUrl by remember {
         mutableStateOf(prefs.getString("sheet_url", DEFAULT_SCRIPT_URL)?.ifBlank { DEFAULT_SCRIPT_URL } ?: DEFAULT_SCRIPT_URL)
@@ -2806,6 +2828,17 @@ fun VivoLiquidGlassApp() {
                 markLocalMutation()
                 stockSyncMsg = "${item.model} · $msg"
             }
+        }
+    }
+
+    fun openInstallmentForm() {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(INSTALLMENT_FORM_URL)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(context, "URL", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -3892,6 +3925,7 @@ fun VivoLiquidGlassApp() {
                                                                         sold = item.sold + 1
                                                                     )
                                                                 )
+                                                                showInstallmentReminder = true
                                                             }
                                                         }
                                                         if (isManager) {
@@ -4698,6 +4732,31 @@ fun VivoLiquidGlassApp() {
                                 showLoginDialog = true
                             }
                         }
+                    }
+                }
+
+                // 手机卖出后的温馨提醒（分期 / Grab / Atome）
+                if (showInstallmentReminder) {
+                    FrostedGlassModal(
+                        title = ui.installmentTitle,
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = ui.installmentYes,
+                        onDismiss = { showInstallmentReminder = false },
+                        onConfirm = {
+                            showInstallmentReminder = false
+                            openInstallmentForm()
+                        },
+                        dismissText = ui.installmentNo,
+                        onDismissAction = { showInstallmentReminder = false }
+                    ) {
+                        Text(
+                            text = ui.installmentQuestion,
+                            fontSize = (14.5 * fontScale).sp,
+                            color = palette.text
+                        )
                     }
                 }
 
