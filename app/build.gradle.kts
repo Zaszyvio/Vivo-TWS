@@ -16,8 +16,8 @@ android {
         applicationId = "com.example.vivotws"
         minSdk = 26
         targetSdk = 35
-        versionCode = 48
-        versionName = "v1.16.6"
+        versionCode = 49
+        versionName = "v1.17.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -75,6 +75,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
