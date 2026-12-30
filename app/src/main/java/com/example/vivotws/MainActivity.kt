@@ -1673,7 +1673,9 @@ private fun phoneKey(text: String): String =
         .replace(Regex("""\bCS\b"""), " ")
         .replace("VIVO", " ")
         .replace(Regex("""\b[45]G\b"""), " ")
-        .filter { it.isLetterOrDigit() || it == '+' }
+        // 拍屏幕时 (8+256) 常被读成 (8256) 或 (8t256)，所以两边都不比加号
+        .replace(Regex("""(?<=\d)T(?=\d)"""), "")
+        .filter { it.isLetterOrDigit() }
 
 private fun nameTokens(text: String): Set<String> =
     text.uppercase()
