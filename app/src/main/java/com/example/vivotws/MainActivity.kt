@@ -151,8 +151,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 49
-private const val LOCAL_VERSION_NAME = "v1.17.0"
+private const val LOCAL_VERSION_CODE = 50
+private const val LOCAL_VERSION_NAME = "v1.18.0"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -216,6 +216,9 @@ private val CREDIT_CARD_PROMOS = listOf(
 )
 
 private const val HISTORICAL_CHANGELOG = """
+- v1.18.0:
+  - 拍单自动扣手机、配件与贴膜库存
+
 - v1.17.0:
   - 新增拍单记录贴膜 (SCREENPCT)
   - 店长可一键复制本周排班
@@ -1591,11 +1594,112 @@ private data class OcrLine(
     val cx: Float,
     val cy: Float,
     val height: Float,
-    val slope: Float
+    val slope: Float,
+    val right: Float
 )
 
+private data class ReceiptItem(val desc: String, val qty: Int)
+
 // prices 里的 0 = 找到了膜，但价钱读不清，要手动选
-private data class ReceiptScan(val invoiceNo: String, val date: String, val prices: List<Int>)
+private data class ReceiptScan(
+    val invoiceNo: String,
+    val date: String,
+    val prices: List<Int>,
+    val items: List<ReceiptItem> = emptyList()
+)
+
+private fun isFilmText(text: String): Boolean {
+    val key = text.uppercase().filter { it.isLetterOrDigit() }
+    return key.contains("ROCKSPACE") && key.contains("HD") ||
+        key.contains("SELFHEALING") || key.contains("180CNMX")
+}
+
+private val MONEY_REGEX = Regex("""^-?\d{1,3}(,?\d{3})*\.\d{2}$""")
+
+private fun wordsOnRow(line: OcrLine, words: List<OcrWord>): List<OcrWord> =
+    words.filter { w ->
+        w.left > line.right &&
+            kotlin.math.abs(w.cy - (line.cy + line.slope * (w.cx - line.cx))) <= line.height * 0.65f
+    }.sortedBy { it.cx }
+
+// 货品行 = 右边有至少两个金额（U/Price、Amount）。付款那几行只有一个，礼物行没有
+private fun parseItems(lines: List<OcrLine>, words: List<OcrWord>): List<ReceiptItem> {
+    fun moneyCount(l: OcrLine) = wordsOnRow(l, words).count { MONEY_REGEX.matches(it.text.replace(" ", "")) }
+    val used = mutableSetOf<OcrWord>()
+    val items = mutableListOf<ReceiptItem>()
+    lines.sortedWith(compareBy<OcrLine> { it.cy }.thenBy { it.left }).forEach { line ->
+        if (line.text.count { it.isLetter() } < 6) return@forEach
+        val upper = line.text.uppercase()
+        if (listOf("TOTAL", "ROUNDING", "CHANGE", "PAYMENT", "DESCRIPTION").any { upper.contains(it) }) return@forEach
+        val row = wordsOnRow(line, words).filter { it !in used }
+        val money = row.filter { MONEY_REGEX.matches(it.text.replace(" ", "")) }
+        if (money.size < 2) return@forEach
+        used.addAll(money)
+
+        // 第二行文字（名字太长换行）
+        val next = lines.filter {
+            it.cy > line.cy + line.height * 0.6f && it.cy <= line.cy + line.height * 1.8f &&
+                kotlin.math.abs(it.left - line.left) <= line.height * 2f &&
+                it.text.count { c -> c.isLetter() } >= 3 &&
+                !it.text.uppercase().startsWith("FREE") &&
+                moneyCount(it) == 0
+        }.minByOrNull { it.cy }
+        val desc = if (next == null) line.text else "${line.text} ${next.text}"
+        if (isFilmText(desc)) return@forEach
+
+        val qty = row.firstOrNull { it.text.matches(Regex("""^\d{1,2}$""")) && it.cx < money.first().cx }
+            ?.text?.toInt()?.coerceAtLeast(1) ?: 1
+        items.add(ReceiptItem(desc.replace(Regex("""^\s*\d{1,2}\.\s*"""), "").trim(), qty))
+    }
+    return items
+}
+
+private val COLOR_WORDS = setOf(
+    "BLACK", "WHITE", "BLUE", "PURPLE", "SILVER", "PINK", "GREEN", "GREY", "GOLD", "ORANGE", "BROWN"
+)
+
+private fun phoneKey(text: String): String =
+    text.uppercase()
+        .replace("GRAY", "GREY")
+        .replace("S/PHONE", " ")
+        .replace("SMARTPHONE", " ")
+        .replace(Regex("""\bCS\b"""), " ")
+        .replace("VIVO", " ")
+        .replace(Regex("""\b[45]G\b"""), " ")
+        .filter { it.isLetterOrDigit() || it == '+' }
+
+private fun nameTokens(text: String): Set<String> =
+    text.uppercase()
+        .replace("GRAY", "GREY")
+        .split(Regex("""[^A-Z0-9.]+"""))
+        .map { it.trim('.') }
+        .filter { it.isNotEmpty() && it != "CS" && it != "VIVO" }
+        .toSet()
+
+// 认不准（没有或不止一个）就回 null，让人手动选
+private fun matchPhone(desc: String, phones: List<StoreStockItem>): StoreStockItem? {
+    val key = phoneKey(desc)
+    val hits = phones.filter {
+        val model = phoneKey(it.model)
+        val color = phoneKey(it.color)
+        model.isNotEmpty() && color.isNotEmpty() && key.contains(model) && key.contains(color)
+    }
+    val longest = hits.maxOfOrNull { phoneKey(it.model).length } ?: return null
+    return hits.filter { phoneKey(it.model).length == longest }.singleOrNull()
+}
+
+private fun matchAccessory(desc: String, accessories: List<StoreStockItem>): StoreStockItem? {
+    val tokens = nameTokens(desc)
+    val descColors = tokens.intersect(COLOR_WORDS)
+    val hits = accessories.filter {
+        val model = nameTokens(it.model)
+        val colors = nameTokens(it.color).intersect(COLOR_WORDS)
+        model.isNotEmpty() && tokens.containsAll(model) &&
+            (colors.isEmpty() || descColors.isEmpty() || colors.any { c -> c in descColors })
+    }
+    val most = hits.maxOfOrNull { nameTokens(it.model).size } ?: return null
+    return hits.filter { nameTokens(it.model).size == most }.singleOrNull()
+}
 
 private fun splitFilmAmount(amount: Int): List<Int> {
     if (amount in FILM_PRICES) return listOf(amount)
@@ -1646,7 +1750,7 @@ private fun parseReceipt(fullText: String, lines: List<OcrLine>, words: List<Ocr
         prices.addAll(found)
     }
     if (filmSeen && prices.isEmpty()) prices.add(0)
-    return ReceiptScan(invoice, date, prices)
+    return ReceiptScan(invoice, date, prices, parseItems(lines, words))
 }
 // PARSER-END
 
@@ -1673,7 +1777,7 @@ private fun scanReceiptImage(context: Context, uri: Uri, onResult: (ReceiptScan?
                             box.height().toFloat()
                         }
                         lines.add(
-                            OcrLine(line.text, box.left.toFloat(), box.exactCenterX(), box.exactCenterY(), h, slope)
+                            OcrLine(line.text, box.left.toFloat(), box.exactCenterX(), box.exactCenterY(), h, slope, box.right.toFloat())
                         )
                         line.elements.forEach wordLoop@{ el ->
                             val b = el.boundingBox ?: return@wordLoop
@@ -1703,7 +1807,17 @@ private fun receiptPhotoUri(context: Context): Uri {
     )
 }
 
-private fun saveScreenSale(
+// 确认画面里的一项货品。model 空 = 还没认出来
+private data class SaleLine(
+    val desc: String,
+    val qty: Int,
+    val isAcc: Boolean,
+    val model: String,
+    val color: String,
+    val include: Boolean = true
+)
+
+private fun saveReceiptSale(
     rawUrl: String,
     storeId: String,
     invoiceNo: String,
@@ -1711,18 +1825,31 @@ private fun saveScreenSale(
     prices: List<Int>,
     dtp: String,
     promoter: String,
+    items: List<SaleLine>,
     onResult: (Boolean, String) -> Unit
 ) {
     Thread {
         try {
             val payload = JSONObject().apply {
-                put("action", "screen_sale")
+                put("action", "receipt_sale")
                 put("storeId", storeId)
                 put("invoiceNo", invoiceNo)
                 put("date", date)
                 put("prices", JSONArray(prices))
                 put("dtp", dtp)
                 put("promoter", promoter)
+                val itemArr = JSONArray()
+                items.forEach {
+                    itemArr.put(
+                        JSONObject().apply {
+                            put("model", it.model)
+                            put("color", it.color)
+                            put("qty", it.qty)
+                            put("isAcc", it.isAcc)
+                        }
+                    )
+                }
+                put("items", itemArr)
             }
             val conn = (URL(rawUrl.trim().ifBlank { DEFAULT_SCRIPT_URL }).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -1740,7 +1867,7 @@ private fun saveScreenSale(
 
             val json = if (code in 200..299 && text.startsWith("{")) JSONObject(text) else null
             // 旧脚本也会回 ok=true，所以一定要看 saved 数量
-            val ok = json != null && json.optBoolean("ok", false) && json.optInt("saved", 0) == prices.size
+            val ok = json != null && json.optBoolean("ok", false) && json.optBoolean("saleSaved", false)
             val msg = when {
                 ok -> "已记录 $invoiceNo"
                 json == null -> "HTTP $code"
@@ -2793,48 +2920,6 @@ fun VivoLiquidGlassApp() {
     var returnQty by remember { mutableIntStateOf(1) }
     var showInstallmentReminder by remember { mutableStateOf(false) }
 
-    // ---------- 拍单记录贴膜 ----------
-    var showScanSource by remember { mutableStateOf(false) }
-    var showSaleDialog by remember { mutableStateOf(false) }
-    var isScanning by remember { mutableStateOf(false) }
-    var isSavingSale by remember { mutableStateOf(false) }
-    var saleInvoice by remember { mutableStateOf("") }
-    var saleDate by remember { mutableStateOf("") }
-    var saleDtp by remember { mutableStateOf("") }
-    var salePromoter by remember { mutableStateOf("") }
-    var pickingPromoter by remember { mutableStateOf(false) }
-    val salePrices = remember { mutableStateListOf<Int>() }
-    var expandedAccId by remember { mutableStateOf("") }
-    var showAccAddDialog by remember { mutableStateOf(false) }
-
-    fun handleReceipt(uri: Uri) {
-        isScanning = true
-        scanReceiptImage(context, uri) { scan, err ->
-            isScanning = false
-            if (scan == null) {
-                Toast.makeText(context, err ?: "识别失败", Toast.LENGTH_LONG).show()
-                return@scanReceiptImage
-            }
-            saleInvoice = scan.invoiceNo
-            saleDate = scan.date.ifBlank { LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }
-            saleDtp = ""
-            salePrices.clear()
-            salePrices.addAll(scan.prices)
-            // 名字跟着登录账号
-            salePromoter = prefs.getString("promoter_${googleEmail.lowercase(Locale.ROOT)}", "") ?: ""
-            pickingPromoter = salePromoter.isBlank()
-            showSaleDialog = true
-        }
-    }
-
-    val receiptCamera = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture()
-    ) { taken -> if (taken) handleReceipt(receiptPhotoUri(context)) }
-
-    val receiptPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? -> if (uri != null) handleReceipt(uri) }
-
     var sheetUrl by remember {
         mutableStateOf(prefs.getString("sheet_url", DEFAULT_SCRIPT_URL)?.ifBlank { DEFAULT_SCRIPT_URL } ?: DEFAULT_SCRIPT_URL)
     }
@@ -2862,6 +2947,73 @@ fun VivoLiquidGlassApp() {
     var localMutationUntilMs by remember { mutableLongStateOf(0L) }
     var isPushingToSheet by remember { mutableStateOf(false) }
     val deletedItemKeys = remember { mutableStateMapOf<String, Long>() }
+
+    // ---------- 拍单记录贴膜 ----------
+    var showScanSource by remember { mutableStateOf(false) }
+    var showSaleDialog by remember { mutableStateOf(false) }
+    var isScanning by remember { mutableStateOf(false) }
+    var isSavingSale by remember { mutableStateOf(false) }
+    var saleInvoice by remember { mutableStateOf("") }
+    var saleDate by remember { mutableStateOf("") }
+    var saleDtp by remember { mutableStateOf("") }
+    var salePromoter by remember { mutableStateOf("") }
+    var pickingPromoter by remember { mutableStateOf(false) }
+    val salePrices = remember { mutableStateListOf<Int>() }
+    val saleLines = remember { mutableStateListOf<SaleLine>() }
+    var pickingLine by remember { mutableIntStateOf(-1) }
+    var pickSearch by remember { mutableStateOf("") }
+
+    fun aliasKey(desc: String) = "alias_${desc.uppercase(Locale.ROOT).filter { it.isLetterOrDigit() }}"
+
+    fun toSaleLine(item: ReceiptItem): SaleLine {
+        // 以前手动选过的，优先用
+        val saved = prefs.getString(aliasKey(item.desc), null)?.split("|")
+        if (saved != null && saved.size == 3) {
+            return SaleLine(item.desc, item.qty, saved[0] == "A", saved[1], saved[2])
+        }
+        val phone = matchPhone(item.desc, phoneStocks)
+        if (phone != null) return SaleLine(item.desc, item.qty, false, phone.model, phone.color)
+        val acc = matchAccessory(item.desc, accessoryStocks)
+        return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
+    }
+
+    fun findFilmStock(): StoreStockItem? = accessoryStocks.firstOrNull {
+        val key = it.model.uppercase(Locale.ROOT).filter { c -> c.isLetterOrDigit() }
+        key.contains("ROCKSPACE") && key.contains("HD")
+    }
+    var expandedAccId by remember { mutableStateOf("") }
+    var showAccAddDialog by remember { mutableStateOf(false) }
+
+    fun handleReceipt(uri: Uri) {
+        isScanning = true
+        scanReceiptImage(context, uri) { scan, err ->
+            isScanning = false
+            if (scan == null) {
+                Toast.makeText(context, err ?: "识别失败", Toast.LENGTH_LONG).show()
+                return@scanReceiptImage
+            }
+            saleInvoice = scan.invoiceNo
+            saleDate = scan.date.ifBlank { LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }
+            saleDtp = ""
+            salePrices.clear()
+            salePrices.addAll(scan.prices)
+            saleLines.clear()
+            saleLines.addAll(scan.items.map { toSaleLine(it) })
+            // 名字跟着登录账号
+            salePromoter = prefs.getString("promoter_${googleEmail.lowercase(Locale.ROOT)}", "") ?: ""
+            pickingPromoter = salePromoter.isBlank()
+            showSaleDialog = true
+        }
+    }
+
+    val receiptCamera = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { taken -> if (taken) handleReceipt(receiptPhotoUri(context)) }
+
+    val receiptPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? -> if (uri != null) handleReceipt(uri) }
+
 
     var activeStaff by remember { mutableIntStateOf(0) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
@@ -4062,7 +4214,7 @@ fun VivoLiquidGlassApp() {
                                     if (currentStore.id == "vivo_tws") {
                                         item(key = "scan_receipt") {
                                             GlassActionButton(
-                                                text = if (isScanning) "识别中..." else "📷 拍单记录贴膜",
+                                                text = if (isScanning) "识别中..." else "📷 拍单扣库存",
                                                 palette = palette,
                                                 glassOpacity = glassOpacity,
                                                 fontScale = fontScale,
@@ -5096,7 +5248,7 @@ fun VivoLiquidGlassApp() {
                 // 选择拍照 / 相册
                 if (showScanSource) {
                     FrostedGlassModal(
-                        title = "拍单记录贴膜",
+                        title = "拍单记录销售",
                         palette = palette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
@@ -5130,7 +5282,7 @@ fun VivoLiquidGlassApp() {
                 // 确认后才写进表格
                 if (showSaleDialog) {
                     FrostedGlassModal(
-                        title = "确认贴膜记录",
+                        title = "确认销售记录",
                         palette = palette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
@@ -5148,7 +5300,9 @@ fun VivoLiquidGlassApp() {
                             val problem = when {
                                 !Regex("""^[A-Z]{1,4}-\d{4}-\d{4}$""").matches(invoice) -> "Invoice No 格式不对，例如 TLCS-2612-0070"
                                 !dateOk -> "日期格式要 dd/MM/yyyy"
-                                salePrices.isEmpty() -> "这张单还没有膜，请按“+ 加一片膜”"
+                                salePrices.isEmpty() && saleLines.none { it.include } -> "没有要记录的货品"
+                                saleLines.any { it.include && it.model.isBlank() } -> "有货品还没选，请选择或取消"
+                                salePrices.isNotEmpty() && findFilmStock() == null -> "配件库存里找不到 Rock Space 贴膜"
                                 salePrices.any { it !in FILM_PRICES } -> "请选价钱"
                                 salePromoter.isBlank() -> "请选你的名字"
                                 else -> null
@@ -5160,17 +5314,28 @@ fun VivoLiquidGlassApp() {
                                 prefs.edit()
                                     .putString("promoter_${googleEmail.lowercase(Locale.ROOT)}", salePromoter)
                                     .apply()
-                                saveScreenSale(
+                                saveReceiptSale(
                                     rawUrl = effectiveSyncUrl(),
                                     storeId = currentStore.id,
                                     invoiceNo = invoice,
                                     date = saleDate.trim(),
                                     prices = salePrices.toList(),
                                     dtp = saleDtp.trim(),
-                                    promoter = salePromoter
+                                    promoter = salePromoter,
+                                    items = saleLines.filter { it.include } +
+                                        listOfNotNull(
+                                            findFilmStock()?.takeIf { salePrices.isNotEmpty() }?.let {
+                                                SaleLine("film", salePrices.size, true, it.model, it.color)
+                                            }
+                                        )
                                 ) { ok, msg ->
                                     isSavingSale = false
-                                    if (ok) showSaleDialog = false
+                                    if (ok) {
+                                        showSaleDialog = false
+                                        // 卖了手机，照旧弹分期提醒
+                                        if (saleLines.any { it.include && !it.isAcc }) showInstallmentReminder = true
+                                        pullFromSheetNow(showToast = false, forceBypassGrace = true)
+                                    }
                                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                 }
                             }
@@ -5182,6 +5347,55 @@ fun VivoLiquidGlassApp() {
                         LiquidInput(saleInvoice, { saleInvoice = it }, "TLCS-0000-0000", palette, fontScale)
                         Text("Date", fontSize = (12 * fontScale).sp, color = palette.muted)
                         LiquidInput(saleDate, { saleDate = it }, "dd/MM/yyyy", palette, fontScale)
+
+                        Text("扣库存", fontSize = (13 * fontScale).sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                        saleLines.forEachIndexed { i, line ->
+                            val stock = (if (line.isAcc) accessoryStocks else phoneStocks)
+                                .firstOrNull { it.model == line.model && it.color == line.color }
+                            Text(text = line.desc, fontSize = (11.5 * fontScale).sp, color = palette.muted)
+                            Text(
+                                text = when {
+                                    !line.include -> "不扣"
+                                    line.model.isBlank() -> "认不出，请选择"
+                                    else -> "${line.model} · ${line.color}  −${line.qty}（现有 ${stock?.stock ?: "?"}）"
+                                },
+                                fontSize = (13 * fontScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (line.include && line.model.isBlank()) Color(0xFFF59E0B) else palette.text
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                GlassActionButton(
+                                    text = "选货品",
+                                    palette = palette,
+                                    glassOpacity = glassOpacity,
+                                    fontScale = fontScale,
+                                    sheenStrength = dropletStrength,
+                                    compact = true,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    pickSearch = ""
+                                    pickingLine = i
+                                }
+                                GlassActionButton(
+                                    text = if (line.include) "不扣" else "要扣",
+                                    palette = palette,
+                                    glassOpacity = glassOpacity,
+                                    fontScale = fontScale,
+                                    sheenStrength = dropletStrength,
+                                    compact = true,
+                                    modifier = Modifier.weight(1f)
+                                ) { if (i < saleLines.size) saleLines[i] = saleLines[i].copy(include = !saleLines[i].include) }
+                            }
+                        }
+                        val film = findFilmStock()
+                        if (salePrices.isNotEmpty()) {
+                            Text(
+                                text = if (film == null) "配件库存里找不到贴膜" else "贴膜  −${salePrices.size}（现有 ${film.stock}）",
+                                fontSize = (13 * fontScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.text
+                            )
+                        }
 
                         if (salePrices.isEmpty()) {
                             Text(
@@ -5266,6 +5480,47 @@ fun VivoLiquidGlassApp() {
                                 compact = true
                             ) { pickingPromoter = true }
                         }
+                    }
+                }
+
+                // 手动选货品（会记住，下次自动对上）
+                if (showSaleDialog && pickingLine in saleLines.indices) {
+                    FrostedGlassModal(
+                        title = "选货品",
+                        palette = palette,
+                        glassOpacity = 0f,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = ui.clearLabel,
+                        onDismiss = { pickingLine = -1 }
+                    ) {
+                        Text(saleLines[pickingLine].desc, fontSize = (12 * fontScale).sp, color = palette.muted)
+                        LiquidInput(pickSearch, { pickSearch = it }, ui.searchPlaceholder, palette, fontScale)
+                        val all = phoneStocks.map { it to false } + accessoryStocks.map { it to true }
+                        val words = pickSearch.trim().split(" ").filter { it.isNotBlank() }
+                        all.filter { (st, _) -> words.all { w -> "${st.model} ${st.color}".contains(w, true) } }
+                            .take(30)
+                            .forEach { (st, isAcc) ->
+                                GlassActionButton(
+                                    text = "${st.model} · ${st.color} (${st.stock})",
+                                    palette = palette,
+                                    glassOpacity = glassOpacity,
+                                    fontScale = fontScale,
+                                    sheenStrength = dropletStrength,
+                                    compact = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    val i = pickingLine
+                                    if (i in saleLines.indices) {
+                                        val line = saleLines[i]
+                                        saleLines[i] = line.copy(isAcc = isAcc, model = st.model, color = st.color, include = true)
+                                        prefs.edit()
+                                            .putString(aliasKey(line.desc), "${if (isAcc) "A" else "P"}|${st.model}|${st.color}")
+                                            .apply()
+                                    }
+                                    pickingLine = -1
+                                }
+                            }
                     }
                 }
 
