@@ -1,6 +1,6 @@
 {
-  "versionCode": 48,
-  "versionName": "v1.16.6",
+  "versionCode": 49,
+  "versionName": "v1.17.0",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": " - 新增 V80 FE 分期银行折扣 RM100 (12/12/26 - 28/2/27)"
+  "notes": "  - 新增拍单记录贴膜 (SCREENPCT)- 店长可一键复制本周排班 - 配件页改为简洁列表"
 }
