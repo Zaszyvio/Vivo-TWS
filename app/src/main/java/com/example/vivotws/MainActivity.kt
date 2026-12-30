@@ -2100,8 +2100,10 @@ private fun FrostedGlassModal(
     onConfirm: (() -> Unit)? = null,
     dismissText: String? = null,
     onDismissAction: (() -> Unit)? = null,
+    solid: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val solidColor = if (palette.isDark) Color(0xFF1C1C1E) else Color.White
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -2122,6 +2124,9 @@ private fun FrostedGlassModal(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 580.dp)
+                    .then(
+                        if (solid) Modifier.background(solidColor, RoundedCornerShape(24.dp)) else Modifier
+                    )
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -2962,6 +2967,7 @@ fun VivoLiquidGlassApp() {
     val saleLines = remember { mutableStateListOf<SaleLine>() }
     var pickingLine by remember { mutableIntStateOf(-1) }
     var pickSearch by remember { mutableStateOf("") }
+    var saleError by remember { mutableStateOf("") }
 
     fun aliasKey(desc: String) = "alias_${desc.uppercase(Locale.ROOT).filter { it.isLetterOrDigit() }}"
 
@@ -2995,6 +3001,7 @@ fun VivoLiquidGlassApp() {
             saleInvoice = scan.invoiceNo
             saleDate = scan.date.ifBlank { LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }
             saleDtp = ""
+            saleError = ""
             salePrices.clear()
             salePrices.addAll(scan.prices)
             saleLines.clear()
@@ -5249,6 +5256,7 @@ fun VivoLiquidGlassApp() {
                 if (showScanSource) {
                     FrostedGlassModal(
                         title = "拍单记录销售",
+                        solid = true,
                         palette = palette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
@@ -5283,6 +5291,7 @@ fun VivoLiquidGlassApp() {
                 if (showSaleDialog) {
                     FrostedGlassModal(
                         title = "确认销售记录",
+                        solid = true,
                         palette = palette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
@@ -5311,6 +5320,7 @@ fun VivoLiquidGlassApp() {
                                 Toast.makeText(context, problem, Toast.LENGTH_SHORT).show()
                             } else if (!isSavingSale) {
                                 isSavingSale = true
+                                saleError = ""
                                 prefs.edit()
                                     .putString("promoter_${googleEmail.lowercase(Locale.ROOT)}", salePromoter)
                                     .apply()
@@ -5336,13 +5346,22 @@ fun VivoLiquidGlassApp() {
                                         if (saleLines.any { it.include && !it.isAcc }) showInstallmentReminder = true
                                         pullFromSheetNow(showToast = false, forceBypassGrace = true)
                                     }
+                                    saleError = if (ok) "" else msg
                                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                 }
                             }
                         },
-                        dismissText = ui.clearLabel,
+                        dismissText = "取消",
                         onDismissAction = { if (!isSavingSale) showSaleDialog = false }
                     ) {
+                        if (saleError.isNotBlank()) {
+                            Text(
+                                text = "没有保存：$saleError",
+                                fontSize = (14 * fontScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFEF4444)
+                            )
+                        }
                         Text("Invoice No", fontSize = (12 * fontScale).sp, color = palette.muted)
                         LiquidInput(saleInvoice, { saleInvoice = it }, "TLCS-0000-0000", palette, fontScale)
                         Text("Date", fontSize = (12 * fontScale).sp, color = palette.muted)
@@ -5352,17 +5371,35 @@ fun VivoLiquidGlassApp() {
                         saleLines.forEachIndexed { i, line ->
                             val stock = (if (line.isAcc) accessoryStocks else phoneStocks)
                                 .firstOrNull { it.model == line.model && it.color == line.color }
-                            Text(text = line.desc, fontSize = (11.5 * fontScale).sp, color = palette.muted)
-                            Text(
-                                text = when {
-                                    !line.include -> "不扣"
-                                    line.model.isBlank() -> "认不出，请选择"
-                                    else -> "${line.model} · ${line.color}  −${line.qty}（现有 ${stock?.stock ?: "?"}）"
-                                },
-                                fontSize = (13 * fontScale).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (line.include && line.model.isBlank()) Color(0xFFF59E0B) else palette.text
-                            )
+                            val unknown = line.include && line.model.isBlank()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.accent.copy(alpha = 0.18f))
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = when {
+                                        !line.include -> "不扣"
+                                        unknown -> "认不出，请选货品"
+                                        else -> line.model
+                                    },
+                                    fontSize = (20 * fontScale).sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (unknown) Color(0xFFF59E0B) else palette.text
+                                )
+                                if (line.include && !unknown) {
+                                    Text(
+                                        text = "${line.color}  ·  −${line.qty}（现有 ${stock?.stock ?: "?"}）",
+                                        fontSize = (16 * fontScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.text
+                                    )
+                                }
+                                Text(text = "单上：${line.desc}", fontSize = (12 * fontScale).sp, color = palette.muted)
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 GlassActionButton(
                                     text = "选货品",
@@ -5487,11 +5524,12 @@ fun VivoLiquidGlassApp() {
                 if (showSaleDialog && pickingLine in saleLines.indices) {
                     FrostedGlassModal(
                         title = "选货品",
+                        solid = true,
                         palette = palette,
                         glassOpacity = 0f,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
-                        confirmText = ui.clearLabel,
+                        confirmText = "返回",
                         onDismiss = { pickingLine = -1 }
                     ) {
                         Text(saleLines[pickingLine].desc, fontSize = (12 * fontScale).sp, color = palette.muted)
@@ -5528,6 +5566,7 @@ fun VivoLiquidGlassApp() {
                 if (showInstallmentReminder) {
                     FrostedGlassModal(
                         title = ui.installmentTitle,
+                        solid = true,
                         palette = palette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
