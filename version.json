@@ -1,6 +1,6 @@
 {
-  "versionCode": 50,
-  "versionName": "v1.18.0",
+  "versionCode": 51,
+  "versionName": "v1.18.1",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "  - 拍单自动扣手机、配件与贴膜库存"
+  "notes": "   - 拍单认手机更稳，弹窗改清楚，可手动加货品"
 }
