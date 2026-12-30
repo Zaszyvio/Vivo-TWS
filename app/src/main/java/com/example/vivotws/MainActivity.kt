@@ -1651,6 +1651,13 @@ private fun parseItems(lines: List<OcrLine>, words: List<OcrWord>): List<Receipt
             ?.text?.toInt()?.coerceAtLeast(1) ?: 1
         items.add(ReceiptItem(desc.replace(Regex("""^\s*\d{1,2}\.\s*"""), "").trim(), qty))
     }
+    // 金额没读到（照片歪、被切掉）时，只要有 S/PHONE 字样也列出来
+    lines.sortedBy { it.cy }.forEach { line ->
+        val key = line.text.uppercase().filter { it.isLetterOrDigit() }
+        if (!key.contains("SPHONE") && !key.contains("SMARTPHONE")) return@forEach
+        val text = line.text.replace(Regex("""^\s*\d{1,2}\.\s*"""), "").trim()
+        if (items.none { it.desc.contains(text) }) items.add(ReceiptItem(text, 1))
+    }
     return items
 }
 
@@ -5362,6 +5369,14 @@ fun VivoLiquidGlassApp() {
                                 color = Color(0xFFEF4444)
                             )
                         }
+                        if (saleInvoice.isBlank()) {
+                            Text(
+                                text = "照片没读清楚，建议按“取消”再拍一次（拍正、整张单入镜）",
+                                fontSize = (13.5 * fontScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFF59E0B)
+                            )
+                        }
                         Text("Invoice No", fontSize = (12 * fontScale).sp, color = palette.muted)
                         LiquidInput(saleInvoice, { saleInvoice = it }, "TLCS-0000-0000", palette, fontScale)
                         Text("Date", fontSize = (12 * fontScale).sp, color = palette.muted)
@@ -5423,6 +5438,19 @@ fun VivoLiquidGlassApp() {
                                     modifier = Modifier.weight(1f)
                                 ) { if (i < saleLines.size) saleLines[i] = saleLines[i].copy(include = !saleLines[i].include) }
                             }
+                        }
+                        GlassActionButton(
+                            text = "+ 加手机 / 配件",
+                            palette = palette,
+                            glassOpacity = glassOpacity,
+                            fontScale = fontScale,
+                            sheenStrength = dropletStrength,
+                            compact = true,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            pickSearch = ""
+                            saleLines.add(SaleLine("手动添加", 1, false, "", "", include = false))
+                            pickingLine = saleLines.lastIndex
                         }
                         val film = findFilmStock()
                         if (salePrices.isNotEmpty()) {
@@ -5552,9 +5580,11 @@ fun VivoLiquidGlassApp() {
                                     if (i in saleLines.indices) {
                                         val line = saleLines[i]
                                         saleLines[i] = line.copy(isAcc = isAcc, model = st.model, color = st.color, include = true)
-                                        prefs.edit()
-                                            .putString(aliasKey(line.desc), "${if (isAcc) "A" else "P"}|${st.model}|${st.color}")
-                                            .apply()
+                                        if (line.desc != "手动添加") {
+                                            prefs.edit()
+                                                .putString(aliasKey(line.desc), "${if (isAcc) "A" else "P"}|${st.model}|${st.color}")
+                                                .apply()
+                                        }
                                     }
                                     pickingLine = -1
                                 }
