@@ -1655,12 +1655,14 @@ private fun parseItems(lines: List<OcrLine>, words: List<OcrWord>): List<Receipt
         items.add(ReceiptItem(desc.replace(Regex("""^\s*\d{1,2}\.\s*"""), "").trim(), qty))
     }
     // 金额没读到（照片歪、被切掉）时，只要有 S/PHONE 字样也列出来
-    lines.sortedBy { it.cy }.forEach { line ->
-        val key = line.text.uppercase().filter { it.isLetterOrDigit() }
-        if (!key.contains("SPHONE") && !key.contains("SMARTPHONE")) return@forEach
-        val text = line.text.replace(Regex("""^\s*\d{1,2}\.\s*"""), "").trim()
-        if (items.none { it.desc.contains(text) }) items.add(ReceiptItem(text, 1))
-    }
+    val phoneLine = Regex("""PH[O0]NE|V[I1L]V[O0].*\(?\d{1,2}\s*\+\s*\d{3}""")
+lines.sortedBy { it.cy }.forEach { line ->
+    val upper = line.text.uppercase()
+    if (!phoneLine.containsMatchIn(upper)) return@forEach
+    if (upper.contains("EARPHONE") || upper.contains("HEADPHONE")) return@forEach
+    val text = line.text.replace(Regex("""^\s*\d{1,2}\.\s*"""), "").trim()
+    if (items.none { it.desc.contains(text) }) items.add(ReceiptItem(text, 1))
+}
     return items
 }
 
@@ -2991,8 +2993,12 @@ fun VivoLiquidGlassApp() {
         }
         val phone = matchPhone(item.desc, phoneStocks)
         if (phone != null) return SaleLine(item.desc, item.qty, false, phone.model, phone.color)
-        val acc = matchAccessory(item.desc, accessoryStocks)
-        return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
+        val upper = item.desc.uppercase()
+if (upper.contains("S/PHONE") || upper.contains("SMARTPHONE")) {
+    return SaleLine(item.desc, item.qty, false, "", "")
+}
+val acc = matchAccessory(item.desc, accessoryStocks)
+return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
     }
 
     fun findFilmStock(): StoreStockItem? = accessoryStocks.firstOrNull {
