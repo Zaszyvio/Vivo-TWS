@@ -1,6 +1,6 @@
 {
-  "versionCode": 51,
-  "versionName": "v1.18.1",
+  "versionCode": 53,
+  "versionName": "v1.19.0",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "   - 拍单认手机更稳，弹窗改清楚，可手动加货品"
+  "notes": "  - 新增每日页：开店盘点、9:30 提醒、开关店现金 - 盘点和现金自动上传表格，店长随时可看最近 14 天"
 }
