@@ -157,6 +157,12 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import kotlinx.coroutines.delay
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.State
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Path
@@ -189,8 +195,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 61
-private const val LOCAL_VERSION_NAME = "v2.2.0"
+private const val LOCAL_VERSION_CODE = 62
+private const val LOCAL_VERSION_NAME = "v2.3.0"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -254,6 +260,11 @@ private val CREDIT_CARD_PROMOS = listOf(
 )
 
 private const val HISTORICAL_CHANGELOG = """
+- v2.3.0:
+  - 高光和折射跟着手机倾斜移动
+  - 手指按到哪，光晕亮到哪
+  - 边缘高光和折射更明显，流动的光更柔和
+
 - v2.2.0:
   - 设置里可直接调玻璃：清透 / 标准 / 厚实，模糊、透明度、光效
   - 浅色 / 深色玻璃现在看得出分别，也可以自动
@@ -971,15 +982,147 @@ private data class FrostInfo(
 
 private val LocalFrost = compositionLocalOf<FrostInfo?> { null }
 
+private val LocalTilt = compositionLocalOf<State<Offset>> { mutableStateOf(Offset.Zero) }
+
+/** 手机倾斜方向，-1..1。不需要权限；拿着不动时会慢慢回到中间 */
+@Composable
+private fun rememberTilt(): State<Offset> {
+    val context = LocalContext.current
+    val tilt = remember { mutableStateOf(Offset.Zero) }
+    DisposableEffect(context) {
+        val manager = context.getSystemService(Context.SENSOR_SERVICE) as? android.hardware.SensorManager
+        val sensor = manager?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+        val listener = object : android.hardware.SensorEventListener {
+            private var started = false
+            private var baseX = 0f
+            private var baseY = 0f
+            override fun onSensorChanged(event: android.hardware.SensorEvent) {
+                val x = event.values[0]
+                val y = event.values[1]
+                if (!started) {
+                    started = true
+                    baseX = x
+                    baseY = y
+                }
+                baseX += (x - baseX) * 0.01f
+                baseY += (y - baseY) * 0.01f
+                val targetX = (-(x - baseX) / 3f).coerceIn(-1f, 1f)
+                val targetY = ((y - baseY) / 3f).coerceIn(-1f, 1f)
+                val old = tilt.value
+                val next = Offset(old.x + (targetX - old.x) * 0.15f, old.y + (targetY - old.y) * 0.15f)
+                // 变化很小就不重画，省电
+                if (abs(next.x - old.x) > 0.004f || abs(next.y - old.y) > 0.004f) tilt.value = next
+            }
+
+            override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
+        }
+        if (sensor != null) {
+            manager.registerListener(listener, sensor, android.hardware.SensorManager.SENSOR_DELAY_UI)
+        }
+        onDispose { manager?.unregisterListener(listener) }
+    }
+    return tilt
+}
+
+/** 手指按到哪，光晕亮到哪。只观察触摸，不抢点击和滑动 */
+private fun Modifier.touchGlow(): Modifier = composed {
+    var touch by remember { mutableStateOf(Offset.Zero) }
+    var pressed by remember { mutableStateOf(false) }
+    val glow = animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = tween(durationMillis = if (pressed) 120 else 550, easing = FastOutSlowInEasing),
+        label = "touchGlow"
+    )
+    this
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                touch = down.position
+                pressed = true
+                try {
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        event.changes.firstOrNull()?.let { touch = it.position }
+                    } while (event.changes.any { it.pressed })
+                } finally {
+                    pressed = false
+                }
+            }
+        }
+        .drawWithContent {
+            drawContent()
+            val g = glow.value
+            if (g > 0.01f) {
+                val radius = (size.maxDimension * 0.25f).coerceIn(60.dp.toPx(), 140.dp.toPx()) * (0.6f + 0.4f * g)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.42f * g), Color(0xFF9AD7FF).copy(alpha = 0.16f * g), Color.Transparent),
+                        center = touch,
+                        radius = radius
+                    ),
+                    radius = radius,
+                    center = touch
+                )
+            }
+        }
+}
+
+/** 玻璃边缘的高光，方向跟着手机倾斜转，带一点点彩色折射 */
+private fun Modifier.liquidEdge(cornerDp: Int, shine: Float): Modifier = composed {
+    val tilt = LocalTilt.current
+    drawWithContent {
+        drawContent()
+        val fx = shine.coerceIn(0.3f, 1.5f)
+        val t = tilt.value
+        val width = 1.6.dp.toPx()
+        val radius = (cornerDp.dp.toPx().coerceAtMost(size.minDimension / 2f) - width / 2f).coerceAtLeast(0f)
+        val from = Offset(size.width * (0.15f + 0.55f * t.x), size.height * (0.0f + 0.55f * t.y))
+        val to = Offset(size.width - from.x, size.height - from.y)
+        fun edge(brush: Brush, shift: Float, stroke: Float) {
+            drawRoundRect(
+                brush = brush,
+                topLeft = Offset(width / 2f + shift, width / 2f + shift),
+                size = Size(size.width - width, size.height - width),
+                cornerRadius = CornerRadius(radius, radius),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+            )
+        }
+        // 彩色散射：一边偏蓝，一边偏粉
+        edge(
+            Brush.linearGradient(
+                colors = listOf(Color(0xFF6FD3FF).copy(alpha = (0.40f * fx).coerceAtMost(0.6f)), Color.Transparent, Color(0xFFFF9AD5).copy(alpha = (0.34f * fx).coerceAtMost(0.5f))),
+                start = from,
+                end = to
+            ),
+            1.2.dp.toPx(),
+            width * 1.6f
+        )
+        edge(
+            Brush.linearGradient(
+                0.00f to Color.White.copy(alpha = (0.55f + 0.45f * fx).coerceAtMost(1f)),
+                0.28f to Color.White.copy(alpha = 0.18f),
+                0.52f to Color.White.copy(alpha = 0.05f),
+                0.76f to Color.White.copy(alpha = 0.18f),
+                1.00f to Color.White.copy(alpha = (0.45f + 0.45f * fx).coerceAtMost(0.98f)),
+                start = from,
+                end = to
+            ),
+            0f,
+            width
+        )
+    }
+}
+
 /** 液态玻璃：中间按设置磨砂（可以完全清透），边缘放大折射，加一道流动反光。要放在 clip 之后 */
 private fun Modifier.liquidFrost(cornerDp: Int): Modifier = composed {
     val frost = LocalFrost.current ?: return@composed this
     var position by remember { mutableStateOf(Offset.Zero) }
+    val tilt = LocalTilt.current
     val transition = rememberInfiniteTransition(label = "sheen")
     val sweep = transition.animateFloat(
-        initialValue = -1f,
-        targetValue = 3f,
-        animationSpec = infiniteRepeatable(tween(6500, easing = LinearEasing), RepeatMode.Restart),
+        initialValue = 0f,
+        targetValue = (2.0 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
         label = "sheenSweep"
     )
     val vivid = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.6f) }) }
@@ -988,12 +1131,13 @@ private fun Modifier.liquidFrost(cornerDp: Int): Modifier = composed {
         .drawBehind {
             val cx = size.width / 2f
             val cy = size.height / 2f
-            fun photo(image: ImageBitmap, lens: Float) {
+            val lean = tilt.value
+            fun photo(image: ImageBitmap, lens: Float, shift: Offset = Offset.Zero) {
                 drawImage(
                     image = image,
                     dstOffset = IntOffset(
-                        (cx + (frost.left - position.x - cx) * lens).roundToInt(),
-                        (cy + (frost.top - position.y - cy) * lens).roundToInt()
+                        (cx + (frost.left - position.x - cx) * lens + shift.x).roundToInt(),
+                        (cy + (frost.top - position.y - cy) * lens + shift.y).roundToInt()
                     ),
                     dstSize = IntSize((frost.width * lens).roundToInt(), (frost.height * lens).roundToInt()),
                     colorFilter = vivid
@@ -1003,7 +1147,7 @@ private fun Modifier.liquidFrost(cornerDp: Int): Modifier = composed {
             if (!clear) photo(frost.blurred, 1f + 0.05f * frost.shine)
 
             // 边缘一圈放大得更多，像 iOS 玻璃边缘把后面的画面弯进来
-            val edge = 10.dp.toPx()
+            val edge = 14.dp.toPx()
             if (size.minDimension > edge * 3f) {
                 val radius = cornerDp.dp.toPx().coerceAtMost(size.minDimension / 2f)
                 val inner = (radius - edge).coerceAtLeast(0f)
@@ -1013,17 +1157,26 @@ private fun Modifier.liquidFrost(cornerDp: Int): Modifier = composed {
                     addRoundRect(RoundRect(edge, edge, size.width - edge, size.height - edge, CornerRadius(inner, inner)))
                 }
                 clipPath(ring) {
-                    photo(if (clear) frost.sharp else frost.blurred, 1f + 0.22f * frost.shine)
+                    photo(
+                        if (clear) frost.sharp else frost.blurred,
+                        1f + 0.30f * frost.shine,
+                        Offset(lean.x, lean.y) * (16.dp.toPx() * frost.shine)
+                    )
                 }
             }
 
             if (frost.shine > 0.35f) {
-                val x = size.width * sweep.value
+                // 柔光团：跟着倾斜走，静止时也慢慢漂
+                val glowCenter = Offset(
+                    size.width * (0.5f + 0.55f * lean.x + 0.25f * kotlin.math.sin(sweep.value)),
+                    size.height * (0.12f + 0.45f * lean.y + 0.10f * kotlin.math.cos(sweep.value))
+                )
+                val glowRadius = size.width * 0.65f
                 drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(Color.Transparent, Color.White.copy(alpha = (0.15f * frost.shine).coerceAtMost(0.24f)), Color.Transparent),
-                        start = Offset(x, 0f),
-                        end = Offset(x + size.width * 0.45f, size.width * 0.20f)
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = (0.17f * frost.shine).coerceAtMost(0.26f)), Color.Transparent),
+                        center = glowCenter,
+                        radius = glowRadius
                     )
                 )
             }
@@ -2485,13 +2638,6 @@ private fun CleanGlassSurface(
     )
 
     val shine = palette.shine.coerceIn(0.3f, 1.5f)
-    val liquidRim = Brush.linearGradient(
-        0.00f to Color.White.copy(alpha = (0.45f + 0.50f * shine).coerceAtMost(1f)),
-        0.30f to Color.White.copy(alpha = 0.22f),
-        0.55f to Color.White.copy(alpha = 0.06f),
-        0.82f to Color(0xFF9AD7FF).copy(alpha = (0.45f * shine).coerceAtMost(0.75f)),
-        1.00f to Color.White.copy(alpha = (0.40f + 0.45f * shine).coerceAtMost(0.95f))
-    )
 
     val cardFill = if (palette.onPhoto) {
         if (palette.isDark) {
@@ -2510,7 +2656,8 @@ private fun CleanGlassSurface(
             .background(cardFill)
             .background(sheen)
             .then(if (palette.onPhoto) Modifier.border(3.dp, Color.White.copy(alpha = 0.12f * shine), shape) else Modifier)
-            .border(1.2.dp, if (palette.onPhoto) liquidRim else rim, shape)
+            .liquidEdge(cornerRadiusDp, palette.shine)
+            .touchGlow()
             .padding(contentPaddingDp.dp)
     ) {
         content()
@@ -3337,6 +3484,8 @@ private fun GlassActionButton(
             .clip(RoundedCornerShape(percent = 50))
             .background(bgColor)
             .border(0.75.dp, borderColor, RoundedCornerShape(percent = 50))
+            .then(if (palette.onPhoto) Modifier.liquidEdge(20, sheenStrength) else Modifier)
+            .touchGlow()
             .tapPressFeedback(onClick = onClick)
             .padding(horizontal = if (compact) 8.dp else 12.dp),
         contentAlignment = Alignment.Center
@@ -5933,7 +6082,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     )
                }
 
-                CompositionLocalProvider(LocalFrost provides frostInfo) {
+                CompositionLocalProvider(LocalFrost provides frostInfo, LocalTilt provides rememberTilt()) {
                 if (customBgBitmap == null) {
                     LiquidAuroraBackground(isDark = shinyPalette.isDark, modifier = Modifier.fillMaxSize())
                }
