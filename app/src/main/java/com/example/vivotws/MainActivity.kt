@@ -157,6 +157,14 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -181,8 +189,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 60
-private const val LOCAL_VERSION_NAME = "v2.1.2"
+private const val LOCAL_VERSION_CODE = 61
+private const val LOCAL_VERSION_NAME = "v2.2.0"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -246,6 +254,11 @@ private val CREDIT_CARD_PROMOS = listOf(
 )
 
 private const val HISTORICAL_CHANGELOG = """
+- v2.2.0:
+  - 设置里可直接调玻璃：清透 / 标准 / 厚实，模糊、透明度、光效
+  - 浅色 / 深色玻璃现在看得出分别，也可以自动
+  - 玻璃边缘折射更接近 iOS；壁纸调整收进折叠栏
+
 - v2.1.2:
   - iOS 风格磨砂液态玻璃：模糊照片、折射、高光、流光
   - 去掉文字阴影；照片不再压暗；按照片明暗自动用深字或白字
@@ -846,7 +859,8 @@ private data class LiquidPalette(
     val accent: Color,
     val accentSoft: Color,
     val inputBg: Color,
-    val onPhoto: Boolean = false
+    val onPhoto: Boolean = false,
+    val shine: Float = 1f
 )
 
 private fun getLiquidPalette(isDark: Boolean): LiquidPalette = if (isDark) {
@@ -892,8 +906,8 @@ private fun importCustomBackgroundToAppStorage(context: Context, sourceUri: Uri)
 }
 
 /** 把背景照片缩小后做模糊，玻璃卡片里画它，就是 iOS 那种磨砂效果（所有安卓版本都能用） */
-private fun makeFrostBitmap(src: Bitmap): Bitmap {
-    val w = 90
+private fun makeFrostBitmap(src: Bitmap, strength: Float): Bitmap {
+    val w = (420f - 330f * strength.coerceIn(0f, 1f)).roundToInt()
     val h = (src.height * (w.toFloat() / src.width)).roundToInt().coerceAtLeast(1)
     val small = Bitmap.createScaledBitmap(src, w, h, true)
     var pixels = IntArray(w * h)
@@ -923,7 +937,8 @@ private fun makeFrostBitmap(src: Bitmap): Bitmap {
         }
     }
     val blurred = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
-    return Bitmap.createScaledBitmap(blurred, w * 4, h * 4, true)
+    val target = maxOf(360, w)
+    return Bitmap.createScaledBitmap(blurred, target, h * target / w, true)
 }
 
 /** 照片平均亮度 0..1：亮照片用深字，暗照片用白字 */
@@ -945,6 +960,9 @@ private fun photoLuminance(src: Bitmap): Float {
 /** 背景照片在屏幕上的实际位置，玻璃要对齐它 */
 private data class FrostInfo(
     val blurred: ImageBitmap,
+    val sharp: ImageBitmap,
+    val blurAmount: Float,
+    val shine: Float,
     val left: Float,
     val top: Float,
     val width: Float,
@@ -953,8 +971,8 @@ private data class FrostInfo(
 
 private val LocalFrost = compositionLocalOf<FrostInfo?> { null }
 
-/** 磨砂 + 边缘放大折射 + 流动反光。要放在 clip 之后 */
-private fun Modifier.liquidFrost(): Modifier = composed {
+/** 液态玻璃：中间按设置磨砂（可以完全清透），边缘放大折射，加一道流动反光。要放在 clip 之后 */
+private fun Modifier.liquidFrost(cornerDp: Int): Modifier = composed {
     val frost = LocalFrost.current ?: return@composed this
     var position by remember { mutableStateOf(Offset.Zero) }
     val transition = rememberInfiniteTransition(label = "sheen")
@@ -968,26 +986,47 @@ private fun Modifier.liquidFrost(): Modifier = composed {
     this
         .onGloballyPositioned { position = it.positionInRoot() }
         .drawBehind {
-            val lens = 1.08f
             val cx = size.width / 2f
             val cy = size.height / 2f
-            drawImage(
-                image = frost.blurred,
-                dstOffset = IntOffset(
-                    (cx + (frost.left - position.x - cx) * lens).roundToInt(),
-                    (cy + (frost.top - position.y - cy) * lens).roundToInt()
-                ),
-                dstSize = IntSize((frost.width * lens).roundToInt(), (frost.height * lens).roundToInt()),
-                colorFilter = vivid
-            )
-            val x = size.width * sweep.value
-            drawRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.16f), Color.Transparent),
-                    start = Offset(x, 0f),
-                    end = Offset(x + size.width * 0.45f, size.width * 0.20f)
+            fun photo(image: ImageBitmap, lens: Float) {
+                drawImage(
+                    image = image,
+                    dstOffset = IntOffset(
+                        (cx + (frost.left - position.x - cx) * lens).roundToInt(),
+                        (cy + (frost.top - position.y - cy) * lens).roundToInt()
+                    ),
+                    dstSize = IntSize((frost.width * lens).roundToInt(), (frost.height * lens).roundToInt()),
+                    colorFilter = vivid
                 )
-            )
+            }
+            val clear = frost.blurAmount < 0.04f
+            if (!clear) photo(frost.blurred, 1f + 0.05f * frost.shine)
+
+            // 边缘一圈放大得更多，像 iOS 玻璃边缘把后面的画面弯进来
+            val edge = 10.dp.toPx()
+            if (size.minDimension > edge * 3f) {
+                val radius = cornerDp.dp.toPx().coerceAtMost(size.minDimension / 2f)
+                val inner = (radius - edge).coerceAtLeast(0f)
+                val ring = Path().apply {
+                    fillType = PathFillType.EvenOdd
+                    addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius, radius)))
+                    addRoundRect(RoundRect(edge, edge, size.width - edge, size.height - edge, CornerRadius(inner, inner)))
+                }
+                clipPath(ring) {
+                    photo(if (clear) frost.sharp else frost.blurred, 1f + 0.22f * frost.shine)
+                }
+            }
+
+            if (frost.shine > 0.35f) {
+                val x = size.width * sweep.value
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = (0.15f * frost.shine).coerceAtMost(0.24f)), Color.Transparent),
+                        start = Offset(x, 0f),
+                        end = Offset(x + size.width * 0.45f, size.width * 0.20f)
+                    )
+                )
+            }
         }
 }
 
@@ -2435,7 +2474,7 @@ private fun CleanGlassSurface(
 
     // 液态玻璃：上亮下透的玻璃面 + 左上高光、右下彩色折射边
     val sheen = Brush.verticalGradient(
-        0.00f to Color.White.copy(alpha = if (palette.onPhoto) 0.22f else if (palette.isDark) 0.13f else 0.45f),
+        0.00f to Color.White.copy(alpha = if (palette.onPhoto) (0.20f * palette.shine).coerceAtMost(0.30f) else if (palette.isDark) 0.13f else 0.45f),
         0.38f to Color.White.copy(alpha = if (palette.isDark) 0.025f else 0.08f),
         1.00f to Color.White.copy(alpha = if (palette.isDark) 0.055f else 0.18f)
     )
@@ -2445,11 +2484,20 @@ private fun CleanGlassSurface(
         1.00f to if (palette.onPhoto) Color.White.copy(alpha = 0.80f) else palette.accent.copy(alpha = (borderAlpha * 3f).coerceAtMost(0.50f))
     )
 
+    val shine = palette.shine.coerceIn(0.3f, 1.5f)
+    val liquidRim = Brush.linearGradient(
+        0.00f to Color.White.copy(alpha = (0.45f + 0.50f * shine).coerceAtMost(1f)),
+        0.30f to Color.White.copy(alpha = 0.22f),
+        0.55f to Color.White.copy(alpha = 0.06f),
+        0.82f to Color(0xFF9AD7FF).copy(alpha = (0.45f * shine).coerceAtMost(0.75f)),
+        1.00f to Color.White.copy(alpha = (0.40f + 0.45f * shine).coerceAtMost(0.95f))
+    )
+
     val cardFill = if (palette.onPhoto) {
         if (palette.isDark) {
-            Color(0xFF0B0F1A).copy(alpha = (0.46f - transparency * 0.22f).coerceIn(0.30f, 0.48f))
+            Color(0xFF0B0F1A).copy(alpha = 0.04f + 0.56f * (1f - transparency))
         } else {
-            Color.White.copy(alpha = (0.52f - transparency * 0.24f).coerceIn(0.34f, 0.54f))
+            Color.White.copy(alpha = 0.04f + 0.54f * (1f - transparency))
         }
     } else {
         baseFillColor
@@ -2458,11 +2506,11 @@ private fun CleanGlassSurface(
     Box(
         modifier = modifier
             .clip(shape)
-            .then(if (palette.onPhoto) Modifier.liquidFrost() else Modifier)
+            .then(if (palette.onPhoto) Modifier.liquidFrost(cornerRadiusDp) else Modifier)
             .background(cardFill)
             .background(sheen)
-            .then(if (palette.onPhoto) Modifier.border(3.dp, Color.White.copy(alpha = 0.16f), shape) else Modifier)
-            .border(1.2.dp, rim, shape)
+            .then(if (palette.onPhoto) Modifier.border(3.dp, Color.White.copy(alpha = 0.12f * shine), shape) else Modifier)
+            .border(1.2.dp, if (palette.onPhoto) liquidRim else rim, shape)
             .padding(contentPaddingDp.dp)
     ) {
         content()
@@ -2603,7 +2651,7 @@ private fun SlidingDropletSelectorRow(
     )
 
     val trackBg = if (palette.onPhoto) {
-        Color.White.copy(alpha = if (palette.isDark) 0.10f else 0.28f)
+        Color.White.copy(alpha = (if (palette.isDark) 0.125f else 0.35f) * (1f - glassOpacity.coerceIn(0f, 1f)))
     } else if (palette.isDark) {
         Color.White.copy(alpha = (0.12f - glassOpacity * 0.06f).coerceIn(0.05f, 0.16f))
     } else {
@@ -2854,7 +2902,7 @@ private fun GlassDropletBottomBar(
 
     // ---------- 外层玻璃条 ----------
     val barTint = if (palette.onPhoto) {
-        if (isDark) Color(0xFF0B0F1A).copy(alpha = 0.40f) else white.copy(alpha = 0.40f)
+        if (isDark) Color(0xFF0B0F1A).copy(alpha = 0.50f * (1f - clarity)) else white.copy(alpha = 0.50f * (1f - clarity))
     } else if (isDark) {
         Color(0xFF0B0B10).copy(alpha = (0.34f - clarity * 0.22f).coerceIn(0.10f, 0.38f))
     } else {
@@ -2913,7 +2961,7 @@ private fun GlassDropletBottomBar(
                     spotColor = shadowColor
                 )
                 .clip(barShape)
-                .then(if (palette.onPhoto) Modifier.liquidFrost() else Modifier)
+                .then(if (palette.onPhoto) Modifier.liquidFrost(32) else Modifier)
                 .background(barTint)
                 .background(barSheen)
                 .border(1.dp, barRim, barShape)
@@ -3173,7 +3221,7 @@ private fun GearButton(palette: LiquidPalette, active: Boolean, tint: Color, onC
             .size(42.dp)
             .then(if (active) Modifier.liquidGlow(palette.accent, 21) else Modifier)
             .clip(RoundedCornerShape(percent = 50))
-            .then(if (palette.onPhoto) Modifier.liquidFrost() else Modifier)
+            .then(if (palette.onPhoto) Modifier.liquidFrost(21) else Modifier)
             .background(Color.White.copy(alpha = if (palette.isDark) 0.12f else 0.55f))
             .border(1.dp, Color.White.copy(alpha = if (palette.isDark) 0.35f else 0.90f), RoundedCornerShape(percent = 50))
             .tapPressFeedback(onClick = onClick),
@@ -3261,7 +3309,7 @@ private fun GlassActionButton(
     onClick: () -> Unit
 ) {
     val bgColor = if (palette.onPhoto) {
-        if (emphasized) palette.accent.copy(alpha = if (palette.isDark) 0.38f else 0.22f) else Color.White.copy(alpha = if (palette.isDark) 0.12f else 0.36f)
+        if (emphasized) palette.accent.copy(alpha = if (palette.isDark) 0.38f else 0.22f) else Color.White.copy(alpha = (if (palette.isDark) 0.15f else 0.45f) * (1f - glassOpacity.coerceIn(0f, 1f)))
     } else if (emphasized) {
         if (palette.isDark) Color.White.copy(alpha = 0.18f) else palette.accent.copy(alpha = 0.16f)
     } else if (palette.isDark) {
@@ -4491,12 +4539,26 @@ fun VivoLiquidGlassApp() {
 
     var customBgPath by remember { mutableStateOf(prefs.getString("custom_bg_path", "") ?: "") }
     val customBgBitmap = remember(customBgPath) { loadCustomBackgroundBitmap(customBgPath) }
+    var glassBlur by remember { mutableFloatStateOf(prefs.getFloat("glass_blur", 1f).coerceIn(0f, 1f)) }
+    var themeMode by remember { mutableIntStateOf(prefs.getInt("glass_theme", 0).coerceIn(0, 2)) }
+    var showGlassPanel by remember { mutableStateOf(false) }
+    var showWallPanel by remember { mutableStateOf(false) }
     // 有背景照片时按照片亮度决定：亮照片 = 白色磨砂玻璃 + 深色字；暗照片 = 深色玻璃 + 白字
     val lightPhoto = remember(customBgBitmap) { customBgBitmap != null && photoLuminance(customBgBitmap) > 0.45f }
-    val frostImage = remember(customBgBitmap) { customBgBitmap?.let { makeFrostBitmap(it).asImageBitmap() } }
+    val sharpImage = remember(customBgBitmap) { customBgBitmap?.asImageBitmap() }
+    val frostImage by produceState<ImageBitmap?>(null, customBgBitmap, glassBlur) {
+        val src = customBgBitmap
+        value = if (src == null) {
+            null
+        } else {
+            delay(80)
+            withContext(Dispatchers.Default) { makeFrostBitmap(src, glassBlur).asImageBitmap() }
+        }
+    }
+    val darkGlass = themeMode == 2 || (themeMode == 0 && !lightPhoto)
     val palette = when {
         customBgBitmap == null -> getLiquidPalette(isDark)
-        lightPhoto -> getLiquidPalette(false).copy(
+        !darkGlass -> getLiquidPalette(false).copy(
             text = Color(0xFF0B1220),
             muted = Color(0xFF1F2A3D),
             accent = Color(0xFF004FB3),
@@ -4511,7 +4573,7 @@ fun VivoLiquidGlassApp() {
     var bgScale by remember { mutableFloatStateOf(prefs.getFloat("bg_scale", 1.0f).coerceIn(0.5f, 2.2f)) }
     var bgOffsetX by remember { mutableFloatStateOf(prefs.getFloat("bg_offset_x", 0f).coerceIn(-1f, 1f)) }
     var bgOffsetY by remember { mutableFloatStateOf(prefs.getFloat("bg_offset_y", 0f).coerceIn(-1f, 1f)) }
-    var bgDimAlpha by remember { mutableFloatStateOf(prefs.getFloat("bg_dim_alpha", 0.25f).coerceIn(0f, 0.85f)) }
+    var bgDimAlpha by remember { mutableFloatStateOf(prefs.getFloat("bg_dim_alpha", 0f).coerceIn(0f, 0.85f)) }
     var bgFitFull by remember { mutableStateOf(prefs.getBoolean("bg_fit_full", true)) }
 
     val bgPhotoPicker = rememberLauncherForActivityResult(
@@ -4542,6 +4604,7 @@ fun VivoLiquidGlassApp() {
     var glassOpacity by remember { mutableFloatStateOf(prefs.getFloat("btn_opacity", 0.2f)) }
     var fontScale by remember { mutableFloatStateOf(prefs.getFloat("font_scale", 1f)) }
     var dropletStrength by remember { mutableFloatStateOf(prefs.getFloat("droplet_strength", 1f)) }
+    val shinyPalette = palette.copy(shine = dropletStrength)
     var autoSyncCloud by remember { mutableStateOf(prefs.getBoolean("auto_sync_cloud", true)) }
 
     var googleLoggedIn by remember { mutableStateOf(prefs.getBoolean("google_logged_in", false)) }
@@ -4574,7 +4637,6 @@ fun VivoLiquidGlassApp() {
     var showRecords by remember { mutableStateOf(false) }
     var stockPageMode by remember { mutableStateOf(StockPageMode.PHONES) }
     var showReleaseNotes by remember { mutableStateOf(false) }
-    var showAdjustDialog by remember { mutableStateOf(false) }
     var showLinkQrDialog by remember { mutableStateOf(false) }
     var showCrashDialog by remember { mutableStateOf(false) }
     var isDownloadingUpdate by remember { mutableStateOf(false) }
@@ -5282,6 +5344,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             putBoolean("bg_fit_full", bgFitFull)
             putString("app_lang", lang)
             putFloat("btn_opacity", glassOpacity)
+            putFloat("glass_blur", glassBlur)
+            putInt("glass_theme", themeMode)
             putFloat("tab_opacity", glassOpacity)
             putFloat("font_scale", fontScale)
             putFloat("droplet_strength", dropletStrength)
@@ -5811,24 +5875,29 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
     MaterialTheme(colorScheme = colorScheme) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = if (hasCustomBg) Color.Transparent else palette.pageBg
+            color = if (hasCustomBg) Color.Transparent else shinyPalette.pageBg
         ) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (hasCustomBg) Color.Transparent else palette.pageBg)
+                    .background(if (hasCustomBg) Color.Transparent else shinyPalette.pageBg)
             ) {
                 val screenWPx = with(LocalDensity.current) { maxWidth.toPx() }
                 val screenHPx = with(LocalDensity.current) { maxHeight.toPx() }
 
-                val frostInfo = if (customBgBitmap != null && frostImage != null) {
+                val blurNow = frostImage
+                val sharpNow = sharpImage
+                val frostInfo = if (customBgBitmap != null && blurNow != null && sharpNow != null) {
                     val fitX = screenWPx / customBgBitmap.width
                     val fitY = screenHPx / customBgBitmap.height
                     val base = if (bgFitFull) minOf(fitX, fitY) else maxOf(fitX, fitY)
                     val w = customBgBitmap.width * base * bgScale
                     val h = customBgBitmap.height * base * bgScale
                     FrostInfo(
-                        blurred = frostImage,
+                        blurred = blurNow,
+                        sharp = sharpNow,
+                        blurAmount = glassBlur,
+                        shine = dropletStrength,
                         left = (screenWPx - w) / 2f + bgOffsetX * (screenWPx * 0.45f),
                         top = (screenHPx - h) / 2f + bgOffsetY * (screenHPx * 0.45f),
                         width = w,
@@ -5860,13 +5929,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = if (lightPhoto) 0f else bgDimAlpha.coerceIn(0f, 0.85f)))
+                            .background(Color.Black.copy(alpha = maxOf(bgDimAlpha, if (darkGlass && lightPhoto) 0.22f else 0f).coerceIn(0f, 0.85f)))
                     )
                }
 
                 CompositionLocalProvider(LocalFrost provides frostInfo) {
                 if (customBgBitmap == null) {
-                    LiquidAuroraBackground(isDark = palette.isDark, modifier = Modifier.fillMaxSize())
+                    LiquidAuroraBackground(isDark = shinyPalette.isDark, modifier = Modifier.fillMaxSize())
                }
 
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -5909,12 +5978,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         val staffLabels = (0..3).map { idx ->
                                             staffNames[idx]?.takeIf { it.isNotBlank() } ?: "Staff $idx"
                                        }
-                                        CleanGlassSurface(palette, glassOpacity, dropletStrength, 22, 8) {
+                                        CleanGlassSurface(shinyPalette, glassOpacity, dropletStrength, 22, 8) {
                                             SlidingDropletSelectorRow(
                                                 items = staffLabels,
                                                 selectedIndex = activeStaff,
                                                 onSelect = { activeStaff = it },
-                                                palette = palette,
+                                                palette = shinyPalette,
                                                 glassOpacity = glassOpacity,
                                                 fontScale = fontScale,
                                                 dropletStrength = dropletStrength,
@@ -5929,7 +5998,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            CleanGlassSurface(palette, glassOpacity, dropletStrength, 24, 12) {
+                                            CleanGlassSurface(shinyPalette, glassOpacity, dropletStrength, 24, 12) {
                                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
@@ -5938,17 +6007,17 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     ) {
                                                         Text(
                                                             text = "${currentMonth.year} / ${currentMonth.monthValue}",
-                                                            color = palette.text,
+                                                            color = shinyPalette.text,
                                                             fontSize = (16 * fontScale).sp,
                                                             fontWeight = FontWeight.Bold,
                                                             maxLines = 1,
                                                             softWrap = false
                                                         )
                                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                            GlassActionButton(ui.prevMonth, palette, glassOpacity, fontScale, dropletStrength, compact = true) {
+                                                            GlassActionButton(ui.prevMonth, shinyPalette, glassOpacity, fontScale, dropletStrength, compact = true) {
                                                                 currentMonth = currentMonth.minusMonths(1)
                                                            }
-                                                            GlassActionButton(ui.nextMonth, palette, glassOpacity, fontScale, dropletStrength, compact = true) {
+                                                            GlassActionButton(ui.nextMonth, shinyPalette, glassOpacity, fontScale, dropletStrength, compact = true) {
                                                                 currentMonth = currentMonth.plusMonths(1)
                                                            }
                                                        }
@@ -5965,7 +6034,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             ) {
                                                                 Text(
                                                                     text = wkName,
-                                                                    color = palette.muted,
+                                                                    color = shinyPalette.muted,
                                                                     fontSize = (11 * fontScale).sp,
                                                                     fontWeight = FontWeight.SemiBold,
                                                                     maxLines = 1,
@@ -5989,25 +6058,25 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                         val code = shifts["${activeStaff}_$date"] ?: ""
                                                                         val isPicked = date == selectedDate
                                                                         val (softBg, softFg, badgeText) = shiftBadgeStyle(code)
-                                                                val badgeBg = if (palette.onPhoto && code.isNotEmpty()) softFg.copy(alpha = 0.34f) else softBg
+                                                                val badgeBg = if (shinyPalette.onPhoto && code.isNotEmpty()) softFg.copy(alpha = 0.34f) else softBg
                                                                 val badgeFg = when {
-                                                                    !palette.onPhoto -> softFg
-                                                                    palette.isDark -> Color.White
+                                                                    !shinyPalette.onPhoto -> softFg
+                                                                    shinyPalette.isDark -> Color.White
                                                                     else -> lerp(softFg, Color.Black, 0.65f)
                                                                 }
-                                                                val badgeEdge = if (palette.onPhoto) softFg else Color.Transparent
+                                                                val badgeEdge = if (shinyPalette.onPhoto) softFg else Color.Transparent
                                                                         Box(
                                                                             modifier = Modifier
                                                                                 .weight(1f)
                                                                                 .height(44.dp)
                                                                                 .clip(RoundedCornerShape(11.dp))
                                                                                 .background(
-                                                                                    if (isPicked) palette.accent.copy(alpha = 0.28f)
-                                                                                    else Color.White.copy(alpha = if (palette.onPhoto) 0.22f else if (palette.isDark) 0.08f else 0.45f)
+                                                                                    if (isPicked) shinyPalette.accent.copy(alpha = 0.28f)
+                                                                                    else Color.White.copy(alpha = if (shinyPalette.onPhoto) 0.22f else if (shinyPalette.isDark) 0.08f else 0.45f)
                                                                                 )
                                                                                 .border(
                                                                                     0.75.dp,
-                                                                                    if (isPicked) palette.accent else Color.White.copy(alpha = if (palette.onPhoto) 0.60f else 0.14f),
+                                                                                    if (isPicked) shinyPalette.accent else Color.White.copy(alpha = if (shinyPalette.onPhoto) 0.60f else 0.14f),
                                                                                     RoundedCornerShape(11.dp)
                                                                                 )
                                                                                 .tapPressFeedback { selectedDate = date },
@@ -6016,7 +6085,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                                                                 Text(
                                                                                     text = "$dayNum",
-                                                                                    color = palette.text,
+                                                                                    color = shinyPalette.text,
                                                                                     fontSize = (12 * fontScale).sp,
                                                                                     fontWeight = FontWeight.Bold
                                                                                 )
@@ -6049,12 +6118,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                }
                                            }
 
-                                            CleanGlassSurface(palette, glassOpacity, dropletStrength, 24, 12) {
+                                            CleanGlassSurface(shinyPalette, glassOpacity, dropletStrength, 24, 12) {
                                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                                     val curShift = shifts["${activeStaff}_$selectedDate"] ?: ui.unassigned
                                                     Text(
                                                         text = String.format(ui.selectedDateFmt, selectedDate.toString(), curShift),
-                                                        color = palette.text,
+                                                        color = shinyPalette.text,
                                                         fontSize = (15 * fontScale).sp,
                                                         fontWeight = FontWeight.Bold
                                                     )
@@ -6073,7 +6142,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             items = mainShiftOptions.map { it.second },
                                                             selectedIndex = mainSelectedIdx,
                                                             onSelect = { idx -> setShift(mainShiftOptions[idx].first) },
-                                                            palette = palette,
+                                                            palette = shinyPalette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = fontScale,
                                                             dropletStrength = dropletStrength,
@@ -6087,7 +6156,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         ) {
                                                             GlassActionButton(
                                                                 text = (if (onLeave) "请假 · $curShift" else trLang(lang, "请假", "Leave", "Cuti")) + if (showLeave) " ▲" else " ▼",
-                                                                palette = palette,
+                                                                palette = shinyPalette,
                                                                 glassOpacity = glassOpacity,
                                                                 fontScale = fontScale,
                                                                 sheenStrength = dropletStrength,
@@ -6097,7 +6166,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             ) { showLeave = !showLeave }
                                                             GlassActionButton(
                                                                 text = trLang(lang, "批量排班", "Batch", "Pukal") + if (showBatch) " ▲" else " ▼",
-                                                                palette = palette,
+                                                                palette = shinyPalette,
                                                                 glassOpacity = glassOpacity,
                                                                 fontScale = fontScale,
                                                                 sheenStrength = dropletStrength,
@@ -6117,7 +6186,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 items = leaveOptions.map { it.second },
                                                                 selectedIndex = leaveSelectedIdx,
                                                                 onSelect = { idx -> setShift(leaveOptions[idx].first) },
-                                                                palette = palette,
+                                                                palette = shinyPalette,
                                                                 glassOpacity = glassOpacity,
                                                                 fontScale = fontScale,
                                                                 dropletStrength = dropletStrength,
@@ -6139,7 +6208,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                         items = listOf(ui.scopeDay, ui.scopeWeek, ui.scopeMonth),
                                                                         selectedIndex = autoScheduleScope,
                                                                         onSelect = { autoScheduleScope = it },
-                                                                        palette = palette,
+                                                                        palette = shinyPalette,
                                                                         glassOpacity = glassOpacity,
                                                                         fontScale = fontScale,
                                                                         dropletStrength = dropletStrength,
@@ -6148,7 +6217,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                     )
                                                                     GlassActionButton(
                                                                         text = ui.autoScheduleLabel,
-                                                                        palette = palette,
+                                                                        palette = shinyPalette,
                                                                         glassOpacity = glassOpacity,
                                                                         fontScale = fontScale,
                                                                         sheenStrength = dropletStrength,
@@ -6164,7 +6233,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 ) {
                                                                     GlassActionButton(
                                                                         text = ui.offModeVaried,
-                                                                        palette = palette,
+                                                                        palette = shinyPalette,
                                                                         glassOpacity = glassOpacity,
                                                                         fontScale = fontScale,
                                                                         sheenStrength = dropletStrength,
@@ -6177,7 +6246,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                    }
                                                                     GlassActionButton(
                                                                         text = ui.offModeFixed,
-                                                                        palette = palette,
+                                                                        palette = shinyPalette,
                                                                         glassOpacity = glassOpacity,
                                                                         fontScale = fontScale,
                                                                         sheenStrength = dropletStrength,
@@ -6200,7 +6269,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                     items = listOf(ui.scopeDay, ui.scopeWeek, ui.scopeMonth),
                                                                     selectedIndex = clearScope,
                                                                     onSelect = { clearScope = it },
-                                                                    palette = palette,
+                                                                    palette = shinyPalette,
                                                                     glassOpacity = glassOpacity,
                                                                     fontScale = fontScale,
                                                                     dropletStrength = dropletStrength,
@@ -6209,7 +6278,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 )
                                                                 GlassActionButton(
                                                                     text = ui.clearLabel,
-                                                                    palette = palette,
+                                                                    palette = shinyPalette,
                                                                     glassOpacity = glassOpacity,
                                                                     fontScale = fontScale,
                                                                     sheenStrength = dropletStrength,
@@ -6221,7 +6290,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     } else {
                                                         Text(
                                                             text = ui.staffReadOnlyHint,
-                                                            color = palette.muted,
+                                                            color = shinyPalette.muted,
                                                             fontSize = (11.5 * fontScale).sp
                                                         )
                                                    }
@@ -6229,7 +6298,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     if (isManager) {
                                                         GlassActionButton(
                                                             text = "${ui.copyWeekBtn} · ${ui.weekOverviewTitle}",
-                                                            palette = palette,
+                                                            palette = shinyPalette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = fontScale,
                                                             sheenStrength = dropletStrength,
@@ -6251,7 +6320,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
 
                                                     GlassActionButton(
                                                         text = trLang(lang, "本周总览 · 本月统计", "Week overview · Month stats", "Minggu · Bulan") + if (showRosterMore) "  ▲" else "  ▼",
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         glassOpacity = glassOpacity,
                                                         fontScale = fontScale,
                                                         sheenStrength = dropletStrength,
@@ -6263,7 +6332,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             AnimatedVisibility(visible = showRosterMore) {
                                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                                     weekSummaries.forEach { day ->
-                                                        GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                                        GlassCard(shinyPalette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                                                             Column(
                                                                 modifier = Modifier.fillMaxWidth(),
                                                                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -6275,14 +6344,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 ) {
                                                                     Text(
                                                                         text = "${day.shortDay} (${day.shortDate})",
-                                                                        color = palette.accent,
+                                                                        color = shinyPalette.accent,
                                                                         fontSize = (12.5 * fontScale).sp,
                                                                         fontWeight = FontWeight.Bold
                                                                     )
                                                                     if (isManager) {
                                                                         GlassActionButton(
                                                                             text = ui.modifyScheduleBtn,
-                                                                            palette = palette,
+                                                                            palette = shinyPalette,
                                                                             glassOpacity = glassOpacity,
                                                                             fontScale = fontScale,
                                                                             sheenStrength = dropletStrength,
@@ -6294,7 +6363,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                }
                                                                 Text(
                                                                     text = "${ui.fullDayLabel}: ${if (day.fullDay.isEmpty()) "-" else day.fullDay.joinToString(", ")} | ${ui.morningLabel}: ${if (day.morning.isEmpty()) "-" else day.morning.joinToString(", ")} | ${ui.nightLabel}: ${if (day.night.isEmpty()) "-" else day.night.joinToString(", ")}",
-                                                                    color = palette.text,
+                                                                    color = shinyPalette.text,
                                                                     fontSize = (11.5 * fontScale).sp
                                                                 )
                                                            }
@@ -6307,13 +6376,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
 
                                     if (showRosterMore) {
                                         item(key = "roster_month_stats") {
-                                            GlassCard(palette, glassOpacity, dropletStrength) {
+                                            GlassCard(shinyPalette, glassOpacity, dropletStrength) {
                                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     Text(
                                                         text = String.format(ui.monthStatsTitle, currentMonth.toString()),
                                                         fontSize = (15 * fontScale).sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = palette.text
+                                                        color = shinyPalette.text
                                                     )
                                                     for (row in 0..1) {
                                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -6323,7 +6392,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                     modifier = Modifier
                                                                         .weight(1f)
                                                                         .clip(RoundedCornerShape(14.dp))
-                                                                        .background(Color.White.copy(alpha = if (palette.isDark) 0.06f else 0.35f))
+                                                                        .background(Color.White.copy(alpha = if (shinyPalette.isDark) 0.06f else 0.35f))
                                                                         .padding(10.dp),
                                                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                                                 ) {
@@ -6331,12 +6400,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                         text = name,
                                                                         fontSize = (13.5 * fontScale).sp,
                                                                         fontWeight = FontWeight.Bold,
-                                                                        color = palette.text
+                                                                        color = shinyPalette.text
                                                                     )
                                                                     Text(
                                                                         text = String.format(ui.monthWorkOffFmt, workDays, offDays),
                                                                         fontSize = (12 * fontScale).sp,
-                                                                        color = palette.muted
+                                                                        color = shinyPalette.muted
                                                                     )
                                                                }
                                                            }
@@ -6348,7 +6417,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                    }
                                 } else if (targetTab == 1) {
                                     item(key = "stock_mode_switcher") {
-                                        CleanGlassSurface(palette, glassOpacity, dropletStrength, 22, 8) {
+                                        CleanGlassSurface(shinyPalette, glassOpacity, dropletStrength, 22, 8) {
                                             SlidingDropletSelectorRow(
                                                 items = listOf(ui.phonePageTab, ui.accPageTab),
                                                 selectedIndex = if (stockPageMode == StockPageMode.PHONES) 0 else 1,
@@ -6356,7 +6425,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     stockPageMode = if (idx == 0) StockPageMode.PHONES else StockPageMode.ACCESSORIES
                                                     pullFromSheetNow(showToast = false, forceBypassGrace = true)
                                                 },
-                                                palette = palette,
+                                                palette = shinyPalette,
                                                 glassOpacity = glassOpacity,
                                                 fontScale = fontScale,
                                                 dropletStrength = dropletStrength,
@@ -6366,13 +6435,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                    }
 
                                     item(key = "scan_receipt") {
-                                        GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                        GlassCard(shinyPalette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             Text(
                                                 text = trLang(lang, "扫单", "Scan", "Imbas"),
                                                 fontSize = (15 * fontScale).sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = palette.text
+                                                color = shinyPalette.text
                                             )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -6381,7 +6450,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                 if (currentStore.id == "vivo_tws") {
                                                     GlassActionButton(
                                                         text = if (isScanning) trLang(lang, "识别中…", "Reading…", "Membaca…") else trLang(lang, "拍销售单", "Scan sale", "Imbas jualan"),
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         glassOpacity = glassOpacity,
                                                         fontScale = fontScale,
                                                         sheenStrength = dropletStrength,
@@ -6397,7 +6466,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                }
                                                 GlassActionButton(
                                                     text = if (isReading) trLang(lang, "识别中…", "Reading…", "Membaca…") else trLang(lang, "拍出库单", "Scan delivery", "Imbas nota"),
-                                                    palette = palette,
+                                                    palette = shinyPalette,
                                                     glassOpacity = glassOpacity,
                                                     fontScale = fontScale,
                                                     sheenStrength = dropletStrength,
@@ -6411,7 +6480,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     if (stockPageMode == StockPageMode.PHONES) {
                                         if (isManager) {
                                             item(key = "phone_add_card") {
-                                                GlassCard(palette, glassOpacity, dropletStrength) {
+                                                GlassCard(shinyPalette, glassOpacity, dropletStrength) {
                                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         Row(
                                                             modifier = Modifier
@@ -6424,12 +6493,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 text = ui.addPhoneHeader,
                                                                 fontSize = (14 * fontScale).sp,
                                                                 fontWeight = FontWeight.Bold,
-                                                                color = palette.text
+                                                                color = shinyPalette.text
                                                             )
                                                             Text(
                                                                 text = if (showAddPhone) "▲" else "▼",
                                                                 fontSize = (12 * fontScale).sp,
-                                                                color = palette.muted
+                                                                color = shinyPalette.muted
                                                             )
                                                        }
                                                         AnimatedVisibility(visible = showAddPhone) {
@@ -6445,7 +6514,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             items = phoneCatOptions.map { it.second },
                                                             selectedIndex = catIdx,
                                                             onSelect = { idx -> newPhoneCat = phoneCatOptions[idx].first },
-                                                            palette = palette,
+                                                            palette = shinyPalette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
                                                             dropletStrength = dropletStrength,
@@ -6462,7 +6531,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                        }
                                                                     },
                                                                     placeholder = ui.newPhoneModelPlaceholder,
-                                                                    palette = palette,
+                                                                    palette = shinyPalette,
                                                                     fontScale = fontScale
                                                                 )
                                                            }
@@ -6471,7 +6540,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                     value = newPhoneColor,
                                                                     onValueChange = { newPhoneColor = it },
                                                                     placeholder = ui.newColorPlaceholder,
-                                                                    palette = palette,
+                                                                    palette = shinyPalette,
                                                                     fontScale = fontScale
                                                                 )
                                                            }
@@ -6480,14 +6549,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                     value = newPhoneQty,
                                                                     onValueChange = { raw -> newPhoneQty = raw.filter { it.isDigit() } },
                                                                     placeholder = ui.stockLabel,
-                                                                    palette = palette,
+                                                                    palette = shinyPalette,
                                                                     fontScale = fontScale
                                                                 )
                                                            }
                                                        }
                                                         GlassActionButton(
                                                             text = ui.addBtn,
-                                                            palette = palette,
+                                                            palette = shinyPalette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = fontScale,
                                                             sheenStrength = dropletStrength,
@@ -6525,13 +6594,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                        }
 
                                         item(key = "phone_filter_card") {
-                                            GlassCard(palette, glassOpacity, dropletStrength) {
+                                            GlassCard(shinyPalette, glassOpacity, dropletStrength) {
                                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     Text(
                                                         text = String.format(ui.phoneStockHeaderFmt, filteredPhones.size),
                                                         fontSize = (15 * fontScale).sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = palette.text
+                                                        color = shinyPalette.text
                                                     )
                                                     val filterOptions = listOf(
                                                         "ALL" to ui.catAll,
@@ -6545,7 +6614,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         items = filterOptions.map { it.second },
                                                         selectedIndex = filterIdx,
                                                         onSelect = { idx -> phoneCatFilter = filterOptions[idx].first },
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         glassOpacity = glassOpacity,
                                                         fontScale = (fontScale * 0.86f).coerceAtLeast(0.76f),
                                                         dropletStrength = dropletStrength,
@@ -6555,7 +6624,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         value = phoneSearch,
                                                         onValueChange = { phoneSearch = it },
                                                         placeholder = ui.searchPlaceholder,
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         fontScale = fontScale
                                                     )
                                                }
@@ -6563,7 +6632,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                        }
 
                                         items(phoneGroups(filteredPhones), key = { "m_" + it.first }) { group ->
-                                            GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                            GlassCard(shinyPalette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
@@ -6574,7 +6643,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             text = group.first,
                                                             fontSize = (15 * fontScale).sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = palette.text,
+                                                            color = shinyPalette.text,
                                                             maxLines = 2,
                                                             overflow = TextOverflow.Ellipsis,
                                                             modifier = Modifier.weight(1f)
@@ -6583,7 +6652,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         Text(
                                                             text = trLang(lang, "共 $total 部", "$total units", "$total unit"),
                                                             fontSize = (12 * fontScale).sp,
-                                                            color = palette.accent,
+                                                            color = shinyPalette.accent,
                                                             fontWeight = FontWeight.SemiBold
                                                         )
                                                    }
@@ -6592,7 +6661,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
                                                                 .height(1.dp)
-                                                                .background(palette.text.copy(alpha = 0.12f))
+                                                                .background(shinyPalette.text.copy(alpha = 0.12f))
                                                         )
                                                         val expanded = expandedAccId == item.id
                                                         fun updatePhone(stockDelta: Int, soldDelta: Int) {
@@ -6624,19 +6693,19 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                         text = item.color,
                                                                         fontSize = (13.5 * fontScale).sp,
                                                                         fontWeight = FontWeight.SemiBold,
-                                                                        color = palette.text,
+                                                                        color = shinyPalette.text,
                                                                         maxLines = 1,
                                                                         overflow = TextOverflow.Ellipsis
                                                                     )
                                                                     Text(
                                                                         text = "${ui.soldLabel} ${item.sold}  ${if (expanded) "▲" else "▼"}",
                                                                         fontSize = (11 * fontScale).sp,
-                                                                        color = palette.muted
+                                                                        color = shinyPalette.muted
                                                                     )
                                                                }
                                                                 GlassActionButton(
                                                                     text = "−",
-                                                                    palette = palette,
+                                                                    palette = shinyPalette,
                                                                     glassOpacity = glassOpacity,
                                                                     fontScale = fontScale,
                                                                     sheenStrength = dropletStrength,
@@ -6653,13 +6722,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                     text = "${item.stock}",
                                                                     fontSize = (18 * fontScale).sp,
                                                                     fontWeight = FontWeight.Bold,
-                                                                    color = if (item.stock == 0) Color(0xFFEF4444) else palette.text,
+                                                                    color = if (item.stock == 0) Color(0xFFEF4444) else shinyPalette.text,
                                                                     textAlign = TextAlign.Center,
                                                                     modifier = Modifier.width(34.dp)
                                                                 )
                                                                 GlassActionButton(
                                                                     text = "+",
-                                                                    palette = palette,
+                                                                    palette = shinyPalette,
                                                                     glassOpacity = glassOpacity,
                                                                     fontScale = fontScale,
                                                                     sheenStrength = dropletStrength,
@@ -6672,7 +6741,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                                     GlassActionButton(
                                                                         text = ui.returnBtn,
-                                                                        palette = palette,
+                                                                        palette = shinyPalette,
                                                                         glassOpacity = glassOpacity,
                                                                         fontScale = fontScale,
                                                                         sheenStrength = dropletStrength,
@@ -6685,7 +6754,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                     if (isManager) {
                                                                         GlassActionButton(
                                                                             text = ui.deleteBtn,
-                                                                            palette = palette,
+                                                                            palette = shinyPalette,
                                                                             glassOpacity = glassOpacity,
                                                                             fontScale = fontScale,
                                                                             sheenStrength = dropletStrength,
@@ -6701,7 +6770,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                        }
                                     } else {
                                         item(key = "acc_toolbar") {
-                                            CleanGlassSurface(palette, glassOpacity, dropletStrength, 22, 8) {
+                                            CleanGlassSurface(shinyPalette, glassOpacity, dropletStrength, 22, 8) {
                                             Row(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
@@ -6711,14 +6780,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         value = accSearch,
                                                         onValueChange = { accSearch = it },
                                                         placeholder = ui.searchPlaceholder,
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         fontScale = fontScale
                                                     )
                                                }
                                                 if (isManager) {
                                                     GlassActionButton(
                                                         text = "+ ${ui.addBtn}",
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         glassOpacity = glassOpacity,
                                                         fontScale = fontScale,
                                                         sheenStrength = dropletStrength,
@@ -6745,7 +6814,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                            }
                                             val expanded = expandedAccId == item.id
                                             CleanGlassSurface(
-                                                palette = palette,
+                                                palette = shinyPalette,
                                                 glassOpacity = glassOpacity,
                                                 edgeHighlight = dropletStrength,
                                                 cornerRadiusDp = 16,
@@ -6768,7 +6837,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 text = item.model,
                                                                 fontSize = (14 * fontScale).sp,
                                                                 fontWeight = FontWeight.SemiBold,
-                                                                color = palette.text,
+                                                                color = shinyPalette.text,
                                                                 maxLines = 2,
                                                                 overflow = TextOverflow.Ellipsis
                                                             )
@@ -6776,12 +6845,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             Text(
                                                                 text = "$colorText${ui.soldLabel} ${item.sold}  ${if (expanded) "▲" else "▼"}",
                                                                 fontSize = (11.5 * fontScale).sp,
-                                                                color = palette.muted
+                                                                color = shinyPalette.muted
                                                             )
                                                        }
                                                         GlassActionButton(
                                                             text = "−",
-                                                            palette = palette,
+                                                            palette = shinyPalette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = fontScale,
                                                             sheenStrength = dropletStrength,
@@ -6796,13 +6865,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             text = "${item.stock}",
                                                             fontSize = (18 * fontScale).sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = if (item.stock == 0) Color(0xFFEF4444) else palette.text,
+                                                            color = if (item.stock == 0) Color(0xFFEF4444) else shinyPalette.text,
                                                             textAlign = TextAlign.Center,
                                                             modifier = Modifier.width(34.dp)
                                                         )
                                                         GlassActionButton(
                                                             text = "+",
-                                                            palette = palette,
+                                                            palette = shinyPalette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = fontScale,
                                                             sheenStrength = dropletStrength,
@@ -6815,7 +6884,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                             GlassActionButton(
                                                                 text = ui.returnBtn,
-                                                                palette = palette,
+                                                                palette = shinyPalette,
                                                                 glassOpacity = glassOpacity,
                                                                 fontScale = fontScale,
                                                                 sheenStrength = dropletStrength,
@@ -6828,7 +6897,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             if (isManager) {
                                                                 GlassActionButton(
                                                                     text = ui.deleteBtn,
-                                                                    palette = palette,
+                                                                    palette = shinyPalette,
                                                                     glassOpacity = glassOpacity,
                                                                     fontScale = fontScale,
                                                                     sheenStrength = dropletStrength,
@@ -6844,13 +6913,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                    }
                                 } else if (targetTab == 3) {
                                     item(key = "daily_header") {
-                                        GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                        GlassCard(shinyPalette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 Text(
                                                     text = "$todayStr  ${WEEK_SHORT_NAMES[LocalDate.now().dayOfWeek.value - 1]}",
                                                     fontSize = (17 * fontScale).sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = palette.text
+                                                    color = shinyPalette.text
                                                 )
                                                 Text(
                                                     text = if (workingToday > 0) {
@@ -6859,7 +6928,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         tr("今天还没有排班", "No roster set for today", "Tiada jadual hari ini")
                                                     },
                                                     fontSize = (12.5 * fontScale).sp,
-                                                    color = palette.muted
+                                                    color = shinyPalette.muted
                                                 )
                                            }
                                        }
@@ -6872,7 +6941,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             val openRec = dailyRefresh.let { cashInfo("open") }
                                             listOf("open", "close").forEach { cashType ->
                                                 val rec = dailyRefresh.let { cashInfo(cashType) }
-                                                GlassCard(palette, glassOpacity, dropletStrength, Modifier.weight(1f)) {
+                                                GlassCard(shinyPalette, glassOpacity, dropletStrength, Modifier.weight(1f)) {
                                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         Text(
                                                             text = if (cashType == "open") {
@@ -6882,20 +6951,20 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             },
                                                             fontSize = (13.5 * fontScale).sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = palette.text,
+                                                            color = shinyPalette.text,
                                                             maxLines = 1
                                                         )
                                                         Text(
                                                             text = if (rec != null) formatRm(rec.first) else "—",
                                                             fontSize = (19 * fontScale).sp,
                                                             fontWeight = FontWeight.ExtraBold,
-                                                            color = if (rec != null) palette.text else palette.muted,
+                                                            color = if (rec != null) shinyPalette.text else shinyPalette.muted,
                                                             maxLines = 1
                                                         )
                                                         Text(
                                                             text = if (rec != null) "${rec.second} ${rec.third}" else tr("还没登记", "Not recorded", "Belum direkod"),
                                                             fontSize = (11 * fontScale).sp,
-                                                            color = palette.muted,
+                                                            color = shinyPalette.muted,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis
                                                         )
@@ -6905,13 +6974,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 tr("比开店 ", "vs open ", "vs buka ") + (if (diff >= 0) "+" else "-") + formatRm(abs(diff))
                                                             } else " ",
                                                             fontSize = (11 * fontScale).sp,
-                                                            color = palette.muted,
+                                                            color = shinyPalette.muted,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis
                                                         )
                                                         GlassActionButton(
                                                             text = if (rec != null) tr("修改", "Edit", "Ubah") else tr("登记", "Record", "Rekod"),
-                                                            palette = palette,
+                                                            palette = shinyPalette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = fontScale,
                                                             sheenStrength = dropletStrength,
@@ -6928,7 +6997,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         val phoneKeysNow = phoneStocks.map { checkItemKey(it, false) }
                                         val donePhones = phoneKeysNow.count { dailyCounted.containsKey(it) }
                                         val doneParts = dailyDone.split("|")
-                                        GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                        GlassCard(shinyPalette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
@@ -6939,12 +7008,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         text = tr("开店盘点", "Opening stock check", "Semakan stok pembukaan"),
                                                         fontSize = (15 * fontScale).sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = palette.text
+                                                        color = shinyPalette.text
                                                     )
                                                     Text(
                                                         text = DAILY_CHECK_TIME.format(DateTimeFormatter.ofPattern("HH:mm")),
                                                         fontSize = (12.5 * fontScale).sp,
-                                                        color = palette.muted
+                                                        color = shinyPalette.muted
                                                     )
                                                }
                                                 Text(
@@ -6962,7 +7031,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         )
                                                     },
                                                     fontSize = (12.5 * fontScale).sp,
-                                                    color = if (dailyDone.isNotBlank()) Color(0xFF22C55E) else palette.muted
+                                                    color = if (dailyDone.isNotBlank()) Color(0xFF22C55E) else shinyPalette.muted
                                                 )
                                                 GlassActionButton(
                                                     text = when {
@@ -6970,7 +7039,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         donePhones > 0 -> tr("继续盘点", "Continue check", "Sambung semakan")
                                                         else -> tr("开始盘点", "Start check", "Mula semakan")
                                                     },
-                                                    palette = palette,
+                                                    palette = shinyPalette,
                                                     glassOpacity = glassOpacity,
                                                     fontScale = fontScale,
                                                     sheenStrength = dropletStrength,
@@ -6985,14 +7054,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                        }
                                    }
                                     item(key = "daily_audit") {
-                                        GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                        GlassCard(shinyPalette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 val sheet = auditSheet
                                                 Text(
                                                     text = tr("对货表（业务发来的 Excel）", "Stock list check (Excel)", "Semakan senarai stok (Excel)"),
                                                     fontSize = (15 * fontScale).sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = palette.text
+                                                    color = shinyPalette.text
                                                 )
                                                 Text(
                                                     text = if (sheet == null) {
@@ -7002,12 +7071,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         "$auditName · " + tr("还有 $left 项没对", "$left left", "$left belum")
                                                     },
                                                     fontSize = (12.5 * fontScale).sp,
-                                                    color = palette.muted
+                                                    color = shinyPalette.muted
                                                 )
                                                 if (sheet != null) {
                                                     GlassActionButton(
                                                         text = tr("打钩对货", "Open checklist", "Buka senarai"),
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         glassOpacity = glassOpacity,
                                                         fontScale = fontScale,
                                                         sheenStrength = dropletStrength,
@@ -7018,7 +7087,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                }
                                                 GlassActionButton(
                                                     text = tr("导入表格", "Import file", "Import fail"),
-                                                    palette = palette,
+                                                    palette = shinyPalette,
                                                     glassOpacity = glassOpacity,
                                                     fontScale = fontScale,
                                                     sheenStrength = dropletStrength,
@@ -7035,10 +7104,10 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         var label = tr("欠货和记录", "Owed & history", "Hutang & rekod")
                                         if (owedCount > 0) label += " · " + tr("欠 $owedCount", "owed $owedCount", "hutang $owedCount")
                                         if (waiting > 0) label += " · " + tr("待上传 $waiting", "pending $waiting", "menunggu $waiting")
-                                        CleanGlassSurface(palette, glassOpacity, dropletStrength, 24, 6) {
+                                        CleanGlassSurface(shinyPalette, glassOpacity, dropletStrength, 24, 6) {
                                             GlassActionButton(
                                             text = label + if (showRecords) "  ▲" else "  ▼",
-                                            palette = palette,
+                                            palette = shinyPalette,
                                             glassOpacity = glassOpacity,
                                             fontScale = fontScale,
                                             sheenStrength = dropletStrength,
@@ -7050,25 +7119,25 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         item(key = "daily_owed") {
                                             val owed = remoteLog.filter { it.type == "owe" }
                                             if (owed.isNotEmpty()) {
-                                                GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                                GlassCard(shinyPalette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                         Text(
                                                             text = tr("HQ 还欠的货", "Owed by HQ", "Barang belum dihantar"),
                                                             fontSize = (15 * fontScale).sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = palette.text
+                                                            color = shinyPalette.text
                                                         )
                                                         owed.forEach { o ->
                                                             Text(
                                                                 text = "${o.summary}  ×${o.total.toInt()}",
                                                                 fontSize = (14 * fontScale).sp,
                                                                 fontWeight = FontWeight.SemiBold,
-                                                                color = palette.text
+                                                                color = shinyPalette.text
                                                             )
                                                             Text(
                                                                 text = "${o.date.substring(5.coerceAtMost(o.date.length))} 起 · ${o.by}",
                                                                 fontSize = (11 * fontScale).sp,
-                                                                color = palette.muted
+                                                                color = shinyPalette.muted
                                                             )
                                                        }
                                                    }
@@ -7077,13 +7146,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                        }
                                         item(key = "daily_history") {
                                             val waiting = dailyRefresh.let { readQueue().size }
-                                            GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                            GlassCard(shinyPalette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     Text(
                                                         text = tr("最近 14 天记录", "Last 14 days", "14 hari lepas"),
                                                         fontSize = (15 * fontScale).sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = palette.text
+                                                        color = shinyPalette.text
                                                     )
                                                     if (waiting > 0) {
                                                         Text(
@@ -7102,7 +7171,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         Text(
                                                             text = if (logLoading) tr("读取中…", "Loading…", "Memuatkan…") else tr("还没有记录", "No records yet", "Tiada rekod"),
                                                             fontSize = (12 * fontScale).sp,
-                                                            color = palette.muted
+                                                            color = shinyPalette.muted
                                                         )
                                                    }
                                                     // 从最早有记录那天开始列，中间漏做的日子会显示"没盘点"
@@ -7127,33 +7196,33 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 fontSize = (12.5 * fontScale).sp,
                                                                 fontWeight = FontWeight.SemiBold,
                                                                 color = when {
-                                                                    check == null -> palette.muted
+                                                                    check == null -> shinyPalette.muted
                                                                     mismatch > 0 -> Color(0xFFEF4444)
-                                                                    else -> palette.text
+                                                                    else -> shinyPalette.text
                                                                }
                                                             )
                                                             records.filter { it.type == "receive" }.forEach { r ->
                                                                 Text(
                                                                     text = "来货 ${r.total.toInt()} 件 · ${r.by} ${r.time} · ${r.summary}",
                                                                     fontSize = (11 * fontScale).sp,
-                                                                    color = palette.text
+                                                                    color = shinyPalette.text
                                                                 )
                                                            }
                                                             records.firstOrNull { it.type == "audit" }?.let { audit ->
                                                                 Text(
                                                                     text = (if (audit.total > 0) "对货有差 " else "对货 ") + "${audit.by} ${audit.time} · ${audit.summary}",
                                                                     fontSize = (11 * fontScale).sp,
-                                                                    color = if (audit.total > 0) Color(0xFFEF4444) else palette.text
+                                                                    color = if (audit.total > 0) Color(0xFFEF4444) else shinyPalette.text
                                                                 )
                                                            }
                                                             if (check != null) {
-                                                                Text(check.summary, fontSize = (11 * fontScale).sp, color = palette.muted)
+                                                                Text(check.summary, fontSize = (11 * fontScale).sp, color = shinyPalette.muted)
                                                            }
                                                             Text(
                                                                 text = tr("开 ", "Open ", "Buka ") + (open?.let { "${formatRm(it.total)} ${it.by}" } ?: "—") +
                                                                     "　" + tr("关 ", "Close ", "Tutup ") + (close?.let { "${formatRm(it.total)} ${it.by}" } ?: "—"),
                                                                 fontSize = (11.5 * fontScale).sp,
-                                                                color = palette.muted
+                                                                color = shinyPalette.muted
                                                             )
                                                        }
                                                    }
@@ -7163,32 +7232,32 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                    }
                                 } else {
                                     item(key = "settings_account_card") {
-                                        GlassCard(palette, glassOpacity, dropletStrength) {
+                                        GlassCard(shinyPalette, glassOpacity, dropletStrength) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Text(
                                                     text = ui.googleLoginTitle,
                                                     fontSize = (15 * fontScale).sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = palette.text
+                                                    color = shinyPalette.text
                                                 )
                                                 Text(
                                                     text = "${currentStore.displayName} · ${currentRole.label(lang)}" +
                                                         if (isStaffSpaceLocked) " [已锁定店员空间]" else "",
                                                     fontSize = (12.5 * fontScale).sp,
-                                                    color = palette.accent,
+                                                    color = shinyPalette.accent,
                                                     fontWeight = FontWeight.SemiBold
                                                 )
                                                 if (googleEmail.isNotBlank() || googleDisplayName.isNotBlank()) {
                                                     Text(
                                                         text = "${googleDisplayName.ifBlank { "Account" }} (${googleEmail.ifBlank { "-" }})",
                                                         fontSize = (12 * fontScale).sp,
-                                                        color = palette.muted
+                                                        color = shinyPalette.muted
                                                     )
                                                }
                                                 if (!isStaffSpaceLocked) {
                                                     GlassActionButton(
                                                         text = ui.switchAccountBtn,
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         glassOpacity = glassOpacity,
                                                         fontScale = fontScale,
                                                         sheenStrength = dropletStrength,
@@ -7206,7 +7275,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     ) {
                                                         GlassActionButton(
                                                             text = ui.signOutBtn,
-                                                            palette = palette,
+                                                            palette = shinyPalette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
                                                             sheenStrength = dropletStrength,
@@ -7217,7 +7286,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                        }
                                                         GlassActionButton(
                                                             text = ui.deleteAccountBtn,
-                                                            palette = palette,
+                                                            palette = shinyPalette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
                                                             sheenStrength = dropletStrength,
@@ -7233,27 +7302,27 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                    }
 
                                     item(key = "settings_staff_card") {
-                                        GlassCard(palette, glassOpacity, dropletStrength) {
+                                        GlassCard(shinyPalette, glassOpacity, dropletStrength) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Text(
                                                     text = ui.staffTitle,
                                                     fontSize = (15 * fontScale).sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = palette.text
+                                                    color = shinyPalette.text
                                                 )
                                                 for (idx in 0..3) {
                                                     LiquidInput(
                                                         value = staffNames[idx] ?: "",
                                                         onValueChange = { if (isManager) staffNames[idx] = it },
                                                         placeholder = "Staff ${idx + 1}",
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         fontScale = fontScale
                                                     )
                                                }
                                                 if (isManager) {
                                                     GlassActionButton(
                                                         text = ui.saveStaff,
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         glassOpacity = glassOpacity,
                                                         fontScale = fontScale,
                                                         sheenStrength = dropletStrength,
@@ -7270,20 +7339,20 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                    }
 
                                     item(key = "settings_sync_card") {
-                                        GlassCard(palette, glassOpacity, dropletStrength) {
+                                        GlassCard(shinyPalette, glassOpacity, dropletStrength) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Text(
                                                     text = ui.sheetSyncTitle,
                                                     fontSize = (15 * fontScale).sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = palette.text
+                                                    color = shinyPalette.text
                                                 )
                                                 if (isManager) {
                                                     LiquidInput(
                                                         value = sheetUrl,
                                                         onValueChange = { sheetUrl = it },
                                                         placeholder = ui.sheetPlaceholder,
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         fontScale = fontScale
                                                     )
                                                }
@@ -7293,7 +7362,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                 ) {
                                                     GlassActionButton(
                                                         text = if (isPullingFromSheet) ui.pullingBtn else ui.pullCloudBtn,
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         glassOpacity = glassOpacity,
                                                         fontScale = fontScale,
                                                         sheenStrength = dropletStrength,
@@ -7306,7 +7375,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     if (isManager) {
                                                         GlassActionButton(
                                                             text = ui.pushCloudBtn,
-                                                            palette = palette,
+                                                            palette = shinyPalette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = fontScale,
                                                             sheenStrength = dropletStrength,
@@ -7322,7 +7391,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     Text(
                                                         text = stockSyncMsg,
                                                         fontSize = (11.5 * fontScale).sp,
-                                                        color = palette.muted
+                                                        color = shinyPalette.muted
                                                     )
                                                }
                                            }
@@ -7330,13 +7399,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                    }
 
                                     item(key = "settings_theme_lang_card") {
-                                        GlassCard(palette, glassOpacity, dropletStrength) {
+                                        GlassCard(shinyPalette, glassOpacity, dropletStrength) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Text(
                                                     text = ui.themeModeTitle,
                                                     fontSize = (15 * fontScale).sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = palette.text
+                                                    color = shinyPalette.text
                                                 )
                                                 val langIdx = when (lang) {
                                                     "en" -> 1
@@ -7354,200 +7423,310 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                        }
                                                         persistAll(pushCloud = false)
                                                     },
-                                                    palette = palette,
+                                                    palette = shinyPalette,
                                                     glassOpacity = glassOpacity,
                                                     fontScale = fontScale,
                                                     dropletStrength = dropletStrength,
                                                     heightDp = 34
                                                 )
-                                                SlidingDropletSelectorRow(
-                                                    items = listOf(ui.lightBtn, ui.darkBtn),
-                                                    selectedIndex = if (isDark) 1 else 0,
-                                                    onSelect = { idx ->
-                                                        isDark = idx == 1
-                                                        persistAll(pushCloud = false)
-                                                    },
-                                                    palette = palette,
-                                                    glassOpacity = glassOpacity,
-                                                    fontScale = fontScale,
-                                                    dropletStrength = dropletStrength,
-                                                    heightDp = 36
-                                                )
+                                                if (customBgBitmap == null) {
+                                                    SlidingDropletSelectorRow(
+                                                        items = listOf(ui.lightBtn, ui.darkBtn),
+                                                        selectedIndex = if (isDark) 1 else 0,
+                                                        onSelect = { idx ->
+                                                            isDark = idx == 1
+                                                            persistAll(pushCloud = false)
+                                                        },
+                                                        palette = shinyPalette, glassOpacity = glassOpacity, fontScale = fontScale,
+                                                        dropletStrength = dropletStrength,
+                                                        heightDp = 34
+                                                    )
+                                                } else {
+                                                    SlidingDropletSelectorRow(
+                                                        items = listOf(trLang(lang, "自动", "Auto", "Auto"), trLang(lang, "浅色玻璃", "Light glass", "Kaca cerah"), trLang(lang, "深色玻璃", "Dark glass", "Kaca gelap")),
+                                                        selectedIndex = themeMode,
+                                                        onSelect = { idx ->
+                                                            themeMode = idx
+                                                            persistAll(pushCloud = false)
+                                                        },
+                                                        palette = shinyPalette, glassOpacity = glassOpacity, fontScale = fontScale,
+                                                        dropletStrength = dropletStrength,
+                                                        heightDp = 34
+                                                    )
+                                                }
+
                                                 GlassActionButton(
-                                                    text = ui.openAdjustBtn,
-                                                    palette = palette,
-                                                    glassOpacity = glassOpacity,
-                                                    fontScale = (fontScale * 0.92f).coerceAtLeast(0.8f),
+                                                    text = trLang(lang, "玻璃效果", "Glass effect", "Kesan kaca") + if (showGlassPanel) "  ▲" else "  ▼",
+                                                    palette = shinyPalette, glassOpacity = glassOpacity, fontScale = fontScale,
                                                     sheenStrength = dropletStrength,
                                                     compact = true,
                                                     modifier = Modifier.fillMaxWidth()
                                                 ) {
-                                                    showAdjustDialog = true
-                                               }
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    GlassActionButton(
-                                                        text = if (customBgBitmap != null) "更换背景照片" else "选择背景照片",
-                                                        palette = palette,
-                                                        glassOpacity = glassOpacity,
-                                                        fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
-                                                        sheenStrength = dropletStrength,
-                                                        emphasized = true,
-                                                        compact = true,
-                                                        modifier = Modifier.weight(1f)
-                                                    ) {
-                                                        bgPhotoPicker.launch(
-                                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                                        )
-                                                   }
-                                                    GlassActionButton(
-                                                        text = "恢复纯黑背景",
-                                                        palette = palette,
-                                                        glassOpacity = glassOpacity,
-                                                        fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
-                                                        sheenStrength = dropletStrength,
-                                                        compact = true,
-                                                        modifier = Modifier.weight(1f)
-                                                    ) {
-                                                        customBgPath = ""
-                                                        bgScale = 1.0f
-                                                        bgOffsetX = 0f
-                                                        bgOffsetY = 0f
-                                                        bgDimAlpha = 0.25f
-                                                        bgFitFull = true
-                                                        isDark = true
-                                                        try {
-                                                            File(context.filesDir, "custom_bg_photo.jpg").delete()
-                                                        } catch (_: Exception) {
-                                                       }
-                                                        persistAll(pushCloud = false)
-                                                        Toast.makeText(context, "已恢复纯黑背景", Toast.LENGTH_SHORT).show()
-                                                   }
-                                               }
-
-                                                if (customBgBitmap != null) {
-                                                    Column(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(top = 4.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        SlidingDropletSelectorRow(
-                                                            items = listOf("完整显示(不裁剪)", "铺满屏幕"),
-                                                            selectedIndex = if (bgFitFull) 0 else 1,
-                                                            onSelect = { idx ->
-                                                                bgFitFull = (idx == 0)
-                                                                bgScale = 1.0f
-                                                                bgOffsetX = 0f
-                                                                bgOffsetY = 0f
+                                                    showGlassPanel = !showGlassPanel
+                                                }
+                                                AnimatedVisibility(visible = showGlassPanel) {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        val preset = when {
+                                                            glassBlur < 0.04f && glassOpacity > 0.75f -> 0
+                                                            glassBlur > 0.96f && glassOpacity in 0.17f..0.23f -> 1
+                                                            glassBlur > 0.96f && glassOpacity < 0.04f -> 2
+                                                            else -> -1
+                                                        }
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                                            GlassActionButton(
+                                                                text = trLang(lang, "清透", "Clear", "Jernih"),
+                                                                palette = shinyPalette, glassOpacity = glassOpacity, fontScale = fontScale,
+                                                                sheenStrength = dropletStrength,
+                                                                emphasized = preset == 0,
+                                                                compact = true,
+                                                                modifier = Modifier.weight(1f)
+                                                            ) {
+                                                                glassBlur = 0f
+                                                                glassOpacity = 0.85f
                                                                 persistAll(pushCloud = false)
-                                                            },
-                                                            palette = palette,
-                                                            glassOpacity = glassOpacity,
-                                                            fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
-                                                            dropletStrength = dropletStrength,
-                                                            heightDp = 34
-                                                        )
-
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
+                                                            }
+                                                            GlassActionButton(
+                                                                text = trLang(lang, "标准", "Standard", "Biasa"),
+                                                                palette = shinyPalette, glassOpacity = glassOpacity, fontScale = fontScale,
+                                                                sheenStrength = dropletStrength,
+                                                                emphasized = preset == 1,
+                                                                compact = true,
+                                                                modifier = Modifier.weight(1f)
+                                                            ) {
+                                                                glassBlur = 1f
+                                                                glassOpacity = 0.2f
+                                                                persistAll(pushCloud = false)
+                                                            }
+                                                            GlassActionButton(
+                                                                text = trLang(lang, "厚实", "Solid", "Pekat"),
+                                                                palette = shinyPalette, glassOpacity = glassOpacity, fontScale = fontScale,
+                                                                sheenStrength = dropletStrength,
+                                                                emphasized = preset == 2,
+                                                                compact = true,
+                                                                modifier = Modifier.weight(1f)
+                                                            ) {
+                                                                glassBlur = 1f
+                                                                glassOpacity = 0f
+                                                                persistAll(pushCloud = false)
+                                                            }
+                                                        }
+                                                        if (customBgBitmap != null) {
                                                             Text(
-                                                                text = "壁纸缩放: ${(bgScale * 100).roundToInt()}%",
+                                                                text = "${trLang(lang, "壁纸模糊", "Wallpaper blur", "Kabur")}: ${(glassBlur * 100).roundToInt()}%",
                                                                 fontSize = (12 * fontScale).sp,
-                                                                color = palette.text,
+                                                                color = shinyPalette.text,
                                                                 fontWeight = FontWeight.SemiBold
                                                             )
+                                                            SegmentedDotSlider(
+                                                                value = glassBlur,
+                                                                onValueChange = { glassBlur = it.coerceIn(0f, 1f) },
+                                                                onValueChangeFinished = { persistAll(pushCloud = false) },
+                                                                valueRange = 0f..1f,
+                                                                palette = shinyPalette,
+                                                                segments = 4
+                                                            )
+                                                        }
+                                                        Text(
+                                                            text = "${trLang(lang, "玻璃透明度", "Glass transparency", "Lutsinar")}: ${(glassOpacity * 100).roundToInt()}%",
+                                                            fontSize = (12 * fontScale).sp,
+                                                            color = shinyPalette.text,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                        SegmentedDotSlider(
+                                                            value = glassOpacity,
+                                                            onValueChange = { glassOpacity = it.coerceIn(0f, 1f) },
+                                                            onValueChangeFinished = { persistAll(pushCloud = false) },
+                                                            valueRange = 0f..1f,
+                                                            palette = shinyPalette,
+                                                            segments = 4
+                                                        )
+                                                        Text(
+                                                            text = "${trLang(lang, "光效和折射", "Shine and refraction", "Kilauan")}: ${(dropletStrength * 100).roundToInt()}%",
+                                                            fontSize = (12 * fontScale).sp,
+                                                            color = shinyPalette.text,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                        SegmentedDotSlider(
+                                                            value = dropletStrength,
+                                                            onValueChange = { dropletStrength = it.coerceIn(0.3f, 1.5f) },
+                                                            onValueChangeFinished = { persistAll(pushCloud = false) },
+                                                            valueRange = 0.3f..1.5f,
+                                                            palette = shinyPalette,
+                                                            segments = 4
+                                                        )
+                                                        Text(
+                                                            text = "${ui.fontScaleLabel}: ${(fontScale * 100).roundToInt()}%",
+                                                            fontSize = (12 * fontScale).sp,
+                                                            color = shinyPalette.text,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                        SegmentedDotSlider(
+                                                            value = fontScale,
+                                                            onValueChange = { fontScale = it.coerceIn(0.85f, 1.25f) },
+                                                            onValueChangeFinished = { persistAll(pushCloud = false) },
+                                                            valueRange = 0.85f..1.25f,
+                                                            palette = shinyPalette,
+                                                            segments = 4
+                                                        )
+                                                        Text(
+                                                            text = trLang(lang, "越清透，壁纸越清楚，但字可能比较难看清", "Clearer glass shows more wallpaper but text is harder to read", "Lebih jernih, teks lebih sukar dibaca"),
+                                                            fontSize = (11 * fontScale).sp,
+                                                            color = shinyPalette.muted
+                                                        )
+                                                    }
+                                                }
+
+                                                GlassActionButton(
+                                                    text = trLang(lang, "壁纸", "Wallpaper", "Kertas dinding") + if (showWallPanel) "  ▲" else "  ▼",
+                                                    palette = shinyPalette, glassOpacity = glassOpacity, fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    compact = true,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    showWallPanel = !showWallPanel
+                                                }
+                                                AnimatedVisibility(visible = showWallPanel) {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                                             GlassActionButton(
-                                                                text = "重置位置",
-                                                                palette = palette,
-                                                                glassOpacity = glassOpacity,
-                                                                fontScale = (fontScale * 0.85f).coerceAtLeast(0.78f),
+                                                                text = if (customBgBitmap != null) trLang(lang, "换照片", "Change photo", "Tukar foto") else trLang(lang, "选照片", "Choose photo", "Pilih foto"),
+                                                                palette = shinyPalette, glassOpacity = glassOpacity, fontScale = fontScale,
                                                                 sheenStrength = dropletStrength,
-                                                                compact = true
+                                                                emphasized = true,
+                                                                compact = true,
+                                                                modifier = Modifier.weight(1f)
+                                                            ) {
+                                                                bgPhotoPicker.launch(
+                                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                                )
+                                                            }
+                                                            if (customBgBitmap != null) {
+                                                                GlassActionButton(
+                                                                    text = trLang(lang, "移除照片", "Remove photo", "Buang foto"),
+                                                                    palette = shinyPalette, glassOpacity = glassOpacity, fontScale = fontScale,
+                                                                    sheenStrength = dropletStrength,
+                                                                    compact = true,
+                                                                    modifier = Modifier.weight(1f)
+                                                                ) {
+                                                                    customBgPath = ""
+                                                                    bgScale = 1.0f
+                                                                    bgOffsetX = 0f
+                                                                    bgOffsetY = 0f
+                                                                    bgDimAlpha = 0f
+                                                                    bgFitFull = true
+                                                                    isDark = true
+                                                                    themeMode = 0
+                                                                    try {
+                                                                        File(context.filesDir, "custom_bg_photo.jpg").delete()
+                                                                    } catch (_: Exception) {
+                                                                    }
+                                                                    persistAll(pushCloud = false)
+                                                                }
+                                                            }
+                                                        }
+                                                        if (customBgBitmap != null) {
+                                                            SlidingDropletSelectorRow(
+                                                                items = listOf(trLang(lang, "完整显示", "Fit", "Muat"), trLang(lang, "铺满屏幕", "Fill", "Penuh")),
+                                                                selectedIndex = if (bgFitFull) 0 else 1,
+                                                                onSelect = { idx ->
+                                                                    bgFitFull = (idx == 0)
+                                                                    bgScale = 1.0f
+                                                                    bgOffsetX = 0f
+                                                                    bgOffsetY = 0f
+                                                                    persistAll(pushCloud = false)
+                                                                },
+                                                                palette = shinyPalette, glassOpacity = glassOpacity, fontScale = fontScale,
+                                                                dropletStrength = dropletStrength,
+                                                                heightDp = 34
+                                                            )
+                                                            Text(
+                                                                text = "${trLang(lang, "缩放", "Zoom", "Zum")}: ${(bgScale * 100).roundToInt()}%",
+                                                                fontSize = (12 * fontScale).sp,
+                                                                color = shinyPalette.text,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+                                                            SegmentedDotSlider(
+                                                                value = bgScale,
+                                                                onValueChange = { bgScale = it.coerceIn(0.5f, 2.2f) },
+                                                                onValueChangeFinished = { persistAll(pushCloud = false) },
+                                                                valueRange = 0.5f..2.2f,
+                                                                palette = shinyPalette,
+                                                                segments = 4
+                                                            )
+                                                            Text(
+                                                                text = "${trLang(lang, "左右", "Horizontal", "Mendatar")}: ${(bgOffsetX * 100).roundToInt()}%",
+                                                                fontSize = (12 * fontScale).sp,
+                                                                color = shinyPalette.text,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+                                                            SegmentedDotSlider(
+                                                                value = bgOffsetX,
+                                                                onValueChange = { bgOffsetX = it.coerceIn(-1f, 1f) },
+                                                                onValueChangeFinished = { persistAll(pushCloud = false) },
+                                                                valueRange = -1f..1f,
+                                                                palette = shinyPalette,
+                                                                segments = 4
+                                                            )
+                                                            Text(
+                                                                text = "${trLang(lang, "上下", "Vertical", "Menegak")}: ${(bgOffsetY * 100).roundToInt()}%",
+                                                                fontSize = (12 * fontScale).sp,
+                                                                color = shinyPalette.text,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+                                                            SegmentedDotSlider(
+                                                                value = bgOffsetY,
+                                                                onValueChange = { bgOffsetY = it.coerceIn(-1f, 1f) },
+                                                                onValueChangeFinished = { persistAll(pushCloud = false) },
+                                                                valueRange = -1f..1f,
+                                                                palette = shinyPalette,
+                                                                segments = 4
+                                                            )
+                                                            Text(
+                                                                text = "${trLang(lang, "照片压暗", "Dim photo", "Gelapkan")}: ${(bgDimAlpha * 100).roundToInt()}%",
+                                                                fontSize = (12 * fontScale).sp,
+                                                                color = shinyPalette.text,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+                                                            SegmentedDotSlider(
+                                                                value = bgDimAlpha,
+                                                                onValueChange = { bgDimAlpha = it.coerceIn(0f, 0.85f) },
+                                                                onValueChangeFinished = { persistAll(pushCloud = false) },
+                                                                valueRange = 0f..0.85f,
+                                                                palette = shinyPalette,
+                                                                segments = 4
+                                                            )
+                                                            GlassActionButton(
+                                                                text = trLang(lang, "重置位置", "Reset position", "Set semula"),
+                                                                palette = shinyPalette, glassOpacity = glassOpacity, fontScale = fontScale,
+                                                                sheenStrength = dropletStrength,
+                                                                compact = true,
+                                                                modifier = Modifier.fillMaxWidth()
                                                             ) {
                                                                 bgScale = 1.0f
                                                                 bgOffsetX = 0f
                                                                 bgOffsetY = 0f
-                                                                bgDimAlpha = 0.25f
+                                                                bgDimAlpha = 0f
                                                                 persistAll(pushCloud = false)
-                                                           }
-                                                       }
-                                                        SegmentedDotSlider(
-                                                            value = bgScale,
-                                                            onValueChange = { bgScale = it.coerceIn(0.5f, 2.2f) },
-                                                            onValueChangeFinished = { persistAll(pushCloud = false) },
-                                                            valueRange = 0.5f..2.2f,
-                                                            palette = palette,
-                                                            segments = 4
-                                                        )
-
-                                                        Text(
-                                                            text = "水平位置: ${(bgOffsetX * 100).roundToInt()}%",
-                                                            fontSize = (12 * fontScale).sp,
-                                                            color = palette.text,
-                                                            fontWeight = FontWeight.SemiBold
-                                                        )
-                                                        SegmentedDotSlider(
-                                                            value = bgOffsetX,
-                                                            onValueChange = { bgOffsetX = it.coerceIn(-1f, 1f) },
-                                                            onValueChangeFinished = { persistAll(pushCloud = false) },
-                                                            valueRange = -1f..1f,
-                                                            palette = palette,
-                                                            segments = 4
-                                                        )
-
-                                                        Text(
-                                                            text = "垂直位置: ${(bgOffsetY * 100).roundToInt()}%",
-                                                            fontSize = (12 * fontScale).sp,
-                                                            color = palette.text,
-                                                            fontWeight = FontWeight.SemiBold
-                                                        )
-                                                        SegmentedDotSlider(
-                                                            value = bgOffsetY,
-                                                            onValueChange = { bgOffsetY = it.coerceIn(-1f, 1f) },
-                                                            onValueChangeFinished = { persistAll(pushCloud = false) },
-                                                            valueRange = -1f..1f,
-                                                            palette = palette,
-                                                            segments = 4
-                                                        )
-
-                                                        Text(
-                                                            text = "背景暗化遮罩: ${(bgDimAlpha * 100).roundToInt()}%",
-                                                            fontSize = (12 * fontScale).sp,
-                                                            color = palette.text,
-                                                            fontWeight = FontWeight.SemiBold
-                                                        )
-                                                        SegmentedDotSlider(
-                                                            value = bgDimAlpha,
-                                                            onValueChange = { bgDimAlpha = it.coerceIn(0f, 0.85f) },
-                                                            onValueChangeFinished = { persistAll(pushCloud = false) },
-                                                            valueRange = 0f..0.85f,
-                                                            palette = palette,
-                                                            segments = 4
-                                                        )
-                                                   }
-                                               }
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                            }
                                        }
                                    }
 
                                     item(key = "settings_tools_card") {
-                                        GlassCard(palette, glassOpacity, dropletStrength) {
+                                        GlassCard(shinyPalette, glassOpacity, dropletStrength) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Text(
                                                     text = "$LOCAL_VERSION_NAME (code $LOCAL_VERSION_CODE) · $updateStatusText",
                                                     fontSize = (12 * fontScale).sp,
-                                                    color = palette.muted
+                                                    color = shinyPalette.muted
                                                 )
                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                                     GlassActionButton(
                                                         text = if (isDownloadingUpdate) "..." else ui.checkUpdateBtn,
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         glassOpacity = glassOpacity,
                                                         fontScale = fontScale,
                                                         sheenStrength = dropletStrength,
@@ -7557,7 +7736,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     ) { triggerCheckUpdate(showToastIfLatest = true) }
                                                     GlassActionButton(
                                                         text = ui.releaseNotesBtn,
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         glassOpacity = glassOpacity,
                                                         fontScale = fontScale,
                                                         sheenStrength = dropletStrength,
@@ -7568,7 +7747,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                                     GlassActionButton(
                                                         text = ui.openLinkQrBtn,
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         glassOpacity = glassOpacity,
                                                         fontScale = fontScale,
                                                         sheenStrength = dropletStrength,
@@ -7580,7 +7759,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                    }
                                                     GlassActionButton(
                                                         text = ui.crashLogTitle,
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         glassOpacity = glassOpacity,
                                                         fontScale = fontScale,
                                                         sheenStrength = dropletStrength,
@@ -7594,7 +7773,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                                     GlassActionButton(
                                                         text = ui.clearCacheBtn,
-                                                        palette = palette,
+                                                        palette = shinyPalette,
                                                         glassOpacity = glassOpacity,
                                                         fontScale = fontScale,
                                                         sheenStrength = dropletStrength,
@@ -7608,7 +7787,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     if (isManager) {
                                                         GlassActionButton(
                                                             text = ui.resetStockBtn,
-                                                            palette = palette,
+                                                            palette = shinyPalette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = fontScale,
                                                             sheenStrength = dropletStrength,
@@ -7654,7 +7833,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         pullFromSheetNow(showToast = false, forceBypassGrace = true)
                                    }
                                 },
-                                palette = palette,
+                                palette = shinyPalette,
                                 glassOpacity = glassOpacity,
                                 fontScale = fontScale,
                                 dropletStrength = dropletStrength
@@ -7662,7 +7841,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                        }
                    }
 
-                    val fadeColor = if (hasCustomBg) Color.Transparent else palette.pageBg
+                    val fadeColor = if (hasCustomBg) Color.Transparent else shinyPalette.pageBg
                     val topFadeBrush = Brush.verticalGradient(
                         0.00f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.10f).coerceIn(0.34f, 0.55f) else 0.82f),
                         0.45f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.16f).coerceIn(0.24f, 0.50f) else 0.46f),
@@ -7697,8 +7876,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     if (hasCustomBg) {
                                         Modifier
                                             .clip(RoundedCornerShape(22.dp))
-                                            .liquidFrost()
-                                            .background(if (palette.isDark) Color.Black.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.42f))
+                                            .liquidFrost(22)
+                                            .background(if (shinyPalette.isDark) Color.Black.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.42f))
                                             .border(1.dp, Color.White.copy(alpha = 0.70f), RoundedCornerShape(22.dp))
                                             .padding(horizontal = 14.dp, vertical = 6.dp)
                                     } else {
@@ -7711,11 +7890,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 text = headerTitle,
                                 style = readableTextStyle(
                                     baseSizeSp = 18.5f * fontScale,
-                                    color = palette.text,
+                                    color = shinyPalette.text,
                                     fontWeight = FontWeight.Bold,
                                     hasCustomBg = false,
                                     dimAlpha = bgDimAlpha,
-                                    isDark = palette.isDark
+                                    isDark = shinyPalette.isDark
                                 ),
                                 maxLines = 1,
                                 softWrap = false,
@@ -7730,11 +7909,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 text = "${currentRole.label(lang)}$lockBadge · ${if (googleEmail.isNotBlank()) googleEmail else "Guest"}",
                                 style = readableTextStyle(
                                     baseSizeSp = 11f * fontScale,
-                                    color = palette.accent,
+                                    color = shinyPalette.accent,
                                     fontWeight = FontWeight.Medium,
                                     hasCustomBg = false,
                                     dimAlpha = bgDimAlpha,
-                                    isDark = palette.isDark
+                                    isDark = shinyPalette.isDark
                                 ),
                                 maxLines = 1,
                                 softWrap = false,
@@ -7743,9 +7922,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                        }
                         Spacer(Modifier.width(8.dp))
                         GearButton(
-                            palette = palette,
+                            palette = shinyPalette,
                             active = currentTab == 2,
-                            tint = palette.text
+                            tint = shinyPalette.text
                         ) {
                             currentTab = if (currentTab == 2) lastMainTab else 2
                        }
@@ -7758,7 +7937,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 if (showAccAddDialog && isManager) {
                     FrostedGlassModal(
                         title = ui.addAccHeader,
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -7793,10 +7972,10 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         dismissText = ui.clearLabel,
                         onDismissAction = { showAccAddDialog = false }
                     ) {
-                        LiquidInput(newAccModel, { newAccModel = it }, ui.newAccModelPlaceholder, palette, fontScale)
-                        LiquidInput(newAccColor, { newAccColor = it }, ui.newColorPlaceholder, palette, fontScale)
-                        LiquidInput(newAccQty, { raw -> newAccQty = raw.filter { it.isDigit() } }, ui.stockLabel, palette, fontScale)
-                        LiquidInput(newAccType, { newAccType = it }, ui.newItemTypePlaceholder, palette, fontScale)
+                        LiquidInput(newAccModel, { newAccModel = it }, ui.newAccModelPlaceholder, shinyPalette, fontScale)
+                        LiquidInput(newAccColor, { newAccColor = it }, ui.newColorPlaceholder, shinyPalette, fontScale)
+                        LiquidInput(newAccQty, { raw -> newAccQty = raw.filter { it.isDigit() } }, ui.stockLabel, shinyPalette, fontScale)
+                        LiquidInput(newAccType, { newAccType = it }, ui.newItemTypePlaceholder, shinyPalette, fontScale)
                    }
                }
 
@@ -7805,7 +7984,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     FrostedGlassModal(
                         title = "拍单记录销售",
                         solid = true,
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -7830,7 +8009,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         Text(
                             text = "请拍正、拍清楚整张单（要看得到 Document No. 和 Amount）。",
                             fontSize = (13 * fontScale).sp,
-                            color = palette.text
+                            color = shinyPalette.text
                         )
                    }
                }
@@ -7851,7 +8030,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     FrostedGlassModal(
                         title = "确认销售记录",
                         solid = true,
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -7928,11 +8107,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF22C55E)
                             )
-                            Text(saleInvoice, fontSize = (18 * fontScale).sp, fontWeight = FontWeight.Bold, color = palette.text)
+                            Text(saleInvoice, fontSize = (18 * fontScale).sp, fontWeight = FontWeight.Bold, color = shinyPalette.text)
                             if (saleScanned != "-") {
-                                Text("记录人：$saleScanned", fontSize = (14 * fontScale).sp, color = palette.text)
+                                Text("记录人：$saleScanned", fontSize = (14 * fontScale).sp, color = shinyPalette.text)
                            }
-                            Text("库存不会再扣。", fontSize = (13 * fontScale).sp, color = palette.muted)
+                            Text("库存不会再扣。", fontSize = (13 * fontScale).sp, color = shinyPalette.muted)
                         } else {
                         if (saleError.isNotBlank()) {
                             Text(
@@ -7950,12 +8129,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 color = Color(0xFFF59E0B)
                             )
                        }
-                        Text("Invoice No", fontSize = (12 * fontScale).sp, color = palette.muted)
-                        LiquidInput(saleInvoice, { saleInvoice = it }, "TLCS-0000-0000", palette, fontScale)
-                        Text("Date", fontSize = (12 * fontScale).sp, color = palette.muted)
-                        LiquidInput(saleDate, { saleDate = it }, "dd/MM/yyyy", palette, fontScale)
+                        Text("Invoice No", fontSize = (12 * fontScale).sp, color = shinyPalette.muted)
+                        LiquidInput(saleInvoice, { saleInvoice = it }, "TLCS-0000-0000", shinyPalette, fontScale)
+                        Text("Date", fontSize = (12 * fontScale).sp, color = shinyPalette.muted)
+                        LiquidInput(saleDate, { saleDate = it }, "dd/MM/yyyy", shinyPalette, fontScale)
 
-                        Text("扣库存", fontSize = (13 * fontScale).sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                        Text("扣库存", fontSize = (13 * fontScale).sp, fontWeight = FontWeight.Bold, color = shinyPalette.accent)
                         saleLines.forEachIndexed { i, line ->
                             val stock = (if (line.isAcc) accessoryStocks else phoneStocks)
                                 .firstOrNull { it.model == line.model && it.color == line.color }
@@ -7964,7 +8143,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(palette.accent.copy(alpha = 0.18f))
+                                    .background(shinyPalette.accent.copy(alpha = 0.18f))
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -7976,22 +8155,22 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     },
                                     fontSize = (20 * fontScale).sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = if (unknown) Color(0xFFF59E0B) else palette.text
+                                    color = if (unknown) Color(0xFFF59E0B) else shinyPalette.text
                                 )
                                 if (line.include && !unknown) {
                                     Text(
                                         text = "${line.color}  ·  −${line.qty}（现有 ${stock?.stock ?: "?"}）",
                                         fontSize = (16 * fontScale).sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = palette.text
+                                        color = shinyPalette.text
                                     )
                                }
-                                Text(text = "单上：${line.desc}", fontSize = (12 * fontScale).sp, color = palette.muted)
+                                Text(text = "单上：${line.desc}", fontSize = (12 * fontScale).sp, color = shinyPalette.muted)
                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 GlassActionButton(
                                     text = "选货品",
-                                    palette = palette,
+                                    palette = shinyPalette,
                                     glassOpacity = glassOpacity,
                                     fontScale = fontScale,
                                     sheenStrength = dropletStrength,
@@ -8003,7 +8182,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                }
                                 GlassActionButton(
                                     text = if (line.include) "不扣" else "要扣",
-                                    palette = palette,
+                                    palette = shinyPalette,
                                     glassOpacity = glassOpacity,
                                     fontScale = fontScale,
                                     sheenStrength = dropletStrength,
@@ -8014,7 +8193,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                        }
                         GlassActionButton(
                             text = "+ 加手机 / 配件",
-                            palette = palette,
+                            palette = shinyPalette,
                             glassOpacity = glassOpacity,
                             fontScale = fontScale,
                             sheenStrength = dropletStrength,
@@ -8031,7 +8210,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 text = if (film == null) "配件库存里找不到贴膜" else "贴膜  −${salePrices.size}（现有 ${film.stock}）",
                                 fontSize = (13 * fontScale).sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = palette.text
+                                color = shinyPalette.text
                             )
                        }
 
@@ -8046,13 +8225,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             Text(
                                 text = "膜 ${i + 1} 价钱 (RM)",
                                 fontSize = (12 * fontScale).sp,
-                                color = palette.muted
+                                color = shinyPalette.muted
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 FILM_PRICES.forEach { p ->
                                     GlassActionButton(
                                         text = "$p",
-                                        palette = palette,
+                                        palette = shinyPalette,
                                         glassOpacity = glassOpacity,
                                         fontScale = fontScale,
                                         sheenStrength = dropletStrength,
@@ -8063,7 +8242,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                }
                                 GlassActionButton(
                                     text = "✕",
-                                    palette = palette,
+                                    palette = shinyPalette,
                                     glassOpacity = glassOpacity,
                                     fontScale = fontScale,
                                     sheenStrength = dropletStrength,
@@ -8074,7 +8253,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                        }
                         GlassActionButton(
                             text = "+ 加一片膜",
-                            palette = palette,
+                            palette = shinyPalette,
                             glassOpacity = glassOpacity,
                             fontScale = fontScale,
                             sheenStrength = dropletStrength,
@@ -8082,14 +8261,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             modifier = Modifier.fillMaxWidth()
                         ) { salePrices.add(0) }
 
-                        Text("DTP（可以留空）", fontSize = (12 * fontScale).sp, color = palette.muted)
-                        LiquidInput(saleDtp, { saleDtp = it }, "DTP", palette, fontScale)
+                        Text("DTP（可以留空）", fontSize = (12 * fontScale).sp, color = shinyPalette.muted)
+                        LiquidInput(saleDtp, { saleDtp = it }, "DTP", shinyPalette, fontScale)
 
                         Text(
                             text = "Promoter: ${salePromoter.ifBlank { "请选（这个账号只需选一次）" }}",
                             fontSize = (13 * fontScale).sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = palette.text
+                            color = shinyPalette.text
                         )
                         if (pickingPromoter) {
                             val names = (0..3)
@@ -8099,7 +8278,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             names.forEach { name ->
                                 GlassActionButton(
                                     text = name,
-                                    palette = palette,
+                                    palette = shinyPalette,
                                     glassOpacity = glassOpacity,
                                     fontScale = fontScale,
                                     sheenStrength = dropletStrength,
@@ -8111,7 +8290,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         } else {
                             GlassActionButton(
                                 text = "换名字",
-                                palette = palette,
+                                palette = shinyPalette,
                                 glassOpacity = glassOpacity,
                                 fontScale = fontScale,
                                 sheenStrength = dropletStrength,
@@ -8127,15 +8306,15 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     FrostedGlassModal(
                         title = "选货品",
                         solid = true,
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = 0f,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
                         confirmText = "返回",
                         onDismiss = { pickingLine = -1 }
                     ) {
-                        Text(saleLines[pickingLine].desc, fontSize = (12 * fontScale).sp, color = palette.muted)
-                        LiquidInput(pickSearch, { pickSearch = it }, ui.searchPlaceholder, palette, fontScale)
+                        Text(saleLines[pickingLine].desc, fontSize = (12 * fontScale).sp, color = shinyPalette.muted)
+                        LiquidInput(pickSearch, { pickSearch = it }, ui.searchPlaceholder, shinyPalette, fontScale)
                         val all = phoneStocks.map { it to false } + accessoryStocks.map { it to true }
                         val words = pickSearch.trim().split(" ").filter { it.isNotBlank() }
                         all.filter { (st, _) -> words.all { w -> "${st.model} ${st.color}".contains(w, true) } }
@@ -8143,7 +8322,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             .forEach { (st, isAcc) ->
                                 GlassActionButton(
                                     text = "${st.model} · ${st.color} (${st.stock})",
-                                    palette = palette,
+                                    palette = shinyPalette,
                                     glassOpacity = glassOpacity,
                                     fontScale = fontScale,
                                     sheenStrength = dropletStrength,
@@ -8170,7 +8349,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 if (showDailyPrompt && !dailyCheckOpen) {
                     FrostedGlassModal(
                         title = tr("该盘点了", "Time to check stock", "Masa semak stok"),
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -8193,7 +8372,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 "Sudah lepas 9:30 dan semakan stok pembukaan belum selesai."
                             ),
                             fontSize = (14.5 * fontScale).sp,
-                            color = palette.text
+                            color = shinyPalette.text
                         )
                    }
                }
@@ -8202,7 +8381,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 if (dailyCheckOpen) {
                     DailyStockCheckScreen(
                         lang = lang,
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -8255,7 +8434,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 if (showReceiveSource) {
                     FrostedGlassModal(
                         title = "拍出库单",
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -8272,7 +8451,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         },
                         solid = true
                     ) {
-                        Text("整张表格要拍进去，纸尽量放平", fontSize = (13 * fontScale).sp, color = palette.text)
+                        Text("整张表格要拍进去，纸尽量放平", fontSize = (13 * fontScale).sp, color = shinyPalette.text)
                    }
                }
 
@@ -8281,7 +8460,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     val done = receiveScanned.isNotBlank()
                     FrostedGlassModal(
                         title = if (done) "✓ 这张单入过了" else "确认来货",
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -8333,25 +8512,25 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (done) {
-                                Text("$receiveDoc\n记录人：$receiveScanned\n库存不会再加。", fontSize = (14 * fontScale).sp, color = palette.text)
+                                Text("$receiveDoc\n记录人：$receiveScanned\n库存不会再加。", fontSize = (14 * fontScale).sp, color = shinyPalette.text)
                             } else {
-                                Text("单号", fontSize = (12 * fontScale).sp, color = palette.muted)
+                                Text("单号", fontSize = (12 * fontScale).sp, color = shinyPalette.muted)
                                 LiquidInput(
                                     value = receiveDoc,
                                     onValueChange = { receiveDoc = it.trim().uppercase(Locale.ROOT) },
                                     placeholder = "SGMY…",
-                                    palette = palette,
+                                    palette = shinyPalette,
                                     fontScale = fontScale
                                 )
                                 receiveWarnings.forEach {
                                     Text(it, fontSize = (12.5 * fontScale).sp, color = Color(0xFFF59E0B))
                                }
-                                Text("单上备注（写 型号-数量颜色 会记成欠货）", fontSize = (12 * fontScale).sp, color = palette.muted)
+                                Text("单上备注（写 型号-数量颜色 会记成欠货）", fontSize = (12 * fontScale).sp, color = shinyPalette.muted)
                                 LiquidInput(
                                     value = receiveRemark,
                                     onValueChange = { receiveRemark = it },
                                     placeholder = "例：V80LITE(8+256)-2PINK",
-                                    palette = palette,
+                                    palette = shinyPalette,
                                     fontScale = fontScale
                                 )
                                 receiveLines.forEachIndexed { index, line ->
@@ -8359,31 +8538,31 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(palette.muted.copy(alpha = 0.12f))
+                                            .background(shinyPalette.muted.copy(alpha = 0.12f))
                                             .padding(10.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
                                             text = (if (line.item.isPhone) "手机" else "配件 / 礼品") + "  × ${line.item.qty}",
                                             fontSize = (12 * fontScale).sp,
-                                            color = palette.muted
+                                            color = shinyPalette.muted
                                         )
                                         Text(
                                             text = if (line.model.isBlank()) line.item.name else "${line.model} ${line.color}",
                                             fontSize = (16 * fontScale).sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = palette.text
+                                            color = shinyPalette.text
                                         )
                                         if (line.model.isBlank()) {
                                             Text("库存里认不到：只记录，不加库存", fontSize = (11.5 * fontScale).sp, color = Color(0xFFF59E0B))
                                        }
                                         line.item.imeis.forEach {
-                                            Text(it, fontSize = (12.5 * fontScale).sp, color = palette.muted)
+                                            Text(it, fontSize = (12.5 * fontScale).sp, color = shinyPalette.muted)
                                        }
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             GlassActionButton(
                                                 text = "选货品",
-                                                palette = palette,
+                                                palette = shinyPalette,
                                                 glassOpacity = glassOpacity,
                                                 fontScale = fontScale,
                                                 sheenStrength = dropletStrength,
@@ -8395,7 +8574,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             if (line.model.isNotBlank()) {
                                                 GlassActionButton(
                                                     text = "不加库存",
-                                                    palette = palette,
+                                                    palette = shinyPalette,
                                                     glassOpacity = glassOpacity,
                                                     fontScale = fontScale,
                                                     sheenStrength = dropletStrength,
@@ -8417,7 +8596,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 receiveLines.getOrNull(receivePicking)?.let { line ->
                     FrostedGlassModal(
                         title = "选货品",
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -8427,12 +8606,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         solid = true
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("单上：${line.item.name}", fontSize = (12 * fontScale).sp, color = palette.muted)
+                            Text("单上：${line.item.name}", fontSize = (12 * fontScale).sp, color = shinyPalette.muted)
                             LiquidInput(
                                 value = receiveSearch,
                                 onValueChange = { receiveSearch = it },
                                 placeholder = "搜索型号 / 颜色",
-                                palette = palette,
+                                palette = shinyPalette,
                                 fontScale = fontScale
                             )
                             val source = if (line.item.isPhone) phoneStocks.toList() else accessoryStocks.toList()
@@ -8441,7 +8620,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     Text(
                                         text = "${stock.model} · ${stock.color}（现有 ${stock.stock}）",
                                         fontSize = (13.5 * fontScale).sp,
-                                        color = palette.text,
+                                        color = shinyPalette.text,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
@@ -8464,7 +8643,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 val openSheet = auditSheet
                 if (auditOpen && openSheet != null) {
                     StockAuditScreen(
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -8489,7 +8668,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     CashCountDialog(
                         lang = lang,
                         type = cashType,
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -8517,7 +8696,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     FrostedGlassModal(
                         title = ui.installmentTitle,
                         solid = true,
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -8539,7 +8718,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             Text(
                                 text = ui.installmentQuestion,
                                 fontSize = (14.5 * fontScale).sp,
-                                color = palette.text
+                                color = shinyPalette.text
                             )
                             if (activePromos.isNotEmpty()) {
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -8547,12 +8726,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         text = "Credit Card 信用卡分期优惠",
                                         fontSize = (13 * fontScale).sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = palette.accent
+                                        color = shinyPalette.accent
                                     )
                                     Text(
                                         text = "Exclusive of Concept Store Promotion Policy",
                                         fontSize = (11 * fontScale).sp,
-                                        color = palette.muted
+                                        color = shinyPalette.muted
                                     )
                                }
                                 activePromos.forEach { promo ->
@@ -8560,8 +8739,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(palette.accent.copy(alpha = 0.12f))
-                                            .border(1.dp, palette.accent.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+                                            .background(shinyPalette.accent.copy(alpha = 0.12f))
+                                            .border(1.dp, shinyPalette.accent.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
                                             .padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
@@ -8574,33 +8753,33 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                 text = promo.series,
                                                 fontSize = (14.5 * fontScale).sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = palette.text
+                                                color = shinyPalette.text
                                             )
                                             Text(
                                                 text = "${promo.benefitLabel} ${promo.rebate}",
                                                 fontSize = (14.5 * fontScale).sp,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = palette.accent
+                                                color = shinyPalette.accent
                                             )
                                        }
                                         Text(
                                             text = "Date: ${promo.periodText}",
                                             fontSize = (11.5 * fontScale).sp,
-                                            color = palette.muted
+                                            color = shinyPalette.muted
                                         )
                                         if (promo.note.isNotEmpty()) {
                                             Text(
                                                 text = promo.note,
                                                 fontSize = (11.5 * fontScale).sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = palette.text
+                                                color = shinyPalette.text
                                             )
                                        }
                                         if (!sameBanks) {
                                             Text(
                                                 text = "Bank: ${promo.banks}",
                                                 fontSize = (11.5 * fontScale).sp,
-                                                color = palette.muted
+                                                color = shinyPalette.muted
                                             )
                                        }
                                    }
@@ -8609,7 +8788,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     Text(
                                         text = "Bank: ${activePromos.first().banks}",
                                         fontSize = (11.5 * fontScale).sp,
-                                        color = palette.muted
+                                        color = shinyPalette.muted
                                     )
                                }
                            }
@@ -8625,7 +8804,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     val safeReturnQty = returnQty.coerceIn(1, maxReturn)
                     FrostedGlassModal(
                         title = "${ui.returnBtn} · ${targetItem.model}",
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -8642,7 +8821,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             Text(
                                 text = "${targetItem.color} · 当前${ui.stockLabel}: ${targetItem.stock}",
                                 fontSize = (12.5 * fontScale).sp,
-                                color = palette.muted
+                                color = shinyPalette.muted
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -8651,7 +8830,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             ) {
                                 GlassActionButton(
                                     text = "-1",
-                                    palette = palette,
+                                    palette = shinyPalette,
                                     glassOpacity = glassOpacity,
                                     fontScale = fontScale,
                                     sheenStrength = dropletStrength,
@@ -8664,13 +8843,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     text = "$safeReturnQty",
                                     fontSize = (22 * fontScale).sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = palette.accent,
+                                    color = shinyPalette.accent,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.weight(1.2f)
                                 )
                                 GlassActionButton(
                                     text = "+1",
-                                    palette = palette,
+                                    palette = shinyPalette,
                                     glassOpacity = glassOpacity,
                                     fontScale = fontScale,
                                     sheenStrength = dropletStrength,
@@ -8688,7 +8867,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 listOf(1, 2, 3, 5, maxReturn).distinct().forEach { preset ->
                                     GlassActionButton(
                                         text = if (preset == maxReturn) "全部($preset)" else "${preset}件",
-                                        palette = palette,
+                                        palette = shinyPalette,
                                         glassOpacity = glassOpacity,
                                         fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
                                         sheenStrength = dropletStrength,
@@ -8716,7 +8895,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
 
                     FrostedGlassModal(
                         title = ui.googleLoginTitle,
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -8740,11 +8919,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     ui.googleLoginDesc
                                 },
                                 fontSize = (12 * fontScale).sp,
-                                color = palette.muted
+                                color = shinyPalette.muted
                             )
                             GlassActionButton(
                                 text = if (isSigningIn) "Connecting Google..." else "G  Continue with Google",
-                                palette = palette,
+                                palette = shinyPalette,
                                 glassOpacity = glassOpacity,
                                 fontScale = fontScale,
                                 sheenStrength = dropletStrength,
@@ -8770,26 +8949,26 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 Text(
                                     text = "当前账号: $draftEmail",
                                     fontSize = (11.5 * fontScale).sp,
-                                    color = palette.accent
+                                    color = shinyPalette.accent
                                 )
                            }
                             LiquidInput(
                                 value = draftName,
                                 onValueChange = { draftName = it },
                                 placeholder = ui.googleNamePlaceholder,
-                                palette = palette,
+                                palette = shinyPalette,
                                 fontScale = fontScale
                             )
                             Text(
                                 text = ui.selectStoreLabel,
                                 fontSize = (12.5 * fontScale).sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = palette.text
+                                color = shinyPalette.text
                             )
                             if (isStaffSpaceLocked) {
                                 GlassActionButton(
                                     text = "${currentStore.displayName} [已锁定门店]",
-                                    palette = palette,
+                                    palette = shinyPalette,
                                     glassOpacity = glassOpacity,
                                     fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
                                     sheenStrength = dropletStrength,
@@ -8806,7 +8985,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     val lockedEmail = lockedManagerEmails[st.id].orEmpty()
                                     GlassActionButton(
                                         text = if (isLocked) "${st.displayName} [店长:${lockedEmail.substringBefore("@")}]" else st.displayName,
-                                        palette = palette,
+                                        palette = shinyPalette,
                                         glassOpacity = glassOpacity,
                                         fontScale = (fontScale * 0.9f).coerceAtLeast(0.8f),
                                         sheenStrength = dropletStrength,
@@ -8825,12 +9004,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 text = ui.selectRoleLabel,
                                 fontSize = (12.5 * fontScale).sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = palette.text
+                                color = shinyPalette.text
                             )
                             if (isStaffSpaceLocked) {
                                 GlassActionButton(
                                     text = "${UserRole.STAFF.label(lang)} [已锁定]",
-                                    palette = palette,
+                                    palette = shinyPalette,
                                     glassOpacity = glassOpacity,
                                     fontScale = fontScale,
                                     sheenStrength = dropletStrength,
@@ -8855,7 +9034,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         val isMgrBlocked = roleItem == UserRole.MANAGER && managerBlockedForDraft
                                         GlassActionButton(
                                             text = if (isMgrBlocked) "${roleItem.label(lang)}(已锁)" else roleItem.label(lang),
-                                            palette = palette,
+                                            palette = shinyPalette,
                                             glassOpacity = glassOpacity,
                                             fontScale = fontScale,
                                             sheenStrength = dropletStrength,
@@ -8884,7 +9063,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 ) {
                                     GlassActionButton(
                                         text = ui.signOutBtn,
-                                        palette = palette,
+                                        palette = shinyPalette,
                                         glassOpacity = glassOpacity,
                                         fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
                                         sheenStrength = dropletStrength,
@@ -8896,7 +9075,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                    }
                                     GlassActionButton(
                                         text = ui.deleteAccountBtn,
-                                        palette = palette,
+                                        palette = shinyPalette,
                                         glassOpacity = glassOpacity,
                                         fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
                                         sheenStrength = dropletStrength,
@@ -8914,7 +9093,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 if (showDeleteAccountConfirm) {
                     FrostedGlassModal(
                         title = ui.deleteAccountBtn,
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -8927,7 +9106,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         Text(
                             text = "确认清除当前账号（${googleEmail.ifBlank { "当前账号" }}）的本地登录信息与对应门店锁定状态？",
                             fontSize = (13 * fontScale).sp,
-                            color = palette.text
+                            color = shinyPalette.text
                         )
                    }
                }
@@ -8935,7 +9114,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 if (showAdminPasswordDialog && !isStaffSpaceLocked) {
                     FrostedGlassModal(
                         title = "管理员密码验证",
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -8963,7 +9142,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             value = adminPasswordInput,
                             onValueChange = { adminPasswordInput = it },
                             placeholder = "输入管理员密码",
-                            palette = palette,
+                            palette = shinyPalette,
                             fontScale = fontScale
                         )
                    }
@@ -8972,7 +9151,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 if (showAdminUnlockPage && !isStaffSpaceLocked) {
                     FrostedGlassModal(
                         title = "门店店长锁定管理",
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -8987,7 +9166,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color.White.copy(alpha = if (palette.isDark) 0.06f else 0.35f))
+                                        .background(Color.White.copy(alpha = if (shinyPalette.isDark) 0.06f else 0.35f))
                                         .padding(10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
@@ -8997,17 +9176,17 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             text = st.displayName,
                                             fontSize = (13 * fontScale).sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = palette.text
+                                            color = shinyPalette.text
                                         )
                                         Text(
                                             text = if (isLocked) "已锁定: ${lockedEmail.ifBlank { "Manager" }}" else "未锁定",
                                             fontSize = (11 * fontScale).sp,
-                                            color = if (isLocked) palette.accent else palette.muted
+                                            color = if (isLocked) shinyPalette.accent else shinyPalette.muted
                                         )
                                    }
                                     GlassActionButton(
                                         text = if (isLocked) "解锁" else "锁定",
-                                        palette = palette,
+                                        palette = shinyPalette,
                                         glassOpacity = glassOpacity,
                                         fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
                                         sheenStrength = dropletStrength,
@@ -9030,57 +9209,10 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                    }
                }
 
-                if (showAdjustDialog) {
-                    FrostedGlassModal(
-                        title = ui.a11yTitle,
-                        palette = palette,
-                        glassOpacity = glassOpacity,
-                        fontScale = fontScale,
-                        dropletStrength = dropletStrength,
-                        confirmText = ui.confirmBtn,
-                        onDismiss = { showAdjustDialog = false }
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                "${ui.glassOpacityLabel}: ${glassModeLabel(glassOpacity, lang)}",
-                                fontSize = 13.sp,
-                                color = palette.text,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            SegmentedDotSlider(
-                                value = glassOpacity,
-                                onValueChange = { glassOpacity = it },
-                                onValueChangeFinished = { persistAll() },
-                                valueRange = 0f..1f,
-                                palette = palette,
-                                segments = 4
-                            )
-                            Text("${ui.dropletScaleLabel}: ${(dropletStrength * 100).toInt()}%", fontSize = 13.sp, color = palette.text)
-                            SegmentedDotSlider(
-                                value = dropletStrength,
-                                onValueChange = { dropletStrength = it },
-                                onValueChangeFinished = { persistAll() },
-                                valueRange = 0.3f..1.5f,
-                                palette = palette,
-                                segments = 4
-                            )
-                            Text("${ui.fontScaleLabel}: ${(fontScale * 100).toInt()}%", fontSize = 13.sp, color = palette.text)
-                            SegmentedDotSlider(
-                                value = fontScale,
-                                onValueChange = { fontScale = it },
-                                onValueChangeFinished = { persistAll() },
-                                valueRange = 0.85f..1.25f,
-                                palette = palette,
-                                segments = 4
-                            )
-                       }
-                   }
-               }
-
                 if (showLinkQrDialog) {
                     FrostedGlassModal(
                         title = ui.qrTitle,
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -9092,13 +9224,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 value = apkQrUrl,
                                 onValueChange = { apkQrUrl = it },
                                 placeholder = ui.apkUrlPlaceholder,
-                                palette = palette,
+                                palette = shinyPalette,
                                 fontScale = 1f
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 GlassActionButton(
                                     text = ui.genQrBtn,
-                                    palette = palette,
+                                    palette = shinyPalette,
                                     glassOpacity = glassOpacity,
                                     fontScale = 1f,
                                     sheenStrength = dropletStrength,
@@ -9112,7 +9244,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                }
                                 GlassActionButton(
                                     text = ui.directDownloadBtn,
-                                    palette = palette,
+                                    palette = shinyPalette,
                                     glassOpacity = glassOpacity,
                                     fontScale = 1f,
                                     sheenStrength = dropletStrength,
@@ -9149,7 +9281,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 if (showCrashDialog) {
                     FrostedGlassModal(
                         title = ui.crashLogTitle,
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -9170,7 +9302,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         Text(
                             text = lastCrashLog.ifBlank { ui.crashLogEmpty },
                             fontSize = 12.sp,
-                            color = palette.text
+                            color = shinyPalette.text
                         )
                    }
                }
@@ -9179,7 +9311,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     val isFixedMode = offSelectionMode == 1
                     FrostedGlassModal(
                         title = if (isFixedMode) ui.offModeFixed else ui.offModeVaried,
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -9208,7 +9340,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         text = "$sName: ${if (chosenIdx in 0..6) WEEK_SHORT_NAMES[chosenIdx] else ui.unassigned}",
                                         fontSize = (12.5 * fontScale).sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = palette.text
+                                        color = shinyPalette.text
                                     )
                                     SlidingDropletSelectorRow(
                                         items = WEEK_SHORT_NAMES,
@@ -9226,7 +9358,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                 saveStoreSpaceData(currentStore.id)
                                            }
                                         },
-                                        palette = palette,
+                                        palette = shinyPalette,
                                         glassOpacity = glassOpacity,
                                         fontScale = (fontScale * 0.88f).coerceAtLeast(0.78f),
                                         dropletStrength = dropletStrength,
@@ -9244,7 +9376,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     val targetDateObj = LocalDate.parse(dayToEdit.dateStr)
                     FrostedGlassModal(
                         title = "${ui.modifyScheduleBtn} · ${dayToEdit.shortDay} (${dayToEdit.shortDate})",
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -9260,7 +9392,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         text = "$sName: ${curVal.ifBlank { ui.unassigned }}",
                                         fontSize = (12.5 * fontScale).sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = palette.text
+                                        color = shinyPalette.text
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                         val quickShifts = listOf(
@@ -9277,7 +9409,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             val isActive = curVal == codeVal
                                             GlassActionButton(
                                                 text = shortTxt,
-                                                palette = palette,
+                                                palette = shinyPalette,
                                                 glassOpacity = glassOpacity,
                                                 fontScale = (fontScale * 0.85f).coerceAtLeast(0.78f),
                                                 sheenStrength = dropletStrength,
@@ -9299,7 +9431,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     val info = availableUpdate!!
                     FrostedGlassModal(
                         title = "${ui.checkUpdateBtn} · ${info.versionName}",
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -9321,14 +9453,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             Text(
                                 text = info.notes.ifBlank { "${info.versionName} (${info.versionCode})" },
                                 fontSize = (13 * fontScale).sp,
-                                color = palette.text
+                                color = shinyPalette.text
                             )
                             if (isDownloadingUpdate || updateStatusText.isNotBlank()) {
                                 Text(
                                     text = updateStatusText,
                                     fontSize = (12.5 * fontScale).sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = palette.accent
+                                    color = shinyPalette.accent
                                 )
                            }
                        }
@@ -9344,7 +9476,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                    }
                     FrostedGlassModal(
                         title = ui.releaseNotesBtn,
-                        palette = palette,
+                        palette = shinyPalette,
                         glassOpacity = glassOpacity,
                         fontScale = fontScale,
                         dropletStrength = dropletStrength,
@@ -9354,7 +9486,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         Text(
                             text = notesContent,
                             fontSize = (12.5 * fontScale).sp,
-                            color = palette.text
+                            color = shinyPalette.text
                         )
                    }
                }
