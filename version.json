@@ -1,6 +1,6 @@
 {
-  "versionCode": 59,
-  "versionName": "v2.1.1",
+  "versionCode": 60,
+  "versionName": "v2.1.2",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "  n/ - 背景照片上的玻璃改回透明，去掉黑框；文字加阴影，任何背景都看得清/n"
+  "notes": "  n/- iOS 风格磨砂液态玻璃：模糊照片、折射、高光、流光 /n n/ - 去掉文字阴影；照片不再压暗；按照片明暗自动用深字或白字/n n/- 日历班次标签改为透明玻璃/n"
 }
