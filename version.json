@@ -1,6 +1,6 @@
 {
-  "versionCode": 61,
-  "versionName": "v2.2.0",
+  "versionCode": 62,
+  "versionName": "v2.3.0",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "  n/- 设置里可直接调玻璃：清透 / 标准 / 厚实，模糊、透明度、光效/n n/- 浅色 / 深色玻璃现在看得出分别，也可以自动/n n/- 玻璃边缘折射更接近 iOS；壁纸调整收进折叠栏/n"
+  "notes": " - 高光和折射跟着手机倾斜移动 - 手指按到哪，光晕亮到哪 - 边缘高光和折射更明显，流动的光更柔和"
 }
