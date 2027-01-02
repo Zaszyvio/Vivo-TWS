@@ -172,8 +172,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 57
-private const val LOCAL_VERSION_NAME = "v2.0.0"
+private const val LOCAL_VERSION_CODE = 58
+private const val LOCAL_VERSION_NAME = "v2.1.0"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -237,7 +237,11 @@ private val CREDIT_CARD_PROMOS = listOf(
 )
 
 private const val HISTORICAL_CHANGELOG = """
-- v2.0.0:
+- v1.24.0:
+  - 有背景照片时自动加深玻璃底、文字改亮，看得清楚
+  - 排班页、库存页改成大玻璃卡片；手机库存按型号合并
+
+- v1.23.0:
   - 液态玻璃界面：流动背景、玻璃高光、按钮呼吸光晕
   - 设置改到右上角齿轮，底部只剩排班 / 库存 / 每日
   - 拍销售单、拍出库单并排放在库存页；New Model、本周总览、欠货记录默认收起
@@ -357,18 +361,18 @@ private enum class UserRole(val code: String) {
             "en" -> "Manager"
             "ms" -> "Pengurus"
             else -> "店长"
-        }
+       }
         STAFF -> when (lang) {
             "en" -> "Staff"
             "ms" -> "Staf"
             else -> "店员"
-        }
-    }
+       }
+   }
 
     companion object {
         fun fromCode(code: String?): UserRole =
             entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: MANAGER
-    }
+   }
 }
 
 private enum class StockPageMode {
@@ -382,7 +386,7 @@ private fun glassModeLabel(opacity: Float, lang: String): String {
         "en" -> "Glass $pct%"
         "ms" -> "Kaca $pct%"
         else -> "玻璃通透度 $pct%"
-    }
+   }
 }
 
 private fun findStoreById(id: String?): StoreBranch =
@@ -406,7 +410,7 @@ private fun readableTextStyle(
             Shadow(color = shadowColor, offset = Offset(0f, 1.5f), blurRadius = 4f)
         } else {
             null
-        }
+       }
     )
 }
 
@@ -824,7 +828,8 @@ private data class LiquidPalette(
     val muted: Color,
     val accent: Color,
     val accentSoft: Color,
-    val inputBg: Color
+    val inputBg: Color,
+    val onPhoto: Boolean = false
 )
 
 private fun getLiquidPalette(isDark: Boolean): LiquidPalette = if (isDark) {
@@ -861,12 +866,12 @@ private fun importCustomBackgroundToAppStorage(context: Context, sourceUri: Uri)
         context.contentResolver.openInputStream(sourceUri)?.use { input ->
             FileOutputStream(outFile).use { output ->
                 input.copyTo(output)
-            }
+           }
         } ?: return null
         if (outFile.exists() && outFile.length() > 0L) outFile.absolutePath else null
     } catch (_: Exception) {
         null
-    }
+   }
 }
 
 private fun loadCustomBackgroundBitmap(path: String?): Bitmap? {
@@ -877,7 +882,7 @@ private fun loadCustomBackgroundBitmap(path: String?): Bitmap? {
         BitmapFactory.decodeFile(f.absolutePath)
     } catch (_: Exception) {
         null
-    }
+   }
 }
 
 private data class StoreStockItem(
@@ -942,7 +947,7 @@ private fun normalizePhoneCategory(category: String, model: String): String {
         m.startsWith("X") -> "X"
         m.startsWith("Y") -> "Y"
         else -> "V"
-    }
+   }
 }
 
 private fun defaultPhoneStocks(): List<StoreStockItem> = listOf(
@@ -971,9 +976,9 @@ private fun saveStocksJson(items: List<StoreStockItem>): String {
                 put("stock", item.stock)
                 put("sold", item.sold)
                 put("itemType", item.itemType)
-            }
+           }
         )
-    }
+   }
     return arr.toString()
 }
 
@@ -1006,11 +1011,11 @@ private fun loadStockList(
                     itemType = itemType.ifBlank { if (isAcc) "ACCESSORY" else "PHONE" }
                 )
             )
-        }
+       }
         if (result.isEmpty()) fallback() else result
     } catch (_: Exception) {
         fallback()
-    }
+   }
 }
 
 private fun sanitizeApkUrl(raw: String): String {
@@ -1052,8 +1057,8 @@ private fun buildWeekRosterSummaries(
                 "早班", "m", "morning" -> morning.add(sName)
                 "晚班", "n", "night" -> night.add(sName)
                 "offday", "off", "休息", "mc", "al", "ul", "annual leave", "unpaid leave" -> off.add(sName)
-            }
-        }
+           }
+       }
         DayRosterSummary(
             dateStr = d.toString(),
             shortDay = WEEK_SHORT_NAMES[offset],
@@ -1063,7 +1068,7 @@ private fun buildWeekRosterSummaries(
             night = night,
             offDay = off
         )
-    }
+   }
 }
 
 private fun fetchRemoteUpdate(onResult: (RemoteUpdateInfo?, String?) -> Unit) {
@@ -1074,14 +1079,14 @@ private fun fetchRemoteUpdate(onResult: (RemoteUpdateInfo?, String?) -> Unit) {
                 connectTimeout = 10_000
                 readTimeout = 10_000
                 requestMethod = "GET"
-            }
+           }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
             if (code !in 200..299) {
                 Handler(Looper.getMainLooper()).post { onResult(null, "HTTP $code") }
                 return@Thread
-            }
+           }
             val obj = JSONObject(text)
             val info = RemoteUpdateInfo(
                 versionCode = obj.optInt("versionCode", LOCAL_VERSION_CODE),
@@ -1096,8 +1101,8 @@ private fun fetchRemoteUpdate(onResult: (RemoteUpdateInfo?, String?) -> Unit) {
             try {
                 conn?.disconnect()
             } catch (_: Exception) {
-            }
-        }
+           }
+       }
     }.start()
 }
 fun startInAppSilentDownload(
@@ -1113,21 +1118,21 @@ fun startInAppSilentDownload(
                     listFiles()?.forEach { it.deleteRecursively() }
                 } else {
                     mkdirs()
-                }
-            }
+               }
+           }
             val apkFile = File(updateDir, "vivo_update_latest.apk")
 
             val conn = (URL("${sanitizeApkUrl(apkUrl)}?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15000
                 readTimeout = 25000
                 instanceFollowRedirects = true
-            }
+           }
             val code = conn.responseCode
             if (code !in 200..299) {
                 conn.disconnect()
                 Handler(Looper.getMainLooper()).post { onDone(false, "HTTP $code") }
                 return@Thread
-            }
+           }
 
             val totalBytes = conn.contentLengthLong
             var downloaded = 0L
@@ -1145,19 +1150,19 @@ fun startInAppSilentDownload(
                         } else {
                             val approxPct = ((downloaded / (1024L * 1024L)).coerceAtMost(15L) * 6).toInt().coerceIn(1, 95)
                             Handler(Looper.getMainLooper()).post { onProgress(approxPct) }
-                        }
-                    }
+                       }
+                   }
                     output.flush()
-                }
-            }
+               }
+           }
             conn.disconnect()
 
             if (!apkFile.exists() || apkFile.length() < 1024L * 100L) {
                 Handler(Looper.getMainLooper()).post {
                     onDone(false, "下载的安装包不完整")
-                }
+               }
                 return@Thread
-            }
+           }
 
             Handler(Looper.getMainLooper()).post {
                 onProgress(100)
@@ -1169,7 +1174,7 @@ fun startInAppSilentDownload(
                     ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                     context.startActivity(permIntent)
                     return@post
-                }
+               }
 
                 val contentUri = FileProvider.getUriForFile(
                     context,
@@ -1180,15 +1185,15 @@ fun startInAppSilentDownload(
                     setDataAndType(contentUri, "application/vnd.android.package-archive")
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
+               }
                 context.startActivity(installIntent)
                 onDone(true, null)
-            }
+           }
         } catch (e: Exception) {
             Handler(Looper.getMainLooper()).post {
                 onDone(false, e.message ?: "Update failed")
-            }
-        }
+           }
+       }
     }.start()
 }
 
@@ -1207,14 +1212,14 @@ private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<Stri
         return GetCredentialRequest.Builder()
             .addCredentialOption(googleIdOption)
             .build()
-    }
+   }
 
     fun buildSignInWithGoogleRequest(): GetCredentialRequest {
         val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(WEB_CLIENT_ID).build()
         return GetCredentialRequest.Builder()
             .addCredentialOption(signInWithGoogleOption)
             .build()
-    }
+   }
 
     val result = try {
         credentialManager.getCredential(request = buildGoogleIdRequest(), context = context)
@@ -1234,8 +1239,8 @@ private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<Stri
                 "GetSignInWithGoogleOption failed (${fallbackEx.javaClass.simpleName}): $fallbackText"
             )
             return Result.failure(Exception("$errText | Fallback: $fallbackText", fallbackEx))
-        }
-    }
+       }
+   }
 
     val credential = result.credential
     return if (credential is CustomCredential &&
@@ -1249,10 +1254,10 @@ private suspend fun launchRealGoogleSignIn(context: Context): Result<Triple<Stri
             Result.success(Triple(email, displayName, photoUrl))
         } catch (e: Exception) {
             Result.failure(Exception("Parse failed: ${e.message ?: e.toString()}", e))
-        }
+       }
     } else {
         Result.failure(Exception("Unsupported credential type"))
-    }
+   }
 }
 
 private suspend fun clearGoogleCredentialState(context: Context) {
@@ -1261,7 +1266,7 @@ private suspend fun clearGoogleCredentialState(context: Context) {
         credentialManager.clearCredentialState(ClearCredentialStateRequest())
     } catch (e: Exception) {
         android.util.Log.w(GOOGLE_AUTH_TAG, "clearCredentialState warning: ${e.message}")
-    }
+   }
 }
 
 private fun fetchQrBitmap(targetUrl: String, onResult: (Bitmap?) -> Unit) {
@@ -1272,13 +1277,13 @@ private fun fetchQrBitmap(targetUrl: String, onResult: (Bitmap?) -> Unit) {
             val conn = (URL(qrApi).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 6000
                 readTimeout = 6000
-            }
+           }
             val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
             conn.disconnect()
             Handler(Looper.getMainLooper()).post { onResult(bmp) }
         } catch (_: Exception) {
             Handler(Looper.getMainLooper()).post { onResult(null) }
-        }
+       }
     }.start()
 }
 
@@ -1304,19 +1309,19 @@ private fun syncManagerLockRemote(
                 connectTimeout = 10_000
                 readTimeout = 15_000
                 instanceFollowRedirects = true
-            }
+           }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
             if (code !in 200..299) {
                 Handler(Looper.getMainLooper()).post { onResult(false, "", true, "HTTP $code") }
                 return@Thread
-            }
+           }
             val trimmed = text.trim()
             if (!trimmed.startsWith("{")) {
                 Handler(Looper.getMainLooper()).post { onResult(false, "", true, "") }
                 return@Thread
-            }
+           }
             val obj = JSONObject(trimmed)
             val locked = obj.optBoolean("locked", false)
             val mgrEmail = obj.optString("managerEmail", "").trim()
@@ -1329,8 +1334,8 @@ private fun syncManagerLockRemote(
             try {
                 conn?.disconnect()
             } catch (_: Exception) {
-            }
-        }
+           }
+       }
     }.start()
 }
 private fun pushGoogleSheetData(
@@ -1364,9 +1369,9 @@ private fun pushGoogleSheetData(
                             put("stock", p.stock)
                             put("sold", p.sold)
                             put("itemType", "PHONE")
-                        }
+                       }
                     )
-                }
+               }
                 accessories.forEach { a ->
                     arr.put(
                         JSONObject().apply {
@@ -1379,9 +1384,9 @@ private fun pushGoogleSheetData(
                             put("stock", a.stock)
                             put("sold", a.sold)
                             put("itemType", a.itemType.ifBlank { "ACCESSORY" })
-                        }
+                       }
                     )
-                }
+               }
                 put("stocks", arr)
                 val changeArr = JSONArray()
                 changes.forEach { c ->
@@ -1391,17 +1396,17 @@ private fun pushGoogleSheetData(
                             put("color", c.color)
                             put("stockDelta", c.stockDelta)
                             put("soldDelta", c.soldDelta)
-                        }
+                       }
                     )
-                }
+               }
                 put("changes", changeArr)
                 put("shifts", JSONObject(shiftsMap))
                 val namesArr = JSONArray()
                 for (i in 0..3) {
                     namesArr.put(staffNamesMap[i] ?: "Staff ${i + 1}")
-                }
+               }
                 put("staffNames", namesArr)
-            }
+           }
 
       val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -1410,11 +1415,11 @@ private fun pushGoogleSheetData(
                 doOutput = true
                 instanceFollowRedirects = true
                 setRequestProperty("Content-Type", "text/plain; charset=utf-8")
-            }
+           }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
                 writer.write(payload.toString())
                 writer.flush()
-            }
+           }
             val code = conn.responseCode
             val respText = BufferedReader(InputStreamReader(if (code in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
             conn.disconnect()
@@ -1425,17 +1430,17 @@ private fun pushGoogleSheetData(
                 val respJson = JSONObject(respText.trim())
                 if (respJson.has("ok") && !respJson.optBoolean("ok", true)) {
                     ok = false
-                }
+               }
                 rosterSynced = respJson.optBoolean("rosterSynced", false)
                 shiftsCount = respJson.optInt("shiftsKeysCount", shiftsMap.size)
-            }
+           }
             Handler(Looper.getMainLooper()).post {
                 if (ok) onResult(true, "Synced (${store.shortTag}) · S:$rosterSynced ($shiftsCount)")
                 else onResult(false, "HTTP $code")
-            }
+           }
         } catch (e: Exception) {
             Handler(Looper.getMainLooper()).post { onResult(false, e.message ?: "Push failed") }
-        }
+       }
     }.start()
 }
 
@@ -1457,7 +1462,7 @@ private fun deleteGoogleSheetItem(
                 put("category", if (isAccessory) "Accessory" else normalizePhoneCategory(item.category, item.model))
                 put("model", item.model)
                 put("color", item.color)
-            }
+           }
             val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 8000
@@ -1465,20 +1470,20 @@ private fun deleteGoogleSheetItem(
                 doOutput = true
                 instanceFollowRedirects = true
                 setRequestProperty("Content-Type", "text/plain; charset=utf-8")
-            }
+           }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
                 writer.write(payload.toString())
                 writer.flush()
-            }
+           }
             val code = conn.responseCode
             conn.disconnect()
             Handler(Looper.getMainLooper()).post {
                 if (code in 200..299) onResult(true, "Deleted")
                 else onResult(false, "HTTP $code")
-            }
+           }
         } catch (e: Exception) {
             Handler(Looper.getMainLooper()).post { onResult(false, e.message ?: "Delete failed") }
-        }
+       }
     }.start()
 }
 
@@ -1524,7 +1529,7 @@ private fun parseStockArrayIntoLists(
             itemType = itemType.ifBlank { if (isAcc) "ACCESSORY" else "PHONE" }
         )
         if (isAcc) accs.add(row) else phones.add(row)
-    }
+   }
 }
 
 private fun pullGoogleSheetData(
@@ -1542,7 +1547,7 @@ private fun pullGoogleSheetData(
                 connectTimeout = 10_000
                 readTimeout = 15_000
                 instanceFollowRedirects = true
-            }
+           }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val body = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
@@ -1550,7 +1555,7 @@ private fun pullGoogleSheetData(
             if (code !in 200..299) {
                 Handler(Looper.getMainLooper()).post { onResult(null, null, null, null, "HTTP $code") }
                 return@Thread
-            }
+           }
 
             val phones = mutableListOf<StoreStockItem>()
             val accs = mutableListOf<StoreStockItem>()
@@ -1561,14 +1566,14 @@ private fun pullGoogleSheetData(
             when {
                 trimmed.startsWith("[") -> {
                     parseStockArrayIntoLists(JSONArray(trimmed), false, phones, accs, "s")
-                }
+               }
                 trimmed.startsWith("{") -> {
                     val root = JSONObject(trimmed)
                     if (root.has("ok") && !root.optBoolean("ok", true)) {
                         val errMsg = root.optString("error").ifBlank { "Backend returned ok=false" }
                         Handler(Looper.getMainLooper()).post { onResult(null, null, null, null, errMsg) }
                         return@Thread
-                    }
+                   }
 
                     val mainArr = root.optJSONArray("stocks")
                         ?: root.optJSONArray("data")
@@ -1584,7 +1589,7 @@ private fun pullGoogleSheetData(
                     val phoneArr = root.optJSONArray("phones") ?: root.optJSONArray("phoneStocks")
                     if (phoneArr != null && phones.isEmpty()) {
                         parseStockArrayIntoLists(phoneArr, false, phones, accs, "ph")
-                    }
+                   }
 
                     val shiftsObj = root.optJSONObject("shifts")
                         ?: root.optJSONObject("roster")
@@ -1596,8 +1601,8 @@ private fun pullGoogleSheetData(
                             val k = rawKey.trim()
                             val v = sh.optString(rawKey).trim()
                             if (k.isNotEmpty() && v.isNotEmpty()) shiftsMap[k] = v
-                        }
-                    }
+                       }
+                   }
                     val staffArr = root.optJSONArray("staffNames")
                         ?: root.optJSONArray("staff")
                         ?: root.optJSONArray("staff_names")
@@ -1605,7 +1610,7 @@ private fun pullGoogleSheetData(
                         for (i in 0 until minOf(4, staffArr.length())) {
                             val v = staffArr.optString(i).trim()
                             if (v.isNotEmpty()) namesMap[i] = v
-                        }
+                       }
                     } else {
                         val staffObj = root.optJSONObject("staffNames")
                             ?: root.optJSONObject("staff")
@@ -1614,19 +1619,19 @@ private fun pullGoogleSheetData(
                             for (i in 0..3) {
                                 val v = obj.optString("$i").trim().ifEmpty { obj.optString("staff_$i").trim() }
                                 if (v.isNotEmpty()) namesMap[i] = v
-                            }
-                        }
-                    }
-                }
-            }
+                           }
+                       }
+                   }
+               }
+           }
             Handler(Looper.getMainLooper()).post {
                 onResult(phones, accs, shiftsMap.ifEmpty { null }, namesMap.ifEmpty { null }, null)
-            }
+           }
         } catch (e: Exception) {
             Handler(Looper.getMainLooper()).post {
                 onResult(null, null, null, null, e.message ?: "Pull failed")
-            }
-        }
+           }
+       }
     }.start()
 }
 // ====================== 拍单识别（贴膜 SCREENPCT） ======================
@@ -1697,7 +1702,7 @@ private fun parseItems(lines: List<OcrLine>, words: List<OcrWord>): List<Receipt
         val qty = row.firstOrNull { it.text.matches(Regex("""^\d{1,2}$""")) && it.cx < money.first().cx }
             ?.text?.toInt()?.coerceAtLeast(1) ?: 1
         items.add(ReceiptItem(desc.replace(Regex("""^\s*\d{1,2}\.\s*"""), "").trim(), qty))
-    }
+   }
     // 金额没读到（照片歪、被切掉）时，只要有 S/PHONE 字样也列出来
     val phoneLine = Regex("""PH[O0]NE|V[I1L]V[O0].*\(?\d{1,2}\s*\+\s*\d{3}""")
 lines.sortedBy { it.cy }.forEach { line ->
@@ -1718,7 +1723,7 @@ lines.sortedBy { it.cy }.forEach { line ->
             .map { it.text.uppercase().filter { c -> c.isLetter() } }
             .filter { (it in COLOR_WORDS || it == "GRAY") && !have.contains(it) }
         if (colors.isEmpty()) item else item.copy(desc = "${item.desc} ${colors.joinToString(" ")}")
-    }
+   }
 }
 
 private val COLOR_WORDS = setOf(
@@ -1752,7 +1757,7 @@ private fun matchPhone(desc: String, phones: List<StoreStockItem>): StoreStockIt
         val model = phoneKey(it.model)
         val color = phoneKey(it.color)
         model.isNotEmpty() && color.isNotEmpty() && key.contains(model) && key.contains(color)
-    }
+   }
     val longest = hits.maxOfOrNull { phoneKey(it.model).length } ?: return null
     return hits.filter { phoneKey(it.model).length == longest }.singleOrNull()
 }
@@ -1765,7 +1770,7 @@ private fun matchAccessory(desc: String, accessories: List<StoreStockItem>): Sto
         val colors = nameTokens(it.color).intersect(COLOR_WORDS)
         model.isNotEmpty() && tokens.containsAll(model) &&
             (colors.isEmpty() || descColors.isEmpty() || colors.any { c -> c in descColors })
-    }
+   }
     val most = hits.maxOfOrNull { nameTokens(it.model).size } ?: return null
     return hits.filter { nameTokens(it.model).size == most }.singleOrNull()
 }
@@ -1775,7 +1780,7 @@ private fun splitFilmAmount(amount: Int): List<Int> {
     // 同一行 Qty 2 或 3
     for (qty in 2..3) {
         for (p in FILM_PRICES) if (p * qty == amount) return List(qty) { p }
-    }
+   }
     return listOf(0)
 }
 
@@ -1815,9 +1820,9 @@ private fun parseReceipt(fullText: String, lines: List<OcrLine>, words: List<Ocr
         val disc = values.firstOrNull { it < 0 }
         if (found == listOf(0) && disc != null) {
             found = splitFilmAmount((values.first() + disc).roundToInt())
-        }
+       }
         prices.addAll(found)
-    }
+   }
     if (filmSeen && prices.isEmpty()) prices.add(0)
     return ReceiptScan(invoice, date, prices, parseItems(lines, words))
 }
@@ -1848,7 +1853,7 @@ private fun isValidImei(code: String): Boolean {
     code.reversed().forEachIndexed { i, c ->
         val d = (c - '0') * (if (i % 2 == 1) 2 else 1)
         sum += if (d > 9) d - 9 else d
-    }
+   }
     return sum % 10 == 0
 }
 
@@ -1887,7 +1892,7 @@ private fun parseDelivery(fullText: String, lines: List<OcrLine>, words: List<Oc
             if (acc.isEmpty()) t else if (cjk) acc + t else "$acc $t"
         }.trim()
         if (name.count { it.isLetter() } < 2) null else name to qty
-    }
+   }
 
     var next = 0
     val items = rows.map { (name, qty) ->
@@ -1896,7 +1901,7 @@ private fun parseDelivery(fullText: String, lines: List<OcrLine>, words: List<Oc
         val mine = if (isPhone) imeis.drop(next).take(if (qty > 0) qty else 1) else emptyList()
         next += mine.size
         DeliveryItem(name, if (qty > 0) qty else mine.size, isPhone, mine)
-    }
+   }
 
     val total = Regex("""合\s*计\s*[:：]?\s*(\d{1,4})""").find(fullText)?.groupValues?.get(1)?.toInt() ?: 0
     val remark = Regex("""备\s*注\s*[:：]\s*(.+)""").find(fullText)?.groupValues?.get(1)?.trim().orEmpty()
@@ -1936,31 +1941,31 @@ private fun <T : Any> scanImage(
                             (pts[1].y - pts[0].y).toFloat() / (pts[1].x - pts[0].x).toFloat()
                         } else {
                             0f
-                        }
+                       }
                         val h = if (pts != null && pts.size >= 4) {
                             abs(pts[3].y - pts[0].y).toFloat()
                         } else {
                             box.height().toFloat()
-                        }
+                       }
                         lines.add(
                             OcrLine(line.text, box.left.toFloat(), box.exactCenterX(), box.exactCenterY(), h, slope, box.right.toFloat())
                         )
                         line.elements.forEach wordLoop@{ el ->
                             val b = el.boundingBox ?: return@wordLoop
                             words.add(OcrWord(el.text, b.left.toFloat(), b.exactCenterX(), b.exactCenterY()))
-                        }
-                    }
-                }
+                       }
+                   }
+               }
                 recognizer.close()
                 onResult(parse(result.text, lines, words), null)
-            }
+           }
             .addOnFailureListener { e ->
                 recognizer.close()
                 onResult(null, e.message ?: "识别失败")
-            }
+           }
     } catch (e: Exception) {
         onResult(null, e.message ?: "读取照片失败")
-    }
+   }
 }
 
 private fun scanReceiptImage(context: Context, uri: Uri, onResult: (ReceiptScan?, String?) -> Unit) {
@@ -2011,17 +2016,17 @@ private fun checkInvoiceScanned(rawUrl: String, invoiceNo: String, onResult: (St
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 15_000
-            }
+           }
             val text = conn.inputStream.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() }
             conn.disconnect()
             val json = JSONObject(text)
             if (json.optBoolean("scanned", false)) {
                 info = listOf(json.optString("by"), json.optString("at")).filter { it.isNotBlank() }
                     .joinToString(" · ").ifBlank { "-" }
-            }
+           }
         } catch (_: Exception) {
             // 查不到就照常，保存时脚本还会再挡一次
-        }
+       }
         Handler(Looper.getMainLooper()).post { onResult(info) }
     }.start()
 }
@@ -2038,7 +2043,7 @@ private fun saveDelivery(rawUrl: String, payload: String, onResult: (Boolean, St
                 doOutput = true
                 instanceFollowRedirects = true
                 setRequestProperty("Content-Type", "text/plain; charset=utf-8")
-            }
+           }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload) }
             val text = conn.inputStream.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() }
             conn.disconnect()
@@ -2046,7 +2051,7 @@ private fun saveDelivery(rawUrl: String, payload: String, onResult: (Boolean, St
             ok = o.optBoolean("receiveSaved", false)
             message = o.optString("message", if (ok) "" else "Apps Script 还没更新部署")
         } catch (_: Exception) {
-        }
+       }
         Handler(Looper.getMainLooper()).post { onResult(ok, message) }
     }.start()
 }
@@ -2080,11 +2085,11 @@ private fun saveReceiptSale(
                             put("color", it.color)
                             put("qty", it.qty)
                             put("isAcc", it.isAcc)
-                        }
+                       }
                     )
-                }
+               }
                 put("items", itemArr)
-            }
+           }
             val conn = (URL(rawUrl.trim().ifBlank { DEFAULT_SCRIPT_URL }).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 15_000
@@ -2092,7 +2097,7 @@ private fun saveReceiptSale(
                 doOutput = true
                 instanceFollowRedirects = true
                 setRequestProperty("Content-Type", "text/plain; charset=utf-8")
-            }
+           }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -2107,12 +2112,12 @@ private fun saveReceiptSale(
                 json == null -> "HTTP $code"
                 json.optString("message").isNotBlank() -> json.optString("message")
                 else -> "Apps Script 还没更新部署"
-            }
+           }
             Handler(Looper.getMainLooper()).post { onResult(ok, msg) }
         } catch (e: Exception) {
             // 超时时表格可能已经写进去了
             Handler(Looper.getMainLooper()).post { onResult(false, "网络问题，请先看表格有没有记录：${e.message}") }
-        }
+       }
     }.start()
 }
 
@@ -2124,7 +2129,7 @@ private fun buildRosterShareText(storeName: String, week: List<DayRosterSummary>
         if (day.morning.isNotEmpty()) rows.add("Morning: ${day.morning.joinToString(", ")}")
         if (day.night.isNotEmpty()) rows.add("Night: ${day.night.joinToString(", ")}")
         rows.joinToString("\n")
-    }
+   }
     return "$storeName\n$days"
 }
 
@@ -2142,14 +2147,14 @@ class MainActivity : ComponentActivity() {
                     .putString(KEY_LAST_CRASH, "${thread.name}: ${throwable.message}\n$stack")
                     .apply()
             } catch (_: Exception) {
-            }
+           }
             prevHandler?.uncaughtException(thread, throwable)
-        }
+       }
 
         setContent {
             VivoLiquidGlassApp()
-        }
-    }
+       }
+   }
 }
 
 private fun Modifier.tapPressFeedback(
@@ -2169,7 +2174,7 @@ private fun Modifier.tapPressFeedback(
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
-        }
+       }
         .pointerInput(enabled) {
             detectTapGestures(
                 onPress = {
@@ -2179,13 +2184,13 @@ private fun Modifier.tapPressFeedback(
                         tryAwaitRelease()
                     } finally {
                         pressed = false
-                    }
+                   }
                 },
                 onTap = {
                     if (enabled) currentOnClick()
-                }
+               }
             )
-        }
+       }
 }
 
 @Composable
@@ -2224,8 +2229,8 @@ private fun SegmentedDotSlider(
                         val nextFrac = ((offset.x - thumbRadiusPx) / usableWidthPx).coerceIn(0f, 1f)
                         onValueChange(start + nextFrac * span)
                         onValueChangeFinished()
-                    }
-                }
+                   }
+               }
                 .pointerInput(start, end, span, totalWidthPx) {
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, _ ->
@@ -2236,7 +2241,7 @@ private fun SegmentedDotSlider(
                         onDragEnd = { onValueChangeFinished() },
                         onDragCancel = { onValueChangeFinished() }
                     )
-                }
+               }
         ) {
             val cy = size.height / 2f
             val leftX = thumbRadiusPx
@@ -2266,7 +2271,7 @@ private fun SegmentedDotSlider(
                     radius = 3.2.dp.toPx(),
                     center = Offset(dotX, cy)
                 )
-            }
+           }
             drawCircle(
                 color = Color.White,
                 radius = thumbRadiusPx,
@@ -2277,8 +2282,8 @@ private fun SegmentedDotSlider(
                 radius = thumbRadiusPx * 0.58f,
                 center = Offset(thumbX, cy)
             )
-        }
-    }
+       }
+   }
 }
 
 @Composable
@@ -2297,23 +2302,23 @@ private fun CleanGlassSurface(
         (0.42f - transparency * 0.28f).coerceIn(0.10f, 0.48f)
     } else {
         (0.56f - transparency * 0.30f).coerceIn(0.18f, 0.62f)
-    }
+   }
     val baseFillColor = if (palette.isDark) {
         Color(0xFF16161A).copy(alpha = fillAlpha)
     } else {
         Color(0xFFFFFFFF).copy(alpha = fillAlpha)
-    }
+   }
     val borderAlpha = ((if (palette.isDark) 0.11f else 0.09f) * edgeHighlight.coerceIn(0.3f, 1.3f))
         .coerceIn(0.04f, 0.22f)
     val borderColor = if (palette.isDark) {
         Color.White.copy(alpha = borderAlpha)
     } else {
         Color(0xFF0F172A).copy(alpha = borderAlpha)
-    }
+   }
 
     // 液态玻璃：上亮下透的玻璃面 + 左上高光、右下彩色折射边
     val sheen = Brush.verticalGradient(
-        0.00f to Color.White.copy(alpha = if (palette.isDark) 0.13f else 0.45f),
+        0.00f to Color.White.copy(alpha = if (palette.onPhoto) 0.09f else if (palette.isDark) 0.13f else 0.45f),
         0.38f to Color.White.copy(alpha = if (palette.isDark) 0.025f else 0.08f),
         1.00f to Color.White.copy(alpha = if (palette.isDark) 0.055f else 0.18f)
     )
@@ -2323,16 +2328,22 @@ private fun CleanGlassSurface(
         1.00f to palette.accent.copy(alpha = (borderAlpha * 3f).coerceAtMost(0.50f))
     )
 
+    val cardFill = if (palette.onPhoto) {
+        Color(0xFF0B0E16).copy(alpha = (0.66f - transparency * 0.20f).coerceIn(0.48f, 0.68f))
+    } else {
+        baseFillColor
+   }
+
     Box(
         modifier = modifier
             .clip(shape)
-            .background(baseFillColor)
+            .background(cardFill)
             .background(sheen)
             .border(1.dp, rim, shape)
             .padding(contentPaddingDp.dp)
     ) {
         content()
-    }
+   }
 }
 
 @Composable
@@ -2392,7 +2403,7 @@ private fun FrostedGlassModal(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         content()
-                    }
+                   }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
@@ -2409,7 +2420,7 @@ private fun FrostedGlassModal(
                                 onClick = onDismissAction
                             )
                             Spacer(Modifier.width(8.dp))
-                        }
+                       }
                         GlassActionButton(
                             text = confirmText,
                             palette = palette,
@@ -2420,13 +2431,13 @@ private fun FrostedGlassModal(
                             compact = true,
                             onClick = {
                                 if (onConfirm != null) onConfirm() else onDismiss()
-                            }
+                           }
                         )
-                    }
-                }
-            }
-        }
-    }
+                   }
+               }
+           }
+       }
+   }
 }
 
 @Composable
@@ -2468,11 +2479,13 @@ private fun SlidingDropletSelectorRow(
         label = "glassThumbPopScale"
     )
 
-    val trackBg = if (palette.isDark) {
+    val trackBg = if (palette.onPhoto) {
+        Color.Black.copy(alpha = 0.34f)
+    } else if (palette.isDark) {
         Color.White.copy(alpha = (0.12f - glassOpacity * 0.06f).coerceIn(0.05f, 0.16f))
     } else {
         Color.Black.copy(alpha = (0.08f - glassOpacity * 0.04f).coerceIn(0.04f, 0.12f))
-    }
+   }
 
     BoxWithConstraints(
         modifier = modifier
@@ -2495,8 +2508,8 @@ private fun SlidingDropletSelectorRow(
                         stiffness = Spring.StiffnessMedium
                     )
                 )
-            }
-        }
+           }
+       }
 
         val currentThumbPx = settleOffsetPx.value.coerceIn(0f, (count - 1) * stepPx)
 
@@ -2527,7 +2540,7 @@ private fun SlidingDropletSelectorRow(
                                     targetValue = targetIdx * stepPx,
                                     animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
                                 )
-                            }
+                           }
                             if (targetIdx !in disabledIndices) onSelect(targetIdx)
                         },
                         onDragCancel = {
@@ -2535,10 +2548,10 @@ private fun SlidingDropletSelectorRow(
                             isPressed = false
                             scope.launch {
                                 settleOffsetPx.animateTo(safeSelected * stepPx)
-                            }
-                        }
+                           }
+                       }
                     )
-                }
+               }
         ) {
             if (safeSelected !in disabledIndices || isDragging) {
                 val thumbWidthDp = with(density) { (stepPx * 0.96f).toDp() }
@@ -2547,12 +2560,12 @@ private fun SlidingDropletSelectorRow(
                     Color.White.copy(alpha = (0.18f + glassOpacity * 0.10f).coerceIn(0.14f, 0.30f))
                 } else {
                     Color.White.copy(alpha = (0.68f + glassOpacity * 0.18f).coerceIn(0.50f, 0.86f))
-                }
+               }
                 val glassThumbBorder = if (palette.isDark) {
                     Color.White.copy(alpha = (0.45f * dropletStrength.coerceIn(0.5f, 1.3f)).coerceIn(0.22f, 0.75f))
                 } else {
                     Color.White.copy(alpha = 0.92f)
-                }
+               }
                 Box(
                     modifier = Modifier
                         .offset { IntOffset((currentThumbPx + thumbInsetPx).roundToInt(), 0) }
@@ -2561,7 +2574,7 @@ private fun SlidingDropletSelectorRow(
                         .graphicsLayer {
                             scaleX = thumbScale
                             scaleY = (thumbScale * 0.96f).coerceAtLeast(0.95f)
-                        }
+                       }
                         .clip(RoundedCornerShape(capsuleRadiusDp.dp))
                         .background(glassThumbFill)
                         .border(
@@ -2570,7 +2583,7 @@ private fun SlidingDropletSelectorRow(
                             RoundedCornerShape(capsuleRadiusDp.dp)
                         )
                 )
-            }
+           }
 
             Row(
                 modifier = Modifier.fillMaxSize(),
@@ -2602,16 +2615,16 @@ private fun SlidingDropletSelectorRow(
                                                 tryAwaitRelease()
                                             } finally {
                                                 isPressed = false
-                                            }
+                                           }
                                         },
                                         onTap = {
                                             scope.launch {
                                                 settleOffsetPx.snapTo(idx * stepPx)
-                                            }
+                                           }
                                             onSelect(idx)
-                                        }
+                                       }
                                     )
-                                }
+                               }
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -2624,11 +2637,11 @@ private fun SlidingDropletSelectorRow(
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-                }
-            }
-        }
-    }
+                   }
+               }
+           }
+       }
+   }
 }
 
 // 底部栏的一排文字。会被画两次：一次是普通大小（底层），一次放大后放进"水滴"里（透镜层）。
@@ -2654,7 +2667,7 @@ private fun LiquidTabLabelRow(
                 isHi -> if (isDark) Color.White else palette.accent
                 inLens -> if (isDark) Color.White.copy(alpha = 0.80f) else palette.text
                 else -> palette.muted
-            }
+           }
             val textColor by animateColorAsState(
                 targetValue = targetColor,
                 label = "liquidTabLabel"
@@ -2676,9 +2689,9 @@ private fun LiquidTabLabelRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.graphicsLayer { alpha = labelAlpha(idx) }
                 )
-            }
-        }
-    }
+           }
+       }
+   }
 }
 
 @Composable
@@ -2717,11 +2730,13 @@ private fun GlassDropletBottomBar(
     val thumbShape = RoundedCornerShape(percent = 50)
 
     // ---------- 外层玻璃条 ----------
-    val barTint = if (isDark) {
+    val barTint = if (palette.onPhoto) {
+        Color(0xFF0B0E16).copy(alpha = 0.64f)
+    } else if (isDark) {
         Color(0xFF0B0B10).copy(alpha = (0.34f - clarity * 0.22f).coerceIn(0.10f, 0.38f))
     } else {
         white.copy(alpha = (0.34f - clarity * 0.18f).coerceIn(0.14f, 0.40f))
-    }
+   }
     val barSheen = Brush.verticalGradient(
         0.00f to white.copy(alpha = if (isDark) 0.22f else 0.55f),
         0.45f to white.copy(alpha = if (isDark) 0.03f else 0.08f),
@@ -2795,15 +2810,15 @@ private fun GlassDropletBottomBar(
                         targetValue = safeSelected * stepPx,
                         animationSpec = spring(dampingRatio = 0.62f, stiffness = 700f)
                     )
-                }
-            }
+               }
+           }
 
             val currentThumbPx = settleOffsetPx.value.coerceIn(0f, (count - 1) * stepPx)
             val travel = if (isDragging) {
                 0f
             } else {
                 (abs(currentThumbPx - safeSelected * stepPx) / stepPx).coerceIn(0f, 1f)
-            }
+           }
             val gapPx = with(density) { 3.dp.toPx() }
             val thumbLeftPx = currentThumbPx + gapPx / 2f
             val thumbWidthDp = with(density) { (stepPx - gapPx).coerceAtLeast(1f).toDp() }
@@ -2838,16 +2853,16 @@ private fun GlassDropletBottomBar(
                                         targetValue = targetIdx * stepPx,
                                         animationSpec = spring(dampingRatio = 0.62f, stiffness = 700f)
                                     )
-                                }
+                               }
                                 onSelect(targetIdx)
                             },
                             onDragCancel = {
                                 isDragging = false
                                 isPressed = false
                                 scope.launch { settleOffsetPx.animateTo(safeSelected * stepPx) }
-                            }
+                           }
                         )
-                    }
+                   }
             ) {
                 // 底层文字：被水滴盖住的那部分会淡出，免得和透镜里的字重影
                 LiquidTabLabelRow(
@@ -2869,11 +2884,11 @@ private fun GlassDropletBottomBar(
                                         tryAwaitRelease()
                                     } finally {
                                         isPressed = false
-                                    }
+                                   }
                                 },
                                 onTap = { onSelect(idx) }
                             )
-                        }
+                       }
                     },
                     modifier = Modifier.fillMaxSize()
                 )
@@ -2888,7 +2903,7 @@ private fun GlassDropletBottomBar(
                             // 按住时明显鼓起（横向 +20%，纵向 +26%，会略微超出玻璃条）
                             scaleX = 1f + 0.20f * lift + 0.10f * travel
                             scaleY = 1f + 0.26f * lift - 0.05f * travel
-                        }
+                       }
                         .shadow(
                             elevation = (3f + 13f * lift).dp,
                             shape = thumbShape,
@@ -2909,13 +2924,13 @@ private fun GlassDropletBottomBar(
                                 )
                                 layout(constraints.maxWidth, constraints.maxHeight) {
                                     placeable.place(-thumbLeftPx.roundToInt(), 0)
-                                }
-                            }
+                               }
+                           }
                             .graphicsLayer {
                                 scaleX = lensScale
                                 scaleY = lensScale
                                 transformOrigin = TransformOrigin(lensPivotX, 0.5f)
-                            }
+                           }
                     ) {
                         LiquidTabLabelRow(
                             tabs = tabs,
@@ -2927,7 +2942,7 @@ private fun GlassDropletBottomBar(
                             itemModifier = { Modifier },
                             modifier = Modifier.fillMaxSize()
                         )
-                    }
+                   }
 
                     // 光泽 / 边缘折射 / 高光 / 边缘光，盖在透镜文字上面
                     Box(
@@ -2951,13 +2966,13 @@ private fun GlassDropletBottomBar(
                                     topLeft = Offset((size.width - hlW) / 2f, hlTop),
                                     size = Size(hlW, hlH)
                                 )
-                            }
+                           }
                             .border(1.dp, thumbRim, thumbShape)
                     )
-                }
-            }
-        }
-    }
+               }
+           }
+       }
+   }
 }
 
 /** 呼吸光晕：只画在按钮外圈，不盖住字 */
@@ -2981,8 +2996,8 @@ private fun Modifier.liquidGlow(color: Color, cornerDp: Int): Modifier = compose
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = step)
             )
-        }
-    }
+       }
+   }
 }
 
 /** 背景里慢慢流动的彩色光团，玻璃卡片透出它的颜色 */
@@ -3013,12 +3028,12 @@ private fun LiquidAuroraBackground(isDark: Boolean, modifier: Modifier = Modifie
                 radius = r,
                 center = center
             )
-        }
+       }
         blob(Color(0xFF3B82F6), 0.15f, 0.14f, 0f, 1, 0.85f)
         blob(Color(0xFF8B5CF6), 0.88f, 0.34f, 2.1f, 2, 0.75f)
         blob(Color(0xFF06B6D4), 0.20f, 0.70f, 4.0f, 1, 0.70f)
         blob(Color(0xFFEC4899), 0.82f, 0.90f, 1.2f, 2, 0.80f)
-    }
+   }
 }
 
 /** 右上角的齿轮（自己画，不用 emoji） */
@@ -3054,10 +3069,10 @@ private fun GearButton(palette: LiquidPalette, active: Boolean, tint: Color, onC
                     strokeWidth = 3.2f * unit,
                     cap = StrokeCap.Round
                 )
-            }
+           }
             drawCircle(color, radius = 5.6f * unit, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.6f * unit))
-        }
-    }
+       }
+   }
 }
 
 @Composable
@@ -3090,7 +3105,7 @@ private fun AppleBlurOverlayRow(
         (0.24f - glassOpacity * 0.14f).coerceIn(0.06f, 0.28f)
     } else {
         (0.38f - glassOpacity * 0.18f).coerceIn(0.12f, 0.42f)
-    }
+   }
     val softGrad = Brush.horizontalGradient(
         0.00f to Color.Transparent,
         0.10f to (if (palette.isDark) Color.White.copy(alpha = overlayAlpha * 0.45f) else Color.White.copy(alpha = overlayAlpha)),
@@ -3105,7 +3120,7 @@ private fun AppleBlurOverlayRow(
             .padding(horizontal = 6.dp, vertical = 6.dp)
     ) {
         content()
-    }
+   }
 }
 
 @Composable
@@ -3120,13 +3135,15 @@ private fun GlassActionButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val bgColor = if (emphasized) {
+    val bgColor = if (palette.onPhoto) {
+        if (emphasized) palette.accent.copy(alpha = 0.34f) else Color.Black.copy(alpha = 0.30f)
+    } else if (emphasized) {
         if (palette.isDark) Color.White.copy(alpha = 0.18f) else palette.accent.copy(alpha = 0.16f)
     } else if (palette.isDark) {
         Color.White.copy(alpha = (0.10f - glassOpacity * 0.05f).coerceIn(0.05f, 0.14f))
     } else {
         Color.White.copy(alpha = (0.58f - glassOpacity * 0.22f).coerceIn(0.28f, 0.66f))
-    }
+   }
 
     val borderColor = if (emphasized) {
         if (palette.isDark) Color.White.copy(alpha = 0.52f) else palette.accent.copy(alpha = 0.52f)
@@ -3134,7 +3151,7 @@ private fun GlassActionButton(
         Color.White.copy(alpha = (0.12f * sheenStrength.coerceIn(0.4f, 1.3f)).coerceAtMost(0.25f))
     } else {
         Color.Black.copy(alpha = 0.08f)
-    }
+   }
 
     val fgColor = if (emphasized && !palette.isDark) palette.accent else palette.text
 
@@ -3158,7 +3175,7 @@ private fun GlassActionButton(
             softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
-    }
+   }
 }
 
 @Composable
@@ -3207,7 +3224,7 @@ private fun isSameDailySlot(a: String, b: String): Boolean =
         listOf("storeId", "date", "type").all { x.optString(it) == y.optString(it) }
     } catch (_: Exception) {
         false
-    }
+   }
 
 private fun postDailyLog(rawUrl: String, payload: String, onResult: (Boolean) -> Unit) {
     Thread {
@@ -3220,14 +3237,14 @@ private fun postDailyLog(rawUrl: String, payload: String, onResult: (Boolean) ->
                 doOutput = true
                 instanceFollowRedirects = true
                 setRequestProperty("Content-Type", "text/plain; charset=utf-8")
-            }
+           }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload) }
             val text = conn.inputStream.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() }
             conn.disconnect()
             // 旧脚本也会回 ok=true，所以要看 logSaved
             ok = JSONObject(text).optBoolean("logSaved", false)
         } catch (_: Exception) {
-        }
+       }
         Handler(Looper.getMainLooper()).post { onResult(ok) }
     }.start()
 }
@@ -3243,7 +3260,7 @@ private fun fetchDailyLog(rawUrl: String, storeId: String, onResult: (List<Daily
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 20_000
-            }
+           }
             val text = conn.inputStream.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() }
             conn.disconnect()
             val arr = JSONObject(text).optJSONArray("records")
@@ -3254,10 +3271,10 @@ private fun fetchDailyLog(rawUrl: String, storeId: String, onResult: (List<Daily
                         o.optString("date"), o.optString("type"), o.optString("by"),
                         o.optString("time"), o.optDouble("total", 0.0), o.optString("summary")
                     )
-                }
-            }
+               }
+           }
         } catch (_: Exception) {
-        }
+       }
         Handler(Looper.getMainLooper()).post { onResult(result) }
     }.start()
 }
@@ -3269,12 +3286,15 @@ private fun trLang(lang: String, zh: String, en: String, ms: String): String =
         "en" -> en
         "ms" -> ms
         else -> zh
-    }
+   }
 
 // 每天提醒去盘点的时间（想改时间只改这一行）
 private val DAILY_CHECK_TIME: LocalTime = LocalTime.of(9, 30)
 
 // 底部栏显示顺序是 排班 / 库存 / 每日 / 设置，"每日"的页面编号是 3，这里换算成左右顺序
+private fun phoneGroups(list: List<StoreStockItem>): List<Pair<String, List<StoreStockItem>>> =
+    list.groupBy { it.model }.toList()
+
 private fun tabVisualPos(tab: Int): Int = when (tab) {
     3 -> 2
     2 -> 3
@@ -3303,17 +3323,17 @@ private fun StockCheckRow(
         counted == null -> 0
         counted == expected -> 1
         else -> 2
-    }
+   }
     val tint = when (state) {
         1 -> okColor.copy(alpha = 0.14f)
         2 -> badColor.copy(alpha = 0.16f)
         else -> if (palette.isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
-    }
+   }
     val edge = when (state) {
         1 -> okColor.copy(alpha = 0.40f)
         2 -> badColor.copy(alpha = 0.45f)
         else -> if (palette.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f)
-    }
+   }
     val rowShape = RoundedCornerShape(14.dp)
     val systemQty = if (counted == null) item.stock else expected
     val sysText = trLang(lang, "系统 $systemQty", "System $systemQty", "Sistem $systemQty")
@@ -3323,7 +3343,7 @@ private fun StockCheckRow(
         sysText + trLang(lang, " → 实点 $counted（$diffText）", " → counted $counted ($diffText)", " → dikira $counted ($diffText)")
     } else {
         sysText
-    }
+   }
 
     Row(
         modifier = Modifier
@@ -3343,7 +3363,7 @@ private fun StockCheckRow(
                         1 -> okColor
                         2 -> badColor
                         else -> Color.Transparent
-                    }
+                   }
                 )
                 .border(
                     1.5.dp,
@@ -3360,8 +3380,8 @@ private fun StockCheckRow(
                     fontWeight = FontWeight.Bold,
                     fontSize = (18 * fontScale).sp
                 )
-            }
-        }
+           }
+       }
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -3377,7 +3397,7 @@ private fun StockCheckRow(
                 fontSize = (11.5 * fontScale).sp,
                 color = if (state == 2) badColor else palette.muted
             )
-        }
+       }
         Spacer(modifier = Modifier.width(8.dp))
         Box(
             modifier = Modifier
@@ -3392,8 +3412,8 @@ private fun StockCheckRow(
                 fontSize = (11.5 * fontScale).sp,
                 color = if (state == 2) badColor else palette.muted
             )
-        }
-    }
+       }
+   }
 }
 
 @Composable
@@ -3432,7 +3452,7 @@ private fun DailyStockCheckScreen(
     val diffCount = (phoneRows + accRows).count { row ->
         val c = counted[row.first]
         c != null && c != (expected[row.first] ?: row.second.stock)
-    }
+   }
     val pendingRequired = (phoneRows.size - phoneDone) + (if (liteMode) 0 else accRows.size - accDone)
     val canFinish = pendingRequired <= 0
     val badColor = Color(0xFFEF4444)
@@ -3477,7 +3497,7 @@ private fun DailyStockCheckScreen(
                         compact = true,
                         onClick = onClose
                     )
-                }
+               }
                 Spacer(modifier = Modifier.height(10.dp))
 
                 GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
@@ -3499,7 +3519,7 @@ private fun DailyStockCheckScreen(
                                 fontSize = (12.5 * fontScale).sp,
                                 color = badColor
                             )
-                        }
+                       }
                         Text(
                             text = trLang(
                                 lang,
@@ -3522,9 +3542,9 @@ private fun DailyStockCheckScreen(
                                 fontSize = (11.5 * fontScale).sp,
                                 color = Color(0xFF22C55E)
                             )
-                        }
-                    }
-                }
+                       }
+                   }
+               }
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
@@ -3566,7 +3586,7 @@ private fun DailyStockCheckScreen(
                         modifier = Modifier.weight(1f),
                         onClick = { onlyPending = !onlyPending }
                     )
-                }
+               }
                 Spacer(modifier = Modifier.height(6.dp))
                 GlassActionButton(
                     text = if (liteMode) {
@@ -3607,11 +3627,11 @@ private fun DailyStockCheckScreen(
                             onMismatch = {
                                 editInput = (counted[rowKey] ?: rowItem.stock).toString()
                                 editTarget = rowKey to rowItem
-                            }
+                           }
                         )
-                    }
+                   }
                     item { Spacer(modifier = Modifier.height(4.dp)) }
-                }
+               }
 
                 Spacer(modifier = Modifier.height(8.dp))
                 GlassActionButton(
@@ -3629,7 +3649,7 @@ private fun DailyStockCheckScreen(
                     onClick = { if (canFinish) onFinish() }
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-            }
+           }
 
             editTarget?.let { target ->
                 val targetKey = target.first
@@ -3664,11 +3684,11 @@ private fun DailyStockCheckScreen(
                             palette = palette,
                             fontScale = fontScale
                         )
-                    }
-                }
-            }
-        }
-    }
+                   }
+               }
+           }
+       }
+   }
 }
 
 @Composable
@@ -3690,19 +3710,19 @@ private fun CashCountDialog(
         for (d in denoms) {
             val v = existing?.optInt("c$d", 0) ?: 0
             m[d] = if (v > 0) v.toString() else ""
-        }
+       }
         m
-    }
+   }
     var coinsText by remember {
         val c = existing?.optDouble("coins", 0.0) ?: 0.0
         mutableStateOf(if (c > 0.0) String.format(Locale.US, "%.2f", c) else "")
-    }
+   }
     var noteText by remember { mutableStateOf(existing?.optString("note", "") ?: "") }
 
     var total = 0.0
     for (d in denoms) {
         total += d * (counts[d]?.toIntOrNull() ?: 0)
-    }
+   }
     val coins = coinsText.toDoubleOrNull() ?: 0.0
     total += coins
 
@@ -3723,7 +3743,7 @@ private fun CashCountDialog(
             val obj = JSONObject()
             for (d in denoms) {
                 obj.put("c$d", counts[d]?.toIntOrNull() ?: 0)
-            }
+           }
             obj.put("coins", coins)
             obj.put("total", total)
             obj.put("note", noteText.trim())
@@ -3754,15 +3774,15 @@ private fun CashCountDialog(
                             palette = palette,
                             fontScale = fontScale
                         )
-                    }
+                   }
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "= " + String.format(Locale.US, "%,d", d * n),
                         fontSize = (12 * fontScale).sp,
                         color = palette.muted
                     )
-                }
-            }
+               }
+           }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -3782,8 +3802,8 @@ private fun CashCountDialog(
                         palette = palette,
                         fontScale = fontScale
                     )
-                }
-            }
+               }
+           }
             LiquidInput(
                 value = noteText,
                 onValueChange = { s -> noteText = s.take(80) },
@@ -3806,9 +3826,9 @@ private fun CashCountDialog(
                     fontSize = (12.5 * fontScale).sp,
                     color = palette.muted
                 )
-            }
-        }
-    }
+           }
+       }
+   }
 }
 
 // AUDIT-BEGIN
@@ -3835,7 +3855,7 @@ private fun colName(index: Int): String {
     while (n > 0) {
         out = ('A' + (n - 1) % 26) + out
         n = (n - 1) / 26
-    }
+   }
     return out
 }
 
@@ -3850,8 +3870,8 @@ private fun unzipAll(bytes: ByteArray): LinkedHashMap<String, ByteArray> {
             require(total < 20_000_000) { "文件太大" }
             out[entry.name] = data
             entry = zip.nextEntry
-        }
-    }
+       }
+   }
     return out
 }
 
@@ -3884,7 +3904,7 @@ private fun parseAuditSheet(bytes: ByteArray): AuditSheet {
             if (text.isNullOrEmpty()) null else col to text
         }.toMap()
         row.getAttribute("r").toInt() to cells
-    }
+   }
 
     val header = rows.firstOrNull { (_, cells) ->
         cells.values.any { it.equals("Item Code", true) } && cells.values.any { it.equals("Qty", true) }
@@ -3900,9 +3920,9 @@ private fun parseAuditSheet(bytes: ByteArray): AuditSheet {
     fun closeItem() {
         if (items.isNotEmpty() && serials.isNotEmpty()) {
             items[items.lastIndex] = items.last().copy(serials = serials.toList())
-        }
+       }
         serials.clear()
-    }
+   }
     for ((no, cells) in rows) {
         if (no <= header.first) continue
         val serialHeader = cells.entries.firstOrNull { it.value.equals("Serial No.", true) }
@@ -3910,7 +3930,7 @@ private fun parseAuditSheet(bytes: ByteArray): AuditSheet {
             serialCol = serialHeader.key
             inSerials = true
             continue
-        }
+       }
         val name = cells[nameCol]
         val qty = cells[qtyCol]?.toIntOrNull()
         if (name != null && qty != null) {
@@ -3919,8 +3939,8 @@ private fun parseAuditSheet(bytes: ByteArray): AuditSheet {
             inSerials = false
         } else if (name == null && inSerials) {
             cells[serialCol]?.let { serials.add(AuditSerial(no, it)) }
-        }
-    }
+       }
+   }
     closeItem()
     require(items.isNotEmpty()) { "表里没有货品" }
 
@@ -3929,7 +3949,7 @@ private fun parseAuditSheet(bytes: ByteArray): AuditSheet {
     root.tags("mergeCell").forEach { m ->
         val ref = m.getAttribute("ref").split(":").map { part -> colIndex(part.takeWhile { it.isLetter() }) }
         if (ref.size == 2) used.addAll(ref[0]..ref[1])
-    }
+   }
     var mark = colIndex(qtyCol) + 1
     while (mark in used) mark++
     return AuditSheet(items, printed, header.first, rows.maxOf { it.first }, colName(mark), sheetPath)
@@ -3941,7 +3961,7 @@ private fun missingSerials(item: AuditItem, ticked: Set<Int>, count: Int): List<
         item.serials.filter { it.row !in ticked }.map { it.code }
     } else {
         emptyList()
-    }
+   }
 
 private fun auditDiffs(sheet: AuditSheet, ticked: Set<Int>, counts: Map<Int, Int>): List<String> =
     sheet.items.mapNotNull { item ->
@@ -3949,7 +3969,7 @@ private fun auditDiffs(sheet: AuditSheet, ticked: Set<Int>, counts: Map<Int, Int
         if (n == item.qty) return@mapNotNull null
         val missing = missingSerials(item, ticked, n)
         "${item.name}：表上 ${item.qty}，实点 $n" + if (missing.isEmpty()) "" else "，缺 ${missing.joinToString(" / ")}"
-    }
+   }
 
 private fun auditMarks(sheet: AuditSheet, ticked: Set<Int>, counts: Map<Int, Int>): Map<Int, String> {
     val marks = mutableMapOf(sheet.headerRow to "✓ 对货")
@@ -3960,12 +3980,12 @@ private fun auditMarks(sheet: AuditSheet, ticked: Set<Int>, counts: Map<Int, Int
             n == null -> "未对"
             n == item.qty -> "✓"
             else -> "✗ 实点 $n" + if (missing.isEmpty()) "" else "（缺 ${missing.joinToString(" / ")}）"
-        }
+       }
         item.serials.forEach { serial ->
             if (n == item.qty || serial.row in ticked) marks[serial.row] = "✓"
             else if (serial.code in missing) marks[serial.row] = "✗ 缺"
-        }
-    }
+       }
+   }
     return marks
 }
 
@@ -3992,7 +4012,7 @@ private fun writeAuditXlsx(
     fun textCell(ref: String, text: String, style: String): String {
         val s = if (style.isEmpty()) "" else " s=\"$style\""
         return """<c r="$ref"$s t="inlineStr"><is><t xml:space="preserve">${xmlText(text)}</t></is></c>"""
-    }
+   }
 
     xml = rowRegex.replace(xml) { match ->
         val element = match.value
@@ -4006,13 +4026,13 @@ private fun writeAuditXlsx(
             textCell("$mark$no", text, style) +
             cells.filter { colIndex(columnOf(it)) > markIndex }.joinToString("") +
             "</row>"
-    }
+   }
 
     var next = sheet.lastRow + 2
     val extraRows = footer.joinToString("") { line ->
         val n = next++
         """<row r="$n">${textCell("A$n", line, "")}</row>"""
-    }
+   }
     xml = xml.replace("</sheetData>", "$extraRows</sheetData>")
 
     // 打钩栏加宽
@@ -4026,8 +4046,8 @@ private fun writeAuditXlsx(
             xml.substring(0, after.range.first) + width + xml.substring(after.range.first)
         } else {
             xml.replaceFirst("</cols>", "$width</cols>")
-        }
-    }
+       }
+   }
 
     files[sheet.sheetPath] = xml.toByteArray(Charsets.UTF_8)
     val out = ByteArrayOutputStream()
@@ -4036,8 +4056,8 @@ private fun writeAuditXlsx(
             zip.putNextEntry(ZipEntry(name))
             zip.write(data)
             zip.closeEntry()
-        }
-    }
+       }
+   }
     return out.toByteArray()
 }
 // AUDIT-END
@@ -4107,14 +4127,14 @@ private fun StockAuditScreen(
                         compact = true,
                         onClick = onClose
                     )
-                }
+               }
                 Spacer(modifier = Modifier.height(8.dp))
                 GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(fileName, fontSize = (12 * fontScale).sp, color = palette.muted)
                         if (sheet.printed.isNotBlank()) {
                             Text("打印时间 ${sheet.printed}", fontSize = (12 * fontScale).sp, color = palette.muted)
-                        }
+                       }
                         Text(
                             text = "实点 $counted / $total 件 · 还有 $pending 项没对",
                             fontSize = (15 * fontScale).sp,
@@ -4123,7 +4143,7 @@ private fun StockAuditScreen(
                         )
                         if (mismatch > 0) {
                             Text("有 $mismatch 项数量不符", fontSize = (13 * fontScale).sp, color = badColor)
-                        }
+                       }
                         if (message.isNotBlank()) {
                             Text(
                                 text = message,
@@ -4131,9 +4151,9 @@ private fun StockAuditScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (message.startsWith("✓")) okColor else badColor
                             )
-                        }
-                    }
-                }
+                       }
+                   }
+               }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -4159,7 +4179,7 @@ private fun StockAuditScreen(
                         modifier = Modifier.weight(1f),
                         onClick = { onlyPending = !onlyPending }
                     )
-                }
+               }
                 Spacer(modifier = Modifier.height(8.dp))
 
                 LazyColumn(
@@ -4172,7 +4192,7 @@ private fun StockAuditScreen(
                             null -> 0
                             item.qty -> 1
                             else -> 2
-                        }
+                       }
                         val scanned = item.serials.count { ticked.containsKey(it.row) }
                         val shape = RoundedCornerShape(14.dp)
                         Column(
@@ -4184,7 +4204,7 @@ private fun StockAuditScreen(
                                         1 -> okColor.copy(alpha = 0.14f)
                                         2 -> badColor.copy(alpha = 0.16f)
                                         else -> if (palette.isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
-                                    }
+                                   }
                                 )
                                 .padding(horizontal = 10.dp, vertical = 8.dp)
                         ) {
@@ -4205,15 +4225,15 @@ private fun StockAuditScreen(
                                             fontWeight = FontWeight.Bold,
                                             fontSize = (18 * fontScale).sp
                                         )
-                                    }
-                                }
+                                   }
+                               }
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clickable {
                                             expanded = if (item.row in expanded) expanded - item.row else expanded + item.row
-                                        }
+                                       }
                                 ) {
                                     Text(
                                         text = item.name.removePrefix("CS-").trim(),
@@ -4230,7 +4250,7 @@ private fun StockAuditScreen(
                                         fontSize = (11.5 * fontScale).sp,
                                         color = if (state == 2) badColor else palette.muted
                                     )
-                                }
+                               }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Box(
                                     modifier = Modifier
@@ -4239,12 +4259,12 @@ private fun StockAuditScreen(
                                         .clickable {
                                             editInput = (n ?: if (scanned > 0) scanned else item.qty).toString()
                                             editItem = item
-                                        }
+                                       }
                                         .padding(horizontal = 10.dp, vertical = 8.dp)
                                 ) {
                                     Text("数量不符", fontSize = (11.5 * fontScale).sp, color = palette.muted)
-                                }
-                            }
+                               }
+                           }
                             if (item.row in expanded) {
                                 item.serials.forEach { serial ->
                                     val on = ticked.containsKey(serial.row)
@@ -4257,10 +4277,10 @@ private fun StockAuditScreen(
                                             .clickable { onToggleSerial(item, serial) }
                                             .padding(start = 48.dp, top = 9.dp, bottom = 3.dp)
                                     )
-                                }
-                            }
-                        }
-                    }
+                               }
+                           }
+                       }
+                   }
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (extra.isNotEmpty()) {
@@ -4276,11 +4296,11 @@ private fun StockAuditScreen(
                                         color = palette.text,
                                         modifier = Modifier.fillMaxWidth().clickable { onRemoveExtra(code) }.padding(vertical = 6.dp)
                                     )
-                                }
-                            }
-                        }
-                    }
-                }
+                               }
+                           }
+                       }
+                   }
+               }
 
                 Spacer(modifier = Modifier.height(8.dp))
                 GlassActionButton(
@@ -4294,7 +4314,7 @@ private fun StockAuditScreen(
                     onClick = { if (pending == 0) onSend() }
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-            }
+           }
 
             editItem?.let { target ->
                 FrostedGlassModal(
@@ -4317,7 +4337,7 @@ private fun StockAuditScreen(
                         Text("${target.name} · 表上 ${target.qty}", fontSize = (13.5 * fontScale).sp, color = palette.text)
                         if (target.serials.isNotEmpty()) {
                             Text("先把在场的序号打钩，就能知道缺哪一台", fontSize = (12 * fontScale).sp, color = palette.muted)
-                        }
+                       }
                         LiquidInput(
                             value = editInput,
                             onValueChange = { s -> editInput = s.filter { c -> c.isDigit() }.take(4) },
@@ -4325,11 +4345,11 @@ private fun StockAuditScreen(
                             palette = palette,
                             fontScale = fontScale
                         )
-                    }
-                }
-            }
-        }
-    }
+                   }
+               }
+           }
+       }
+   }
 }
 
 @Composable
@@ -4341,10 +4361,20 @@ fun VivoLiquidGlassApp() {
 
     var lastCrashLog by remember { mutableStateOf(prefs.getString(KEY_LAST_CRASH, "") ?: "") }
     var isDark by remember { mutableStateOf(prefs.getBoolean("is_dark", true)) }
-    val palette = getLiquidPalette(isDark)
 
     var customBgPath by remember { mutableStateOf(prefs.getString("custom_bg_path", "") ?: "") }
     val customBgBitmap = remember(customBgPath) { loadCustomBackgroundBitmap(customBgPath) }
+    // 有背景照片时固定用深色玻璃 + 亮字，照片再亮也看得清
+    val palette = if (customBgBitmap != null) {
+        getLiquidPalette(true).copy(
+            muted = Color(0xFFE5E7EB),
+            accent = Color(0xFF7CC0FF),
+            inputBg = Color(0xFF05070C),
+            onPhoto = true
+        )
+    } else {
+        getLiquidPalette(isDark)
+   }
     var bgScale by remember { mutableFloatStateOf(prefs.getFloat("bg_scale", 1.0f).coerceIn(0.5f, 2.2f)) }
     var bgOffsetX by remember { mutableFloatStateOf(prefs.getFloat("bg_offset_x", 0f).coerceIn(-1f, 1f)) }
     var bgOffsetY by remember { mutableFloatStateOf(prefs.getFloat("bg_offset_y", 0f).coerceIn(-1f, 1f)) }
@@ -4370,9 +4400,9 @@ fun VivoLiquidGlassApp() {
                 Toast.makeText(context, "背景照片已设置，可在下方调节缩放与位置", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(context, "读取照片失败", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
+           }
+       }
+   }
 
     var lang by remember { mutableStateOf(prefs.getString("app_lang", "zh") ?: "zh") }
     val ui = getUiStrings(lang)
@@ -4387,10 +4417,10 @@ fun VivoLiquidGlassApp() {
     var googleDisplayName by remember { mutableStateOf(prefs.getString("google_name", "") ?: "") }
     var currentStore by remember {
         mutableStateOf(findStoreById(prefs.getString("active_store_id", ALLOWED_STORES.first().id)))
-    }
+   }
     var currentRole by remember {
         mutableStateOf(UserRole.fromCode(prefs.getString("active_role", UserRole.MANAGER.code)))
-    }
+   }
     val isManager = currentRole == UserRole.MANAGER
     val isStaffSpaceLocked = googleLoggedIn && !isManager
 
@@ -4422,14 +4452,14 @@ fun VivoLiquidGlassApp() {
 
     var sheetUrl by remember {
         mutableStateOf(prefs.getString("sheet_url", DEFAULT_SCRIPT_URL)?.ifBlank { DEFAULT_SCRIPT_URL } ?: DEFAULT_SCRIPT_URL)
-    }
+   }
     fun effectiveSyncUrl(): String = if (isManager && sheetUrl.isNotBlank()) sheetUrl.trim() else DEFAULT_SCRIPT_URL
 
     var stockSyncMsg by remember { mutableStateOf("") }
 
     var apkQrUrl by remember {
         mutableStateOf(sanitizeApkUrl(prefs.getString("apk_qr_url", DEFAULT_APK_URL) ?: DEFAULT_APK_URL))
-    }
+   }
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     var updateStatusText by remember { mutableStateOf(String.format(ui.latestVersionFmt, LOCAL_VERSION_NAME)) }
@@ -4467,7 +4497,7 @@ fun VivoLiquidGlassApp() {
         val e = JSONObject()
         dailyExpected.forEach { (k, v) -> e.put(k, v) }
         prefs.edit().putString(dcKey("counted"), o.toString()).putString(dcKey("expected"), e.toString()).apply()
-    }
+   }
     fun readCash(type: String): JSONObject? {
         val raw = prefs.getString(cashKey(type), "") ?: ""
         if (raw.isBlank()) return null
@@ -4475,12 +4505,12 @@ fun VivoLiquidGlassApp() {
             JSONObject(raw)
         } catch (_: Exception) {
             null
-        }
-    }
+       }
+   }
     fun snoozeDailyPrompt() {
         dailySnoozeUntilMs = System.currentTimeMillis() + 30 * 60_000L
         showDailyPrompt = false
-    }
+   }
 
     // ----- 自动上传：没网络先存在手机里，之后自己重试，员工不用管 -----
     val remoteLog = remember { mutableStateListOf<DailyRecord>() }
@@ -4494,12 +4524,12 @@ fun VivoLiquidGlassApp() {
             (0 until arr.length()).map { arr.getString(it) }
         } catch (_: Exception) {
             emptyList()
-        }
+       }
     fun writeQueue(list: List<String>) {
         val arr = JSONArray()
         list.forEach { arr.put(it) }
         prefs.edit().putString("upload_queue", arr.toString()).apply()
-    }
+   }
     fun loadDailyLog(after: () -> Unit = {}) {
         val storeId = currentStore.id
         logLoading = true
@@ -4514,11 +4544,11 @@ fun VivoLiquidGlassApp() {
                     val t = LocalDate.now().toString()
                     val check = list.firstOrNull { it.date == t && it.type == "check" }
                     if (check != null && dailyDone.isBlank()) dailyDone = "${check.by}|${check.time}"
-                }
+               }
                 after()
-            }
-        }
-    }
+           }
+       }
+   }
     fun flushUploads() {
         if (uploadingLog) return
         val first = readQueue().firstOrNull() ?: return
@@ -4534,9 +4564,9 @@ fun VivoLiquidGlassApp() {
                 // 这条传不上就排到后面，别挡住别的
                 val queue = readQueue()
                 if (first in queue) writeQueue(queue.filter { it != first } + first)
-            }
-        }
-    }
+           }
+       }
+   }
     fun recordDaily(type: String, total: Double, summary: String) {
         val payload = JSONObject().apply {
             put("action", "daily_log")
@@ -4551,7 +4581,7 @@ fun VivoLiquidGlassApp() {
         writeQueue(readQueue().filterNot { isSameDailySlot(it, payload) } + payload)
         dailyRefresh++
         flushUploads()
-    }
+   }
     // 今天的现金：还没传上去的用手机里的，否则以云端（可能是别的手机登记的）为准
     fun cashInfo(type: String): Triple<Double, String, String>? {
         val slot = JSONObject().put("storeId", currentStore.id).put("date", todayStr).put("type", type).toString()
@@ -4559,15 +4589,15 @@ fun VivoLiquidGlassApp() {
         val remote = remoteLog.firstOrNull { it.date == todayStr && it.type == type }
         if (remote != null && !waiting) return Triple(remote.total, remote.by, remote.time)
         return readCash(type)?.let { Triple(it.optDouble("total", 0.0), it.optString("by"), it.optString("at")) }
-    }
+   }
 
     // 今天几个人上班：只有 1 个人时，盘点自动变成"精简盘点"（只必须点手机）
     val workingToday = (0..3).count { i ->
         when ((shifts["${i}_$todayStr"] ?: "").trim().lowercase(Locale.ROOT)) {
             "full day", "full", "全天", "早晚", "早班", "m", "morning", "晚班", "n", "night" -> true
             else -> false
-        }
-    }
+       }
+   }
     val liteMode = liteOverride ?: (workingToday == 1)
 
     // 读取今天已经点过的记录（切换门店 / 过了午夜都会重新读）
@@ -4579,14 +4609,14 @@ fun VivoLiquidGlassApp() {
                 val o = JSONObject(raw)
                 o.keys().forEach { k -> dailyCounted[k] = o.optInt(k, 0) }
             } catch (_: Exception) {
-            }
-        }
+           }
+       }
         dailyExpected.clear()
         try {
             val e = JSONObject(prefs.getString(dcKey("expected"), "{}") ?: "{}")
             e.keys().forEach { k -> dailyExpected[k] = e.optInt(k, 0) }
         } catch (_: Exception) {
-        }
+       }
         remoteLog.clear()
         dailyDone = prefs.getString(dcKey("done"), "") ?: ""
         liteOverride = null
@@ -4601,18 +4631,18 @@ fun VivoLiquidGlassApp() {
                 LocalDate.parse(m.value)
             } catch (_: Exception) {
                 continue
-            }
+           }
             if (d.isBefore(cutoff)) editor.remove(k)
-        }
+       }
         editor.apply()
-    }
+   }
 
     LaunchedEffect(currentTab, currentStore.id) {
         if (currentTab == 3) {
             flushUploads()
             loadDailyLog()
-        }
-    }
+       }
+   }
 
     // 过了 9:30 还没完成开店盘点，就弹出提醒（每 30 秒检查一次）
     LaunchedEffect(currentStore.id, googleLoggedIn) {
@@ -4628,11 +4658,11 @@ fun VivoLiquidGlassApp() {
                 // 先看云端：别的手机可能已经盘过了
                 loadDailyLog {
                     if (remoteLog.none { it.date == d && it.type == "check" } && !dailyCheckOpen) showDailyPrompt = true
-                }
-            }
+               }
+           }
             delay(30_000L)
-        }
-    }
+       }
+   }
 
     // ===== 对货表 =====
     var auditSheet by remember { mutableStateOf<AuditSheet?>(null) }
@@ -4653,13 +4683,13 @@ fun VivoLiquidGlassApp() {
         auditExtra.forEach { extra.put(it) }
         val o = JSONObject().put("name", auditName).put("ticked", ticks).put("counts", counts).put("extra", extra)
         prefs.edit().putString("audit_${currentStore.id}", o.toString()).apply()
-    }
+   }
     fun clearAuditProgress() {
         auditTicked.clear()
         auditCounts.clear()
         auditExtra.clear()
         auditMessage = ""
-    }
+   }
     // 进度一直存在手机里，关掉 app 回来接着对
     LaunchedEffect(currentStore.id) {
         auditSheet = null
@@ -4675,8 +4705,8 @@ fun VivoLiquidGlassApp() {
             o.optJSONObject("counts")?.let { c -> c.keys().forEach { k -> auditCounts[k.toInt()] = c.getInt(k) } }
             o.optJSONArray("extra")?.let { a -> for (i in 0 until a.length()) auditExtra.add(a.getString(i)) }
         } catch (_: Exception) {
-        }
-    }
+       }
+   }
     val auditPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -4690,16 +4720,16 @@ fun VivoLiquidGlassApp() {
                 if (!same) {
                     file.writeBytes(bytes)
                     clearAuditProgress()
-                }
+               }
                 auditSheet = parsed
                 auditName = pickedFileName(context, uri)
                 saveAudit()
                 auditOpen = true
             } catch (e: Exception) {
                 Toast.makeText(context, "读不了这个文件：${e.message}", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
+           }
+       }
+   }
     fun toggleAuditItem(item: AuditItem) {
         if (auditCounts.containsKey(item.row)) {
             auditCounts.remove(item.row)
@@ -4707,15 +4737,15 @@ fun VivoLiquidGlassApp() {
         } else {
             auditCounts[item.row] = item.qty
             item.serials.forEach { auditTicked[it.row] = true }
-        }
+       }
         saveAudit()
-    }
+   }
     fun toggleAuditSerial(item: AuditItem, serial: AuditSerial) {
         if (auditTicked.remove(serial.row) == null) auditTicked[serial.row] = true
         if (item.serials.all { auditTicked.containsKey(it.row) }) auditCounts[item.row] = item.qty
         else auditCounts.remove(item.row)
         saveAudit()
-    }
+   }
     fun handleAuditCode(raw: String) {
         val code = raw.filter { it.isLetterOrDigit() }.uppercase(Locale.ROOT)
         val sheet = auditSheet ?: return
@@ -4730,15 +4760,15 @@ fun VivoLiquidGlassApp() {
                 if (done == item.serials.size) auditCounts[item.row] = item.qty
                 auditMessage = "✓ ${item.name}（$done/${item.serials.size}）"
                 saveAudit()
-            }
+           }
             return
-        }
+       }
         if (code !in auditExtra) {
             auditExtra.add(code)
             saveAudit()
-        }
+       }
         auditMessage = "表里没有：$code"
-    }
+   }
     // 扫完一个自动开下一个，按返回键才停
     fun scanAudit() {
         val options = GmsBarcodeScannerOptions.Builder()
@@ -4750,11 +4780,11 @@ fun VivoLiquidGlassApp() {
                 handleAuditCode(barcode.rawValue.orEmpty())
                 Toast.makeText(context, auditMessage, Toast.LENGTH_SHORT).show()
                 scanAudit()
-            }
+           }
             .addOnFailureListener { e ->
                 Toast.makeText(context, "扫码打不开：${e.message}", Toast.LENGTH_LONG).show()
-            }
-    }
+           }
+   }
     fun sendAudit() {
         val sheet = auditSheet ?: return
         val ticked = auditTicked.keys.toSet()
@@ -4777,13 +4807,13 @@ fun VivoLiquidGlassApp() {
                 type = XLSX_MIME
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
+           }
             context.startActivity(Intent.createChooser(send, "发给业务").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             recordDaily("audit", diffs.size.toDouble(), "$auditName · $result" + diffs.joinToString("") { "；$it" })
         } catch (e: Exception) {
             Toast.makeText(context, "导出失败：${e.message}", Toast.LENGTH_LONG).show()
-        }
-    }
+       }
+   }
 
     var localMutationUntilMs by remember { mutableLongStateOf(0L) }
     var isPushingToSheet by remember { mutableStateOf(false) }
@@ -4813,7 +4843,7 @@ fun VivoLiquidGlassApp() {
         val saved = prefs.getString(aliasKey(item.desc), null)?.split("|")
         if (saved != null && saved.size == 3) {
             return SaleLine(item.desc, item.qty, saved[0] == "A", saved[1], saved[2])
-        }
+       }
         val phone = matchPhone(item.desc, phoneStocks)
         if (phone != null) return SaleLine(item.desc, item.qty, false, phone.model, phone.color)
         val upper = item.desc.uppercase()
@@ -4822,12 +4852,12 @@ if (upper.contains("S/PHONE") || upper.contains("SMARTPHONE")) {
 }
 val acc = matchAccessory(item.desc, accessoryStocks)
 return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
-    }
+   }
 
     fun findFilmStock(): StoreStockItem? = accessoryStocks.firstOrNull {
         val key = it.model.uppercase(Locale.ROOT).filter { c -> c.isLetterOrDigit() }
         key.contains("ROCKSPACE") && key.contains("HD")
-    }
+   }
     var expandedAccId by remember { mutableStateOf("") }
     var showAccAddDialog by remember { mutableStateOf(false) }
 
@@ -4838,7 +4868,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             if (scan == null) {
                 Toast.makeText(context, err ?: "识别失败", Toast.LENGTH_LONG).show()
                 return@scanReceiptImage
-            }
+           }
             saleInvoice = scan.invoiceNo
             saleDate = scan.date.ifBlank { LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }
             saleDtp = ""
@@ -4851,8 +4881,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             salePromoter = prefs.getString("promoter_${googleEmail.lowercase(Locale.ROOT)}", "") ?: ""
             pickingPromoter = salePromoter.isBlank()
             showSaleDialog = true
-        }
-    }
+       }
+   }
 
     val receiptCamera = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
@@ -4885,7 +4915,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
         if (saved != null && saved.size == 3) return ReceiveLine(item, saved[1], saved[2])
         val found = if (item.isPhone) matchPhone(text, list) else matchAccessory(text, list)
         return ReceiveLine(item, found?.model ?: "", found?.color ?: "")
-    }
+   }
 
     fun handleDelivery(uri: Uri) {
         isReading = true
@@ -4894,7 +4924,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             if (note == null || note.items.isEmpty()) {
                 Toast.makeText(context, err ?: "看不到货品行，请把整张单拍清楚一点", Toast.LENGTH_LONG).show()
                 return@scanDeliveryImage
-            }
+           }
             receiveDoc = note.docNo
             receiveRemark = note.remark
             receiveError = ""
@@ -4907,10 +4937,10 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             if (note.docNo.isNotBlank()) {
                 checkInvoiceScanned(effectiveSyncUrl(), note.docNo) { by ->
                     if (receiveDoc == note.docNo) receiveScanned = by
-                }
-            }
-        }
-    }
+               }
+           }
+       }
+   }
 
     val deliveryCamera = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
@@ -4948,12 +4978,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
         ALLOWED_STORES.forEach { st ->
             lockedManagerStores[st.id] = prefs.getBoolean("mgr_locked_${st.id}", false)
             lockedManagerEmails[st.id] = prefs.getString("mgr_email_${st.id}", "") ?: ""
-        }
-    }
+       }
+   }
 
     fun markLocalMutation() {
         localMutationUntilMs = System.currentTimeMillis() + LOCAL_MUTATION_GRACE_MS
-    }
+   }
 
     fun setStoreManagerLock(storeId: String, locked: Boolean, email: String = "") {
         lockedManagerStores[storeId] = locked
@@ -4962,19 +4992,19 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             .putBoolean("mgr_locked_$storeId", locked)
             .putString("mgr_email_$storeId", if (locked) email.trim().lowercase(Locale.ROOT) else "")
             .apply()
-    }
+   }
 
     fun handleTopRightSecretTap() {
         if (isStaffSpaceLocked) {
             Toast.makeText(context, "店员空间已锁定当前门店与身份", Toast.LENGTH_SHORT).show()
             return
-        }
+       }
         val now = System.currentTimeMillis()
         if (now - lastTopRightTapMs > 2500L) {
             topRightTapCount = 1
         } else {
             topRightTapCount += 1
-        }
+       }
         lastTopRightTapMs = now
         if (topRightTapCount in 6..9) {
             Toast.makeText(context, "再点 ${10 - topRightTapCount} 次进入验证", Toast.LENGTH_SHORT).show()
@@ -4982,8 +5012,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             topRightTapCount = 0
             adminPasswordInput = ""
             showAdminPasswordDialog = true
-        }
-    }
+       }
+   }
 
     fun storePrefix(storeId: String): String = "store_${storeId}_"
 
@@ -4994,14 +5024,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             staffNames[i] = prefs.getString("${p}staff_$i", defaultStaffs[i]) ?: defaultStaffs[i]
             customOffDays[i] = prefs.getInt("${p}custom_off_$i", (i * 2) % 7)
             fixedOffDays[i] = prefs.getInt("${p}fixed_off_$i", if (i == 0) 3 else if (i == 1) 5 else -1)
-        }
+       }
         shifts.clear()
         prefs.all.forEach { (k, v) ->
             val shiftKeyPrefix = "${p}shift_"
             if (k.startsWith(shiftKeyPrefix) && v is String) {
                 shifts[k.removePrefix(shiftKeyPrefix)] = v
-            }
-        }
+           }
+       }
         phoneStocks.clear()
         phoneStocks.addAll(
             loadStockList(
@@ -5020,7 +5050,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
         )
         activeStaff = 0
         rosterHint = ""
-    }
+   }
 
     fun saveStoreSpaceData(storeId: String) {
         val p = storePrefix(storeId)
@@ -5029,23 +5059,23 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             editor.putString("${p}staff_$i", staffNames[i] ?: "")
             editor.putInt("${p}custom_off_$i", customOffDays[i] ?: ((i * 2) % 7))
             editor.putInt("${p}fixed_off_$i", fixedOffDays[i] ?: -1)
-        }
+       }
         val toRemove = prefs.all.keys.filter { it.startsWith("${p}shift_") }
         toRemove.forEach { editor.remove(it) }
         shifts.forEach { (k, v) -> editor.putString("${p}shift_$k", v) }
         editor.putString("${p}phone_stocks_json", saveStocksJson(phoneStocks))
         editor.putString("${p}acc_stocks_json", saveStocksJson(accessoryStocks))
         editor.apply()
-    }
+   }
 
     fun isDeletedKeyActive(key: String, nowMs: Long): Boolean {
         val exp = deletedItemKeys[key] ?: return false
         if (nowMs > exp) {
             deletedItemKeys.remove(key)
             return false
-        }
+       }
         return true
-    }
+   }
 
     fun applyRemoteSnapshot(
     remotePhones: List<StoreStockItem>?,
@@ -5058,30 +5088,30 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
         val cleanPhones = remotePhones.filter { p ->
             val k = buildStockDedupKey(p.category, p.model, p.color, false)
             !isDeletedKeyActive(k, nowMs)
-        }
+       }
         phoneStocks.clear()
         phoneStocks.addAll(cleanPhones)
-    }
+   }
     if (!remoteAcc.isNullOrEmpty()) {
         val cleanAcc = remoteAcc.filter { a ->
             val k = buildStockDedupKey(a.category, a.model, a.color, true)
             !isDeletedKeyActive(k, nowMs)
-        }
+       }
         accessoryStocks.clear()
         accessoryStocks.addAll(cleanAcc)
-    }
+   }
     if (!remoteShifts.isNullOrEmpty()) {
         shifts.clear()
         shifts.putAll(remoteShifts)
-    }
+   }
     if (!remoteNames.isNullOrEmpty()) {
         for (i in 0..3) {
             val cleanName = remoteNames[i]?.trim()
             if (!cleanName.isNullOrEmpty()) {
                 staffNames[i] = cleanName
-            }
-        }
-    }
+           }
+       }
+   }
     saveStoreSpaceData(currentStore.id)
 }
     fun triggerSyncPush(changes: List<StockChange> = emptyList()) {
@@ -5103,9 +5133,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             stockSyncMsg = if (ok) msg else "Push err: $msg"
             if (!ok) {
                 Toast.makeText(context, "同步失败，请到设置按刷新，确认数字", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
+           }
+       }
+   }
 
     fun persistAll(pushCloud: Boolean = false) {
         saveStoreSpaceData(currentStore.id)
@@ -5131,17 +5161,17 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             putString("active_store_id", currentStore.id)
             putString("active_role", currentRole.code)
             apply()
-        }
+       }
         if (pushCloud && autoSyncCloud) {
             triggerSyncPush()
-        }
-    }
+       }
+   }
 
     fun pullFromSheetNow(showToast: Boolean = true, forceBypassGrace: Boolean = false) {
         if (isPullingFromSheet || isPushingToSheet) return
         if (!forceBypassGrace && System.currentTimeMillis() < localMutationUntilMs) {
             return
-        }
+       }
         val targetUrl = effectiveSyncUrl()
         val targetStoreId = currentStore.id
         isPullingFromSheet = true
@@ -5149,29 +5179,29 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             isPullingFromSheet = false
             if (!forceBypassGrace && (isPushingToSheet || System.currentTimeMillis() < localMutationUntilMs)) {
                 return@pullGoogleSheetData
-            }
+           }
             val nowStr = LocalTime.now().format(timeFmt)
             if (err != null) {
                 stockSyncMsg = "Sync err ($nowStr): $err"
                 if (showToast) {
                     Toast.makeText(context, stockSyncMsg, Toast.LENGTH_SHORT).show()
-                }
+               }
                 return@pullGoogleSheetData
-            }
+           }
 
             applyRemoteSnapshot(remotePhones, remoteAcc, remoteShifts, remoteNames)
             persistAll(pushCloud = false)
             stockSyncMsg = "Synced ($nowStr): ${phoneStocks.size}P / ${accessoryStocks.size}A / ${shifts.size}S"
             if (showToast) {
                 Toast.makeText(context, "已同步 (${phoneStocks.size} 手机 · ${accessoryStocks.size} 配件)", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
+           }
+       }
+   }
 
     LaunchedEffect(currentStore.id) {
         loadStoreSpaceData(currentStore.id)
         pullFromSheetNow(showToast = false, forceBypassGrace = true)
-    }
+   }
 
     LaunchedEffect(googleLoggedIn, currentStore.id, isManager) {
         if (!googleLoggedIn) return@LaunchedEffect
@@ -5179,16 +5209,16 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             delay(8000L)
             if (!isPullingFromSheet && !isPushingToSheet && System.currentTimeMillis() >= localMutationUntilMs) {
                 pullFromSheetNow(showToast = false, forceBypassGrace = false)
-            }
-        }
-    }
+           }
+       }
+   }
 
     fun applyReturnQuantity(item: StoreStockItem, isAccessory: Boolean, qtyToReturn: Int) {
         val safeQty = qtyToReturn.coerceIn(1, item.stock.coerceAtLeast(1))
         if (item.stock <= 0) {
             Toast.makeText(context, "当前库存为 0，无法退货", Toast.LENGTH_SHORT).show()
             return
-        }
+       }
         val nextStock = (item.stock - safeQty).coerceAtLeast(0)
         val nextSold = (item.sold - safeQty).coerceAtLeast(0)
         val updated = item.copy(stock = nextStock, sold = nextSold)
@@ -5198,12 +5228,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
         } else {
             val idx = phoneStocks.indexOfFirst { it.id == item.id }
             if (idx >= 0) phoneStocks[idx] = updated
-        }
+       }
         Toast.makeText(context, "${ui.returnBtn} -$safeQty: ${item.model}", Toast.LENGTH_SHORT).show()
         triggerSyncPush(
             listOf(StockChange(item.model, item.color, nextStock - item.stock, nextSold - item.sold))
         )
-    }
+   }
 
     fun deleteStockItem(item: StoreStockItem, isAccessory: Boolean) {
         val dedupKey = buildStockDedupKey(item.category, item.model, item.color, isAccessory)
@@ -5213,44 +5243,44 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
         if (isAccessory) {
             accessoryStocks.removeAll {
                 it.id == item.id || buildStockDedupKey(it.category, it.model, it.color, true) == dedupKey
-            }
+           }
         } else {
             phoneStocks.removeAll {
                 it.id == item.id || buildStockDedupKey(it.category, it.model, it.color, false) == dedupKey
-            }
-        }
+           }
+       }
         saveStoreSpaceData(currentStore.id)
         Toast.makeText(context, "${ui.deleteBtn}: ${item.model}", Toast.LENGTH_SHORT).show()
         if (autoSyncCloud) {
             deleteGoogleSheetItem(effectiveSyncUrl(), currentStore, item, isAccessory) { _, msg ->
                 markLocalMutation()
                 stockSyncMsg = "${item.model} · $msg"
-            }
-        }
-    }
+           }
+       }
+   }
 
     fun openInstallmentForm() {
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(INSTALLMENT_FORM_URL)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+           }
             context.startActivity(intent)
         } catch (_: Exception) {
             Toast.makeText(context, "URL", Toast.LENGTH_SHORT).show()
-        }
-    }
+       }
+   }
 
     fun openApkDownload(targetUrl: String) {
         val safeUrl = sanitizeApkUrl(targetUrl)
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+           }
             context.startActivity(Intent.createChooser(intent, "APK"))
         } catch (_: Exception) {
             Toast.makeText(context, "URL", Toast.LENGTH_SHORT).show()
-        }
-    }
+       }
+   }
 
     fun startInAppUpdate(info: RemoteUpdateInfo) {
         if (isDownloadingUpdate) return
@@ -5274,10 +5304,10 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     val errText = msg ?: "更新失败"
                     updateStatusText = errText
                     Toast.makeText(context, errText, Toast.LENGTH_LONG).show()
-                }
-            }
+               }
+           }
         )
-    }
+   }
 
     fun triggerCheckUpdate(showToastIfLatest: Boolean) {
         fetchRemoteUpdate { info, err ->
@@ -5286,9 +5316,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 showUpdateDialog = false
                 if (showToastIfLatest) {
                     Toast.makeText(context, updateStatusText, Toast.LENGTH_SHORT).show()
-                }
+               }
                 return@fetchRemoteUpdate
-            }
+           }
             val cleanApkUrl = sanitizeApkUrl(info.apkUrl)
             if (info.versionCode > LOCAL_VERSION_CODE && cleanApkUrl.isNotEmpty()) {
                 availableUpdate = info.copy(apkUrl = cleanApkUrl)
@@ -5300,16 +5330,16 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 updateStatusText = String.format(getUiStrings(lang).latestVersionFmt, LOCAL_VERSION_NAME)
                 if (showToastIfLatest) {
                     Toast.makeText(context, updateStatusText, Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
+               }
+           }
+       }
+   }
 
     fun finalizeSignIn(cleanEmail: String, cleanName: String, chosenStore: StoreBranch, chosenRole: UserRole) {
         val storeChanged = chosenStore.id != currentStore.id
         if (!storeChanged) {
             saveStoreSpaceData(currentStore.id)
-        }
+       }
         googleEmail = cleanEmail
         googleDisplayName = cleanName
         currentStore = chosenStore
@@ -5320,11 +5350,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
         if (chosenRole == UserRole.MANAGER) {
             setStoreManagerLock(chosenStore.id, true, cleanEmail)
             syncManagerLockRemote(effectiveSyncUrl(), chosenStore, cleanEmail, "claim_manager") { _, _, _, _ -> }
-        }
+       }
 
         if (storeChanged) {
             loadStoreSpaceData(chosenStore.id)
-        }
+       }
         prefs.edit().apply {
             putBoolean("google_logged_in", true)
             putString("google_email", cleanEmail)
@@ -5332,14 +5362,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             putString("active_store_id", chosenStore.id)
             putString("active_role", chosenRole.code)
             apply()
-        }
+       }
         pullFromSheetNow(showToast = false, forceBypassGrace = true)
         Toast.makeText(
             context,
             "${chosenStore.displayName} · ${chosenRole.label(lang)}",
             Toast.LENGTH_SHORT
         ).show()
-    }
+   }
 
     fun applyGoogleSignIn(emailInput: String, nameInput: String, chosenStore: StoreBranch, chosenRole: UserRole) {
         val effectiveStore = if (isStaffSpaceLocked) currentStore else chosenStore
@@ -5348,7 +5378,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
         val cleanEmail = emailInput.trim().lowercase(Locale.ROOT).ifEmpty { "${effectiveStore.id}@gmail.com" }
         val cleanName = nameInput.trim().ifEmpty {
             cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase(Locale.ROOT) }
-        }
+       }
 
         val localLocked = lockedManagerStores[effectiveStore.id] == true
         val localLockedEmail = lockedManagerEmails[effectiveStore.id].orEmpty().trim().lowercase(Locale.ROOT)
@@ -5360,7 +5390,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 Toast.LENGTH_LONG
             ).show()
             return
-        }
+       }
 
         if (effectiveRole == UserRole.MANAGER) {
             syncManagerLockRemote(effectiveSyncUrl(), effectiveStore, cleanEmail, "check_manager") { remoteLocked, remoteMgrEmail, allowed, msg ->
@@ -5374,14 +5404,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             Toast.LENGTH_LONG
                         ).show()
                         return@syncManagerLockRemote
-                    }
-                }
+                   }
+               }
                 finalizeSignIn(cleanEmail, cleanName, effectiveStore, effectiveRole)
-            }
+           }
         } else {
             finalizeSignIn(cleanEmail, cleanName, effectiveStore, UserRole.STAFF)
-        }
-    }
+       }
+   }
 
     fun performSignOut() {
         appScope.launch {
@@ -5396,8 +5426,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 .apply()
             showLoginDialog = true
             Toast.makeText(context, ui.signOutBtn, Toast.LENGTH_SHORT).show()
-        }
-    }
+       }
+   }
 
     fun performDeleteAccount() {
         appScope.launch {
@@ -5406,7 +5436,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             if (lockedManagerEmails[targetStoreId]?.equals(googleEmail, ignoreCase = true) == true) {
                 setStoreManagerLock(targetStoreId, false, "")
                 syncManagerLockRemote(effectiveSyncUrl(), currentStore, googleEmail, "unlock_manager") { _, _, _, _ -> }
-            }
+           }
             googleLoggedIn = false
             googleEmail = ""
             googleDisplayName = ""
@@ -5418,14 +5448,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             showDeleteAccountConfirm = false
             showLoginDialog = true
             Toast.makeText(context, ui.deleteAccountBtn, Toast.LENGTH_SHORT).show()
-        }
-    }
+       }
+   }
 
     LaunchedEffect(apkQrUrl, showLinkQrDialog) {
         if (showLinkQrDialog && qrBitmap == null) {
             fetchQrBitmap(apkQrUrl) { bmp -> qrBitmap = bmp }
-        }
-    }
+       }
+   }
 
     fun setShiftOnDate(staffIdx: Int, date: LocalDate, code: String) {
         val key = "${staffIdx}_$date"
@@ -5433,17 +5463,17 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             shifts.remove(key)
         } else {
             shifts[key] = code
-        }
+       }
         markLocalMutation()
         saveStoreSpaceData(currentStore.id)
         if (isManager && autoSyncCloud) {
             triggerSyncPush()
-        }
-    }
+       }
+   }
 
     fun setShift(code: String) {
         setShiftOnDate(activeStaff, selectedDate, code)
-    }
+   }
 
     fun clearShiftsByScope(scopeIdx: Int, anchor: LocalDate) {
         val targetDates: List<LocalDate> = when (scopeIdx) {
@@ -5451,37 +5481,37 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             2 -> {
                 val ym = YearMonth.from(anchor)
                 (1..ym.lengthOfMonth()).map { day -> ym.atDay(day) }
-            }
+           }
             else -> {
                 val monday = anchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
                 (0..6).map { offset -> monday.plusDays(offset.toLong()) }
-            }
-        }
+           }
+       }
         targetDates.forEach { d ->
             for (staffIdx in 0..3) {
                 shifts.remove("${staffIdx}_$d")
-            }
-        }
+           }
+       }
         markLocalMutation()
         saveStoreSpaceData(currentStore.id)
         if (isManager && autoSyncCloud) {
             triggerSyncPush()
-        }
+       }
         val scopeName = when (scopeIdx) {
             0 -> ui.scopeDay
             2 -> ui.scopeMonth
             else -> ui.scopeWeek
-        }
+       }
         rosterHint = "${ui.clearLabel} · $scopeName"
         Toast.makeText(context, rosterHint, Toast.LENGTH_SHORT).show()
-    }
+   }
 
     fun assignAutoSchedule(scopeIdx: Int, anchor: LocalDate) {
         val activePool = (0..3)
             .map { idx -> idx to (staffNames[idx]?.trim() ?: "") }
             .filter { (_, name) ->
                 name.isNotEmpty() && !name.matches(Regex("^(员工|Staff|Staf)\\s*[1-9]\\d*$", RegexOption.IGNORE_CASE))
-            }
+           }
         val candidates = if (activePool.isNotEmpty()) {
             activePool
         } else {
@@ -5489,19 +5519,19 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 0 to (staffNames[0]?.trim().takeUnless { it.isNullOrEmpty() } ?: "Staff 0"),
                 1 to (staffNames[1]?.trim().takeUnless { it.isNullOrEmpty() } ?: "Staff 1")
             )
-        }
+       }
 
         val targetDates: List<LocalDate> = when (scopeIdx) {
             0 -> listOf(anchor)
             2 -> {
                 val ym = YearMonth.from(anchor)
                 (1..ym.lengthOfMonth()).map { day -> ym.atDay(day) }
-            }
+           }
             else -> {
                 val monday = anchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
                 (0..6).map { offset -> monday.plusDays(offset.toLong()) }
-            }
-        }
+           }
+       }
 
         val staffCount = candidates.size
 
@@ -5515,7 +5545,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     fixedOffDays[staffIdx] ?: -1
                 } else {
                     customOffDays[staffIdx] ?: ((cIdx * 2 + weekSeed) % 7)
-                }
+               }
 
                 val isOff = (configuredOff in 0..6 && dowOffset == configuredOff) ||
                     (configuredOff !in 0..6 && (cIdx + dIdx + weekSeed) % 7 == 0)
@@ -5527,9 +5557,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 } else {
                     val slot = (cIdx + dIdx + weekSeed) % 3
                     if (slot == 0) "早班" else "晚班"
-                }
+               }
                 dayAssignments.add(staffIdx to code)
-            }
+           }
 
             if (staffCount == 2) {
                 val firstOff = dayAssignments[0].second == "offday"
@@ -5540,27 +5570,27 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     dayAssignments[0] = dayAssignments[0].first to "full day"
                 } else if (dayAssignments[0].second == dayAssignments[1].second) {
                     dayAssignments[1] = dayAssignments[1].first to if (dayAssignments[0].second == "早班") "晚班" else "早班"
-                }
-            }
+               }
+           }
 
             dayAssignments.forEach { (staffIdx, code) ->
                 shifts["${staffIdx}_$d"] = code
-            }
-        }
+           }
+       }
         markLocalMutation()
         saveStoreSpaceData(currentStore.id)
         if (isManager && autoSyncCloud) {
             triggerSyncPush()
-        }
+       }
 
         val scopeName = when (scopeIdx) {
             0 -> ui.scopeDay
             2 -> ui.scopeMonth
             else -> ui.scopeWeek
-        }
+       }
         rosterHint = "${ui.autoScheduleLabel} · $scopeName"
         Toast.makeText(context, rosterHint, Toast.LENGTH_SHORT).show()
-    }
+   }
 
     val colorScheme = remember(isDark, palette) {
         if (isDark) {
@@ -5581,22 +5611,22 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 onBackground = palette.text,
                 onSurface = palette.text
             )
-        }
-    }
+       }
+   }
 
     val monthMeta = remember(currentMonth) {
         val daysInMonth = currentMonth.lengthOfMonth()
         val firstDayOffset = (currentMonth.atDay(1).dayOfWeek.value - 1).coerceIn(0, 6)
         val totalCells = ((firstDayOffset + daysInMonth + 6) / 7) * 7
         Triple(daysInMonth, firstDayOffset, totalCells)
-    }
+   }
 
     val shiftsSnapshot = shifts.toMap()
     val namesSnapshot = staffNames.toMap()
 
     val weekSummaries = remember(selectedDate, namesSnapshot, shiftsSnapshot) {
         buildWeekRosterSummaries(selectedDate, namesSnapshot, shiftsSnapshot)
-    }
+   }
 
     val monthlyStats = remember(currentMonth, namesSnapshot, shiftsSnapshot) {
         (0..3).map { idx ->
@@ -5607,11 +5637,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 when (shiftsSnapshot["${idx}_${currentMonth.atDay(d)}"]) {
                     "早班", "晚班", "full day", "FULL", "M", "N", "training" -> workDays++
                     "offday", "OFF", "MC", "AL", "UL", "annual leave", "unpaid leave" -> offOrLeaveDays++
-                }
-            }
+               }
+           }
             Triple(name, workDays, offOrLeaveDays)
-        }
-    }
+       }
+   }
 
     val filteredPhones = remember(phoneStocks.toList(), phoneCatFilter, phoneSearch) {
         val q = phoneSearch.trim()
@@ -5620,8 +5650,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             val matchCat = phoneCatFilter == "ALL" || normCat.equals(phoneCatFilter, ignoreCase = true)
             val matchQ = q.isEmpty() || item.model.contains(q, true) || item.color.contains(q, true)
             matchCat && matchQ
-        }
-    }
+       }
+   }
 
     val filteredAccessories = remember(accessoryStocks.toList(), accSearch) {
         val q = accSearch.trim()
@@ -5630,8 +5660,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                 item.model.contains(q, true) ||
                 item.color.contains(q, true) ||
                 item.itemType.contains(q, true)
-        }
-    }
+       }
+   }
 
     val hasCustomBg = customBgBitmap != null
     val headerTitle = when (currentTab) {
@@ -5640,10 +5670,10 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             "${currentStore.displayName} · ${ui.phonePageTab}"
         } else {
             "${currentStore.displayName} · ${ui.accPageTab}"
-        }
+       }
         3 -> "${currentStore.displayName} · ${trLang(lang, "每日", "Daily", "Harian")}"
         else -> "${currentStore.displayName} · ${ui.tabSettings}"
-    }
+   }
 
     MaterialTheme(colorScheme = colorScheme) {
         Surface(
@@ -5675,18 +5705,18 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 scaleY = bgScale
                                 translationX = bgOffsetX * (screenWPx * 0.45f)
                                 translationY = bgOffsetY * (screenHPx * 0.45f)
-                            }
+                           }
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = bgDimAlpha.coerceIn(0f, 0.85f)))
                     )
-                }
+               }
 
                 if (customBgBitmap == null) {
                     LiquidAuroraBackground(isDark = palette.isDark, modifier = Modifier.fillMaxSize())
-                }
+               }
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -5727,8 +5757,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     item(key = "roster_staff_switcher") {
                                         val staffLabels = (0..3).map { idx ->
                                             staffNames[idx]?.takeIf { it.isNotBlank() } ?: "Staff $idx"
-                                        }
-                                        AppleBlurOverlayRow(palette = palette, glassOpacity = glassOpacity) {
+                                       }
+                                        CleanGlassSurface(palette, glassOpacity, dropletStrength, 22, 8) {
                                             SlidingDropletSelectorRow(
                                                 items = staffLabels,
                                                 selectedIndex = activeStaff,
@@ -5739,8 +5769,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                 dropletStrength = dropletStrength,
                                                 heightDp = 38
                                             )
-                                        }
-                                    }
+                                       }
+                                   }
 
                                     item(key = "roster_calendar") {
                                         val (daysInMonth, firstDayOffset, totalCells) = monthMeta
@@ -5748,324 +5778,335 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = "${currentMonth.year} / ${currentMonth.monthValue}",
-                                                    color = palette.text,
-                                                    fontSize = (16 * fontScale).sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    softWrap = false
-                                                )
-                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    GlassActionButton(ui.prevMonth, palette, glassOpacity, fontScale, dropletStrength, compact = true) {
-                                                        currentMonth = currentMonth.minusMonths(1)
-                                                    }
-                                                    GlassActionButton(ui.nextMonth, palette, glassOpacity, fontScale, dropletStrength, compact = true) {
-                                                        currentMonth = currentMonth.plusMonths(1)
-                                                    }
-                                                }
-                                            }
-
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                WEEK_SHORT_NAMES.forEach { wkName ->
-                                                    Box(
-                                                        modifier = Modifier.weight(1f),
-                                                        contentAlignment = Alignment.Center
+                                            CleanGlassSurface(palette, glassOpacity, dropletStrength, 24, 12) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Text(
-                                                            text = wkName,
-                                                            color = palette.muted,
-                                                            fontSize = (11 * fontScale).sp,
-                                                            fontWeight = FontWeight.SemiBold,
+                                                            text = "${currentMonth.year} / ${currentMonth.monthValue}",
+                                                            color = palette.text,
+                                                            fontSize = (16 * fontScale).sp,
+                                                            fontWeight = FontWeight.Bold,
                                                             maxLines = 1,
                                                             softWrap = false
                                                         )
-                                                    }
-                                                }
-                                            }
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                            GlassActionButton(ui.prevMonth, palette, glassOpacity, fontScale, dropletStrength, compact = true) {
+                                                                currentMonth = currentMonth.minusMonths(1)
+                                                           }
+                                                            GlassActionButton(ui.nextMonth, palette, glassOpacity, fontScale, dropletStrength, compact = true) {
+                                                                currentMonth = currentMonth.plusMonths(1)
+                                                           }
+                                                       }
+                                                   }
 
-                                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                for (week in 0 until (totalCells / 7)) {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
                                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                                     ) {
-                                                        for (dow in 0..6) {
-                                                            val cellIdx = week * 7 + dow
-                                                            val dayNum = cellIdx - firstDayOffset + 1
-                                                            if (dayNum in 1..daysInMonth) {
-                                                                val date = currentMonth.atDay(dayNum)
-                                                                val code = shifts["${activeStaff}_$date"] ?: ""
-                                                                val isPicked = date == selectedDate
-                                                                val (badgeBg, badgeFg, badgeText) = shiftBadgeStyle(code)
-                                                                Box(
-                                                                    modifier = Modifier
-                                                                        .weight(1f)
-                                                                        .height(44.dp)
-                                                                        .clip(RoundedCornerShape(11.dp))
-                                                                        .background(
-                                                                            if (isPicked) palette.accent.copy(alpha = 0.28f)
-                                                                            else Color.White.copy(alpha = if (palette.isDark) 0.08f else 0.45f)
-                                                                        )
-                                                                        .border(
-                                                                            0.75.dp,
-                                                                            if (isPicked) palette.accent else Color.White.copy(alpha = 0.14f),
-                                                                            RoundedCornerShape(11.dp)
-                                                                        )
-                                                                        .tapPressFeedback { selectedDate = date },
-                                                                    contentAlignment = Alignment.Center
-                                                                ) {
-                                                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                                        Text(
-                                                                            text = "$dayNum",
-                                                                            color = palette.text,
-                                                                            fontSize = (12 * fontScale).sp,
-                                                                            fontWeight = FontWeight.Bold
-                                                                        )
-                                                                        if (code.isNotEmpty()) {
-                                                                            Box(
-                                                                                modifier = Modifier
-                                                                                    .clip(RoundedCornerShape(5.dp))
-                                                                                    .background(badgeBg)
-                                                                                    .padding(horizontal = 4.dp, vertical = 1.dp)
-                                                                            ) {
-                                                                                Text(
-                                                                                    text = badgeText,
-                                                                                    color = badgeFg,
-                                                                                    fontSize = (8.5 * fontScale).sp,
-                                                                                    fontWeight = FontWeight.Bold,
-                                                                                    maxLines = 1
+                                                        WEEK_SHORT_NAMES.forEach { wkName ->
+                                                            Box(
+                                                                modifier = Modifier.weight(1f),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Text(
+                                                                    text = wkName,
+                                                                    color = palette.muted,
+                                                                    fontSize = (11 * fontScale).sp,
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    maxLines = 1,
+                                                                    softWrap = false
+                                                                )
+                                                           }
+                                                       }
+                                                   }
+
+                                                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                        for (week in 0 until (totalCells / 7)) {
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                            ) {
+                                                                for (dow in 0..6) {
+                                                                    val cellIdx = week * 7 + dow
+                                                                    val dayNum = cellIdx - firstDayOffset + 1
+                                                                    if (dayNum in 1..daysInMonth) {
+                                                                        val date = currentMonth.atDay(dayNum)
+                                                                        val code = shifts["${activeStaff}_$date"] ?: ""
+                                                                        val isPicked = date == selectedDate
+                                                                        val (softBg, softFg, badgeText) = shiftBadgeStyle(code)
+                                                                val badgeBg = if (palette.onPhoto && code.isNotEmpty()) softFg else softBg
+                                                                val badgeFg = if (palette.onPhoto) Color(0xFF07111F) else softFg
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .weight(1f)
+                                                                                .height(44.dp)
+                                                                                .clip(RoundedCornerShape(11.dp))
+                                                                                .background(
+                                                                                    if (isPicked) palette.accent.copy(alpha = 0.28f)
+                                                                                    else Color.White.copy(alpha = if (palette.isDark) 0.08f else 0.45f)
                                                                                 )
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                }
-                                                            } else {
-                                                                Spacer(modifier = Modifier.weight(1f).height(44.dp))
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
+                                                                                .border(
+                                                                                    0.75.dp,
+                                                                                    if (isPicked) palette.accent else Color.White.copy(alpha = 0.14f),
+                                                                                    RoundedCornerShape(11.dp)
+                                                                                )
+                                                                                .tapPressFeedback { selectedDate = date },
+                                                                            contentAlignment = Alignment.Center
+                                                                        ) {
+                                                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                                                Text(
+                                                                                    text = "$dayNum",
+                                                                                    color = palette.text,
+                                                                                    fontSize = (12 * fontScale).sp,
+                                                                                    fontWeight = FontWeight.Bold
+                                                                                )
+                                                                                if (code.isNotEmpty()) {
+                                                                                    Box(
+                                                                                        modifier = Modifier
+                                                                                            .clip(RoundedCornerShape(5.dp))
+                                                                                            .background(badgeBg)
+                                                                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                                                    ) {
+                                                                                        Text(
+                                                                                            text = badgeText,
+                                                                                            color = badgeFg,
+                                                                                            fontSize = (8.5 * fontScale).sp,
+                                                                                            fontWeight = FontWeight.Bold,
+                                                                                            maxLines = 1
+                                                                                        )
+                                                                                   }
+                                                                               }
+                                                                           }
+                                                                       }
+                                                                    } else {
+                                                                        Spacer(modifier = Modifier.weight(1f).height(44.dp))
+                                                                   }
+                                                               }
+                                                           }
+                                                       }
+                                                   }
+                                               }
+                                           }
 
-                                            val curShift = shifts["${activeStaff}_$selectedDate"] ?: ui.unassigned
-                                            Text(
-                                                text = String.format(ui.selectedDateFmt, selectedDate.toString(), curShift),
-                                                color = palette.muted,
-                                                fontSize = (12 * fontScale).sp
-                                            )
-
-                                            if (isManager) {
-                                                var showLeave by remember { mutableStateOf(false) }
-                                                var showBatch by remember { mutableStateOf(false) }
-                                                val mainShiftOptions = listOf(
-                                                    "full day" to ui.shiftFull,
-                                                    "早班" to ui.shiftMorning,
-                                                    "晚班" to ui.shiftNight,
-                                                    "offday" to ui.shiftOff
-                                                )
-                                                val mainSelectedIdx = mainShiftOptions.indexOfFirst { it.first == curShift }
-                                                SlidingDropletSelectorRow(
-                                                    items = mainShiftOptions.map { it.second },
-                                                    selectedIndex = mainSelectedIdx,
-                                                    onSelect = { idx -> setShift(mainShiftOptions[idx].first) },
-                                                    palette = palette,
-                                                    glassOpacity = glassOpacity,
-                                                    fontScale = fontScale,
-                                                    dropletStrength = dropletStrength,
-                                                    heightDp = 34
-                                                )
-
-                                                val onLeave = curShift == "MC" || curShift == "AL" || curShift == "UL"
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    GlassActionButton(
-                                                        text = (if (onLeave) "请假 · $curShift" else trLang(lang, "请假", "Leave", "Cuti")) + if (showLeave) " ▲" else " ▼",
-                                                        palette = palette,
-                                                        glassOpacity = glassOpacity,
-                                                        fontScale = fontScale,
-                                                        sheenStrength = dropletStrength,
-                                                        emphasized = onLeave,
-                                                        compact = true,
-                                                        modifier = Modifier.weight(1f)
-                                                    ) { showLeave = !showLeave }
-                                                    GlassActionButton(
-                                                        text = trLang(lang, "批量排班", "Batch", "Pukal") + if (showBatch) " ▲" else " ▼",
-                                                        palette = palette,
-                                                        glassOpacity = glassOpacity,
-                                                        fontScale = fontScale,
-                                                        sheenStrength = dropletStrength,
-                                                        compact = true,
-                                                        modifier = Modifier.weight(1f)
-                                                    ) { showBatch = !showBatch }
-                                                }
-
-                                                if (showLeave) {
-                                                    val leaveOptions = listOf(
-                                                        "MC" to ui.shiftMc,
-                                                        "AL" to ui.shiftAl,
-                                                        "UL" to ui.shiftUl
+                                            CleanGlassSurface(palette, glassOpacity, dropletStrength, 24, 12) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                    val curShift = shifts["${activeStaff}_$selectedDate"] ?: ui.unassigned
+                                                    Text(
+                                                        text = String.format(ui.selectedDateFmt, selectedDate.toString(), curShift),
+                                                        color = palette.text,
+                                                        fontSize = (15 * fontScale).sp,
+                                                        fontWeight = FontWeight.Bold
                                                     )
-                                                    val leaveSelectedIdx = leaveOptions.indexOfFirst { it.first == curShift }
-                                                    SlidingDropletSelectorRow(
-                                                        items = leaveOptions.map { it.second },
-                                                        selectedIndex = leaveSelectedIdx,
-                                                        onSelect = { idx -> setShift(leaveOptions[idx].first) },
-                                                        palette = palette,
-                                                        glassOpacity = glassOpacity,
-                                                        fontScale = fontScale,
-                                                        dropletStrength = dropletStrength,
-                                                        heightDp = 34
-                                                    )
-                                                }
 
-                                                if (showBatch) {
-                                                    Column(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                                    ) {
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            SlidingDropletSelectorRow(
-                                                                items = listOf(ui.scopeDay, ui.scopeWeek, ui.scopeMonth),
-                                                                selectedIndex = autoScheduleScope,
-                                                                onSelect = { autoScheduleScope = it },
-                                                                palette = palette,
-                                                                glassOpacity = glassOpacity,
-                                                                fontScale = fontScale,
-                                                                dropletStrength = dropletStrength,
-                                                                heightDp = 34,
-                                                                modifier = Modifier.weight(1.15f)
-                                                            )
-                                                            GlassActionButton(
-                                                                text = ui.autoScheduleLabel,
-                                                                palette = palette,
-                                                                glassOpacity = glassOpacity,
-                                                                fontScale = fontScale,
-                                                                sheenStrength = dropletStrength,
-                                                                emphasized = true,
-                                                                compact = true,
-                                                                modifier = Modifier.weight(1f)
-                                                            ) { assignAutoSchedule(autoScheduleScope, selectedDate) }
-                                                        }
+                                                    if (isManager) {
+                                                        var showLeave by remember { mutableStateOf(false) }
+                                                        var showBatch by remember { mutableStateOf(false) }
+                                                        val mainShiftOptions = listOf(
+                                                            "full day" to ui.shiftFull,
+                                                            "早班" to ui.shiftMorning,
+                                                            "晚班" to ui.shiftNight,
+                                                            "offday" to ui.shiftOff
+                                                        )
+                                                        val mainSelectedIdx = mainShiftOptions.indexOfFirst { it.first == curShift }
+                                                        SlidingDropletSelectorRow(
+                                                            items = mainShiftOptions.map { it.second },
+                                                            selectedIndex = mainSelectedIdx,
+                                                            onSelect = { idx -> setShift(mainShiftOptions[idx].first) },
+                                                            palette = palette,
+                                                            glassOpacity = glassOpacity,
+                                                            fontScale = fontScale,
+                                                            dropletStrength = dropletStrength,
+                                                            heightDp = 34
+                                                        )
 
+                                                        val onLeave = curShift == "MC" || curShift == "AL" || curShift == "UL"
                                                         Row(
                                                             modifier = Modifier.fillMaxWidth(),
                                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                         ) {
                                                             GlassActionButton(
-                                                                text = ui.offModeVaried,
+                                                                text = (if (onLeave) "请假 · $curShift" else trLang(lang, "请假", "Leave", "Cuti")) + if (showLeave) " ▲" else " ▼",
                                                                 palette = palette,
                                                                 glassOpacity = glassOpacity,
                                                                 fontScale = fontScale,
                                                                 sheenStrength = dropletStrength,
-                                                                emphasized = offSelectionMode == 0,
+                                                                emphasized = onLeave,
                                                                 compact = true,
                                                                 modifier = Modifier.weight(1f)
-                                                            ) {
-                                                                offSelectionMode = 0
-                                                                showOffPickerDialog = true
-                                                            }
+                                                            ) { showLeave = !showLeave }
                                                             GlassActionButton(
-                                                                text = ui.offModeFixed,
+                                                                text = trLang(lang, "批量排班", "Batch", "Pukal") + if (showBatch) " ▲" else " ▼",
                                                                 palette = palette,
                                                                 glassOpacity = glassOpacity,
                                                                 fontScale = fontScale,
                                                                 sheenStrength = dropletStrength,
-                                                                emphasized = offSelectionMode == 1,
                                                                 compact = true,
                                                                 modifier = Modifier.weight(1f)
-                                                            ) {
-                                                                offSelectionMode = 1
-                                                                showOffPickerDialog = true
-                                                            }
-                                                        }
-                                                    }
+                                                            ) { showBatch = !showBatch }
+                                                       }
 
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        SlidingDropletSelectorRow(
-                                                            items = listOf(ui.scopeDay, ui.scopeWeek, ui.scopeMonth),
-                                                            selectedIndex = clearScope,
-                                                            onSelect = { clearScope = it },
-                                                            palette = palette,
-                                                            glassOpacity = glassOpacity,
-                                                            fontScale = fontScale,
-                                                            dropletStrength = dropletStrength,
-                                                            heightDp = 34,
-                                                            modifier = Modifier.weight(1.15f)
+                                                        if (showLeave) {
+                                                            val leaveOptions = listOf(
+                                                                "MC" to ui.shiftMc,
+                                                                "AL" to ui.shiftAl,
+                                                                "UL" to ui.shiftUl
+                                                            )
+                                                            val leaveSelectedIdx = leaveOptions.indexOfFirst { it.first == curShift }
+                                                            SlidingDropletSelectorRow(
+                                                                items = leaveOptions.map { it.second },
+                                                                selectedIndex = leaveSelectedIdx,
+                                                                onSelect = { idx -> setShift(leaveOptions[idx].first) },
+                                                                palette = palette,
+                                                                glassOpacity = glassOpacity,
+                                                                fontScale = fontScale,
+                                                                dropletStrength = dropletStrength,
+                                                                heightDp = 34
+                                                            )
+                                                       }
+
+                                                        if (showBatch) {
+                                                            Column(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                            ) {
+                                                                Row(
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                ) {
+                                                                    SlidingDropletSelectorRow(
+                                                                        items = listOf(ui.scopeDay, ui.scopeWeek, ui.scopeMonth),
+                                                                        selectedIndex = autoScheduleScope,
+                                                                        onSelect = { autoScheduleScope = it },
+                                                                        palette = palette,
+                                                                        glassOpacity = glassOpacity,
+                                                                        fontScale = fontScale,
+                                                                        dropletStrength = dropletStrength,
+                                                                        heightDp = 34,
+                                                                        modifier = Modifier.weight(1.15f)
+                                                                    )
+                                                                    GlassActionButton(
+                                                                        text = ui.autoScheduleLabel,
+                                                                        palette = palette,
+                                                                        glassOpacity = glassOpacity,
+                                                                        fontScale = fontScale,
+                                                                        sheenStrength = dropletStrength,
+                                                                        emphasized = true,
+                                                                        compact = true,
+                                                                        modifier = Modifier.weight(1f)
+                                                                    ) { assignAutoSchedule(autoScheduleScope, selectedDate) }
+                                                               }
+
+                                                                Row(
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                                ) {
+                                                                    GlassActionButton(
+                                                                        text = ui.offModeVaried,
+                                                                        palette = palette,
+                                                                        glassOpacity = glassOpacity,
+                                                                        fontScale = fontScale,
+                                                                        sheenStrength = dropletStrength,
+                                                                        emphasized = offSelectionMode == 0,
+                                                                        compact = true,
+                                                                        modifier = Modifier.weight(1f)
+                                                                    ) {
+                                                                        offSelectionMode = 0
+                                                                        showOffPickerDialog = true
+                                                                   }
+                                                                    GlassActionButton(
+                                                                        text = ui.offModeFixed,
+                                                                        palette = palette,
+                                                                        glassOpacity = glassOpacity,
+                                                                        fontScale = fontScale,
+                                                                        sheenStrength = dropletStrength,
+                                                                        emphasized = offSelectionMode == 1,
+                                                                        compact = true,
+                                                                        modifier = Modifier.weight(1f)
+                                                                    ) {
+                                                                        offSelectionMode = 1
+                                                                        showOffPickerDialog = true
+                                                                   }
+                                                               }
+                                                           }
+
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                SlidingDropletSelectorRow(
+                                                                    items = listOf(ui.scopeDay, ui.scopeWeek, ui.scopeMonth),
+                                                                    selectedIndex = clearScope,
+                                                                    onSelect = { clearScope = it },
+                                                                    palette = palette,
+                                                                    glassOpacity = glassOpacity,
+                                                                    fontScale = fontScale,
+                                                                    dropletStrength = dropletStrength,
+                                                                    heightDp = 34,
+                                                                    modifier = Modifier.weight(1.15f)
+                                                                )
+                                                                GlassActionButton(
+                                                                    text = ui.clearLabel,
+                                                                    palette = palette,
+                                                                    glassOpacity = glassOpacity,
+                                                                    fontScale = fontScale,
+                                                                    sheenStrength = dropletStrength,
+                                                                    compact = true,
+                                                                    modifier = Modifier.weight(1f)
+                                                                ) { clearShiftsByScope(clearScope, selectedDate) }
+                                                           }
+                                                       }
+                                                    } else {
+                                                        Text(
+                                                            text = ui.staffReadOnlyHint,
+                                                            color = palette.muted,
+                                                            fontSize = (11.5 * fontScale).sp
                                                         )
+                                                   }
+
+                                                    if (isManager) {
                                                         GlassActionButton(
-                                                            text = ui.clearLabel,
+                                                            text = "${ui.copyWeekBtn} · ${ui.weekOverviewTitle}",
                                                             palette = palette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = fontScale,
                                                             sheenStrength = dropletStrength,
-                                                            compact = true,
-                                                            modifier = Modifier.weight(1f)
-                                                        ) { clearShiftsByScope(clearScope, selectedDate) }
-                                                    }
-                                                }
-                                            } else {
-                                                Text(
-                                                    text = ui.staffReadOnlyHint,
-                                                    color = palette.muted,
-                                                    fontSize = (11.5 * fontScale).sp
-                                                )
-                                            }
+                                                            emphasized = true,
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        ) {
+                                                            val shopName = if (currentStore.id == "vivo_tws") {
+                                                                "Vivo The Waterfront Shop"
+                                                            } else {
+                                                                currentStore.displayName
+                                                           }
+                                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                            cm.setPrimaryClip(
+                                                                ClipData.newPlainText("Roster", buildRosterShareText(shopName, weekSummaries))
+                                                            )
+                                                            Toast.makeText(context, "排班已复制", Toast.LENGTH_SHORT).show()
+                                                       }
+                                                   }
 
-                                            if (isManager) {
-                                                GlassActionButton(
-                                                    text = "${ui.copyWeekBtn} · ${ui.weekOverviewTitle}",
-                                                    palette = palette,
-                                                    glassOpacity = glassOpacity,
-                                                    fontScale = fontScale,
-                                                    sheenStrength = dropletStrength,
-                                                    emphasized = true,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    val shopName = if (currentStore.id == "vivo_tws") {
-                                                        "Vivo The Waterfront Shop"
-                                                    } else {
-                                                        currentStore.displayName
-                                                    }
-                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                    cm.setPrimaryClip(
-                                                        ClipData.newPlainText("Roster", buildRosterShareText(shopName, weekSummaries))
-                                                    )
-                                                    Toast.makeText(context, "排班已复制", Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-
-                                            GlassActionButton(
-                                                text = trLang(lang, "本周总览 · 本月统计", "Week overview · Month stats", "Minggu · Bulan") + if (showRosterMore) "  ▲" else "  ▼",
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                sheenStrength = dropletStrength,
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) { showRosterMore = !showRosterMore }
+                                                    GlassActionButton(
+                                                        text = trLang(lang, "本周总览 · 本月统计", "Week overview · Month stats", "Minggu · Bulan") + if (showRosterMore) "  ▲" else "  ▼",
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = fontScale,
+                                                        sheenStrength = dropletStrength,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) { showRosterMore = !showRosterMore }
+                                               }
+                                           }
 
                                             AnimatedVisibility(visible = showRosterMore) {
                                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                                     weekSummaries.forEach { day ->
-                                                        AppleBlurOverlayRow(palette = palette, glassOpacity = glassOpacity) {
+                                                        GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                                                             Column(
                                                                 modifier = Modifier.fillMaxWidth(),
                                                                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -6091,21 +6132,21 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                             compact = true
                                                                         ) {
                                                                             editingSummary = day
-                                                                        }
-                                                                    }
-                                                                }
+                                                                       }
+                                                                   }
+                                                               }
                                                                 Text(
                                                                     text = "${ui.fullDayLabel}: ${if (day.fullDay.isEmpty()) "-" else day.fullDay.joinToString(", ")} | ${ui.morningLabel}: ${if (day.morning.isEmpty()) "-" else day.morning.joinToString(", ")} | ${ui.nightLabel}: ${if (day.night.isEmpty()) "-" else day.night.joinToString(", ")}",
                                                                     color = palette.text,
                                                                     fontSize = (11.5 * fontScale).sp
                                                                 )
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                                           }
+                                                       }
+                                                   }
+                                               }
+                                           }
+                                       }
+                                   }
 
                                     if (showRosterMore) {
                                         item(key = "roster_month_stats") {
@@ -6140,17 +6181,17 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                         fontSize = (12 * fontScale).sp,
                                                                         color = palette.muted
                                                                     )
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                                               }
+                                                           }
+                                                       }
+                                                   }
+                                               }
+                                           }
+                                       }
+                                   }
                                 } else if (targetTab == 1) {
                                     item(key = "stock_mode_switcher") {
-                                        AppleBlurOverlayRow(palette = palette, glassOpacity = glassOpacity) {
+                                        CleanGlassSurface(palette, glassOpacity, dropletStrength, 22, 8) {
                                             SlidingDropletSelectorRow(
                                                 items = listOf(ui.phonePageTab, ui.accPageTab),
                                                 selectedIndex = if (stockPageMode == StockPageMode.PHONES) 0 else 1,
@@ -6164,11 +6205,18 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                 dropletStrength = dropletStrength,
                                                 heightDp = 38
                                             )
-                                        }
-                                    }
+                                       }
+                                   }
 
                                     item(key = "scan_receipt") {
                                         GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Text(
+                                                text = trLang(lang, "扫单", "Scan", "Imbas"),
+                                                fontSize = (15 * fontScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.text
+                                            )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -6187,9 +6235,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             showLoginDialog = true
                                                         } else if (!isScanning) {
                                                             showScanSource = true
-                                                        }
-                                                    }
-                                                }
+                                                       }
+                                                   }
+                                               }
                                                 GlassActionButton(
                                                     text = if (isReading) trLang(lang, "识别中…", "Reading…", "Membaca…") else trLang(lang, "拍出库单", "Scan delivery", "Imbas nota"),
                                                     palette = palette,
@@ -6198,9 +6246,10 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     sheenStrength = dropletStrength,
                                                     modifier = Modifier.weight(1f)
                                                 ) { if (!isReading) showReceiveSource = true }
-                                            }
-                                        }
-                                    }
+                                           }
+                                           }
+                                       }
+                                   }
 
                                     if (stockPageMode == StockPageMode.PHONES) {
                                         if (isManager) {
@@ -6225,7 +6274,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 fontSize = (12 * fontScale).sp,
                                                                 color = palette.muted
                                                             )
-                                                        }
+                                                       }
                                                         AnimatedVisibility(visible = showAddPhone) {
                                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         val phoneCatOptions = listOf(
@@ -6253,13 +6302,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                         newPhoneModel = it
                                                                         if (it.isNotBlank()) {
                                                                             newPhoneCat = normalizePhoneCategory("", it)
-                                                                        }
+                                                                       }
                                                                     },
                                                                     placeholder = ui.newPhoneModelPlaceholder,
                                                                     palette = palette,
                                                                     fontScale = fontScale
                                                                 )
-                                                            }
+                                                           }
                                                             Box(modifier = Modifier.weight(0.8f)) {
                                                                 LiquidInput(
                                                                     value = newPhoneColor,
@@ -6268,7 +6317,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                     palette = palette,
                                                                     fontScale = fontScale
                                                                 )
-                                                            }
+                                                           }
                                                             Box(modifier = Modifier.weight(0.55f)) {
                                                                 LiquidInput(
                                                                     value = newPhoneQty,
@@ -6277,8 +6326,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                     palette = palette,
                                                                     fontScale = fontScale
                                                                 )
-                                                            }
-                                                        }
+                                                           }
+                                                       }
                                                         GlassActionButton(
                                                             text = ui.addBtn,
                                                             palette = palette,
@@ -6309,14 +6358,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 newPhoneColor = ""
                                                                 newPhoneQty = "1"
                                                                 triggerSyncPush(listOf(StockChange(mTrim, cTrim, addCount, 0)))
-                                                            }
-                                                        }
-                                                        }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
+                                                           }
+                                                       }
+                                                       }
+                                                       }
+                                                   }
+                                               }
+                                           }
+                                       }
 
                                         item(key = "phone_filter_card") {
                                             GlassCard(palette, glassOpacity, dropletStrength) {
@@ -6352,124 +6401,147 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         palette = palette,
                                                         fontScale = fontScale
                                                     )
-                                                }
-                                            }
-                                        }
+                                               }
+                                           }
+                                       }
 
-                                        items(filteredPhones, key = { it.id }) { item ->
-                                            val expanded = expandedAccId == item.id
-                                            fun updatePhone(stockDelta: Int, soldDelta: Int) {
-                                                val idx = phoneStocks.indexOfFirst { it.id == item.id }
-                                                if (idx >= 0) {
-                                                    val old = phoneStocks[idx]
-                                                    phoneStocks[idx] = old.copy(
-                                                        stock = (old.stock + stockDelta).coerceAtLeast(0),
-                                                        sold = (old.sold + soldDelta).coerceAtLeast(0)
-                                                    )
-                                                    triggerSyncPush(
-                                                        listOf(StockChange(old.model, old.color, stockDelta, soldDelta))
-                                                    )
-                                                }
-                                            }
-                                            CleanGlassSurface(
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                edgeHighlight = dropletStrength,
-                                                cornerRadiusDp = 18,
-                                                contentPaddingDp = 12,
-                                                modifier = Modifier.animateContentSize()
-                                            ) {
+                                        items(phoneGroups(filteredPhones), key = { "m_" + it.first }) { group ->
+                                            GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        Column(
-                                                            modifier = Modifier
-                                                                .weight(1f)
-                                                                .tapPressFeedback {
-                                                                    expandedAccId = if (expanded) "" else item.id
-                                                                }
-                                                        ) {
-                                                            Text(
-                                                                text = item.model,
-                                                                fontSize = (14.5 * fontScale).sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = palette.text,
-                                                                maxLines = 2,
-                                                                overflow = TextOverflow.Ellipsis
-                                                            )
-                                                            Text(
-                                                                text = "${item.color} · ${ui.soldLabel} ${item.sold}  ${if (expanded) "▲" else "▼"}",
-                                                                fontSize = (11.5 * fontScale).sp,
-                                                                color = palette.muted
-                                                            )
-                                                        }
-                                                        GlassActionButton(
-                                                            text = "−",
-                                                            palette = palette,
-                                                            glassOpacity = glassOpacity,
-                                                            fontScale = fontScale,
-                                                            sheenStrength = dropletStrength,
-                                                            compact = true,
-                                                            modifier = Modifier.width(38.dp)
-                                                        ) { 
-                                                            val now = phoneStocks.firstOrNull { it.id == item.id }
-                                                            if (now != null && now.stock > 0) {
-                                                                updatePhone(-1, 1)
-                                                                showInstallmentReminder = true
-                                                            }
-                                                         }
                                                         Text(
-                                                            text = "${item.stock}",
-                                                            fontSize = (18 * fontScale).sp,
+                                                            text = group.first,
+                                                            fontSize = (15 * fontScale).sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = if (item.stock == 0) Color(0xFFEF4444) else palette.text,
-                                                            textAlign = TextAlign.Center,
-                                                            modifier = Modifier.width(34.dp)
+                                                            color = palette.text,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f)
                                                         )
-                                                        GlassActionButton(
-                                                            text = "+",
-                                                            palette = palette,
-                                                            glassOpacity = glassOpacity,
-                                                            fontScale = fontScale,
-                                                            sheenStrength = dropletStrength,
-                                                            emphasized = true,
-                                                            compact = true,
-                                                            modifier = Modifier.width(38.dp)
-                                                        ) { updatePhone(1, 0) }
-                                                    }
-                                                    if (expanded) {
-                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                            GlassActionButton(
-                                                                text = ui.returnBtn,
-                                                                palette = palette,
-                                                                glassOpacity = glassOpacity,
-                                                                fontScale = fontScale,
-                                                                sheenStrength = dropletStrength,
-                                                                compact = true,
-                                                                modifier = Modifier.weight(1f)
-                                                            ) { 
-                                                                returnQty = 1
-                                                                returnTargetItem = item to false
-                                                             }
-                                                            if (isManager) {
+                                                        val total = group.second.sumOf { it.stock }
+                                                        Text(
+                                                            text = trLang(lang, "共 $total 部", "$total units", "$total unit"),
+                                                            fontSize = (12 * fontScale).sp,
+                                                            color = palette.accent,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                   }
+                                                    group.second.forEach { item ->
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(1.dp)
+                                                                .background(palette.text.copy(alpha = 0.12f))
+                                                        )
+                                                        val expanded = expandedAccId == item.id
+                                                        fun updatePhone(stockDelta: Int, soldDelta: Int) {
+                                                            val idx = phoneStocks.indexOfFirst { it.id == item.id }
+                                                            if (idx >= 0) {
+                                                                val old = phoneStocks[idx]
+                                                                phoneStocks[idx] = old.copy(
+                                                                    stock = (old.stock + stockDelta).coerceAtLeast(0),
+                                                                    sold = (old.sold + soldDelta).coerceAtLeast(0)
+                                                                )
+                                                                triggerSyncPush(
+                                                                    listOf(StockChange(old.model, old.color, stockDelta, soldDelta))
+                                                                )
+                                                           }
+                                                       }
+                                                        Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                Column(
+                                                                    modifier = Modifier
+                                                                        .weight(1f)
+                                                                        .tapPressFeedback {
+                                                                            expandedAccId = if (expanded) "" else item.id
+                                                                       }
+                                                                ) {
+                                                                    Text(
+                                                                        text = item.color,
+                                                                        fontSize = (13.5 * fontScale).sp,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        color = palette.text,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                    Text(
+                                                                        text = "${ui.soldLabel} ${item.sold}  ${if (expanded) "▲" else "▼"}",
+                                                                        fontSize = (11 * fontScale).sp,
+                                                                        color = palette.muted
+                                                                    )
+                                                               }
                                                                 GlassActionButton(
-                                                                    text = ui.deleteBtn,
+                                                                    text = "−",
                                                                     palette = palette,
                                                                     glassOpacity = glassOpacity,
                                                                     fontScale = fontScale,
                                                                     sheenStrength = dropletStrength,
                                                                     compact = true,
-                                                                    modifier = Modifier.weight(1f)
-                                                                ) { deleteStockItem(item, isAccessory = false) }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
+                                                                    modifier = Modifier.width(38.dp)
+                                                                ) {
+                                                                    val now = phoneStocks.firstOrNull { it.id == item.id }
+                                                                    if (now != null && now.stock > 0) {
+                                                                        updatePhone(-1, 1)
+                                                                        showInstallmentReminder = true
+                                                                   }
+                                                                }
+                                                                Text(
+                                                                    text = "${item.stock}",
+                                                                    fontSize = (18 * fontScale).sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = if (item.stock == 0) Color(0xFFEF4444) else palette.text,
+                                                                    textAlign = TextAlign.Center,
+                                                                    modifier = Modifier.width(34.dp)
+                                                                )
+                                                                GlassActionButton(
+                                                                    text = "+",
+                                                                    palette = palette,
+                                                                    glassOpacity = glassOpacity,
+                                                                    fontScale = fontScale,
+                                                                    sheenStrength = dropletStrength,
+                                                                    emphasized = true,
+                                                                    compact = true,
+                                                                    modifier = Modifier.width(38.dp)
+                                                                ) { updatePhone(1, 0) }
+                                                           }
+                                                            if (expanded) {
+                                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                    GlassActionButton(
+                                                                        text = ui.returnBtn,
+                                                                        palette = palette,
+                                                                        glassOpacity = glassOpacity,
+                                                                        fontScale = fontScale,
+                                                                        sheenStrength = dropletStrength,
+                                                                        compact = true,
+                                                                        modifier = Modifier.weight(1f)
+                                                                    ) {
+                                                                        returnQty = 1
+                                                                        returnTargetItem = item to false
+                                                                    }
+                                                                    if (isManager) {
+                                                                        GlassActionButton(
+                                                                            text = ui.deleteBtn,
+                                                                            palette = palette,
+                                                                            glassOpacity = glassOpacity,
+                                                                            fontScale = fontScale,
+                                                                            sheenStrength = dropletStrength,
+                                                                            compact = true,
+                                                                            modifier = Modifier.weight(1f)
+                                                                        ) { deleteStockItem(item, isAccessory = false) }
+                                                                   }
+                                                               }
+                                                           }
+                                                   }
+                                               }
+                                           }
+                                       }
                                     } else {
                                         item(key = "acc_toolbar") {
                                             Row(
@@ -6484,7 +6556,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         palette = palette,
                                                         fontScale = fontScale
                                                     )
-                                                }
+                                               }
                                                 if (isManager) {
                                                     GlassActionButton(
                                                         text = "+ ${ui.addBtn}",
@@ -6494,9 +6566,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         sheenStrength = dropletStrength,
                                                         emphasized = true
                                                     ) { showAccAddDialog = true }
-                                                }
-                                            }
-                                        }
+                                               }
+                                           }
+                                       }
 
                                         items(filteredAccessories, key = { it.id }) { item ->
                                             fun updateAcc(stockDelta: Int, soldDelta: Int) {
@@ -6510,8 +6582,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     triggerSyncPush(
                                                         listOf(StockChange(old.model, old.color, stockDelta, soldDelta))
                                                     )
-                                                }
-                                            }
+                                               }
+                                           }
                                             val expanded = expandedAccId == item.id
                                             CleanGlassSurface(
                                                 palette = palette,
@@ -6531,7 +6603,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 .weight(1f)
                                                                 .tapPressFeedback {
                                                                     expandedAccId = if (expanded) "" else item.id
-                                                                }
+                                                               }
                                                         ) {
                                                             Text(
                                                                 text = item.model,
@@ -6547,7 +6619,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 fontSize = (11.5 * fontScale).sp,
                                                                 color = palette.muted
                                                             )
-                                                        }
+                                                       }
                                                         GlassActionButton(
                                                             text = "−",
                                                             palette = palette,
@@ -6560,7 +6632,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             // 用列表里最新的数字判断
                                                             val now = accessoryStocks.firstOrNull { it.id == item.id }
                                                             if (now != null && now.stock > 0) updateAcc(-1, 1)
-                                                        }
+                                                       }
                                                         Text(
                                                             text = "${item.stock}",
                                                             fontSize = (18 * fontScale).sp,
@@ -6579,7 +6651,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             compact = true,
                                                             modifier = Modifier.width(38.dp)
                                                         ) { updateAcc(1, 0) }
-                                                    }
+                                                   }
                                                     if (expanded) {
                                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                             GlassActionButton(
@@ -6593,7 +6665,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             ) {
                                                                 returnQty = 1
                                                                 returnTargetItem = item to true
-                                                            }
+                                                           }
                                                             if (isManager) {
                                                                 GlassActionButton(
                                                                     text = ui.deleteBtn,
@@ -6604,13 +6676,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                     compact = true,
                                                                     modifier = Modifier.weight(1f)
                                                                 ) { deleteStockItem(item, isAccessory = true) }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                                           }
+                                                       }
+                                                   }
+                                               }
+                                           }
+                                       }
+                                   }
                                 } else if (targetTab == 3) {
                                     item(key = "daily_header") {
                                         Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
@@ -6630,9 +6702,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     fontSize = (12.5 * fontScale).sp,
                                                     color = palette.muted
                                                 )
-                                            }
-                                        }
-                                    }
+                                           }
+                                       }
+                                   }
                                     item(key = "daily_cash") {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -6688,11 +6760,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             modifier = Modifier.fillMaxWidth(),
                                                             onClick = { cashDialogType = cashType }
                                                         )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                                   }
+                                               }
+                                           }
+                                       }
+                                   }
                                     item(key = "daily_open_check") {
                                         val phoneKeysNow = phoneStocks.map { checkItemKey(it, false) }
                                         val donePhones = phoneKeysNow.count { dailyCounted.containsKey(it) }
@@ -6715,7 +6787,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         fontSize = (12.5 * fontScale).sp,
                                                         color = palette.muted
                                                     )
-                                                }
+                                               }
                                                 Text(
                                                     text = if (dailyDone.isNotBlank()) {
                                                         tr(
@@ -6748,11 +6820,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     onClick = {
                                                         pullFromSheetNow(showToast = false, forceBypassGrace = true)
                                                         dailyCheckOpen = true
-                                                    }
+                                                   }
                                                 )
-                                            }
-                                        }
-                                    }
+                                           }
+                                       }
+                                   }
                                     item(key = "daily_audit") {
                                         GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -6784,7 +6856,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         modifier = Modifier.fillMaxWidth(),
                                                         onClick = { auditOpen = true }
                                                     )
-                                                }
+                                               }
                                                 GlassActionButton(
                                                     text = tr("导入表格", "Import file", "Import fail"),
                                                     palette = palette,
@@ -6795,9 +6867,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     modifier = Modifier.fillMaxWidth(),
                                                     onClick = { auditPicker.launch(arrayOf("*/*")) }
                                                 )
-                                            }
-                                        }
-                                    }
+                                           }
+                                       }
+                                   }
                                     item(key = "daily_records_toggle") {
                                         val owedCount = remoteLog.count { it.type == "owe" }
                                         val waiting = dailyRefresh.let { readQueue().size }
@@ -6812,7 +6884,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             sheenStrength = dropletStrength,
                                             modifier = Modifier.fillMaxWidth()
                                         ) { showRecords = !showRecords }
-                                    }
+                                   }
                                     if (showRecords) {
                                         item(key = "daily_owed") {
                                             val owed = remoteLog.filter { it.type == "owe" }
@@ -6837,11 +6909,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 fontSize = (11 * fontScale).sp,
                                                                 color = palette.muted
                                                             )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
+                                                       }
+                                                   }
+                                               }
+                                           }
+                                       }
                                         item(key = "daily_history") {
                                             val waiting = dailyRefresh.let { readQueue().size }
                                             GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
@@ -6858,7 +6930,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             fontSize = (12 * fontScale).sp,
                                                             color = Color(0xFFF59E0B)
                                                         )
-                                                    }
+                                                   }
                                                     if (logFailed) {
                                                         Text(
                                                             text = tr("读不到云端记录（检查网络，或 Apps Script 还没更新部署）", "Cannot load cloud records (check network or redeploy Apps Script)", "Rekod awan tidak dapat dibaca"),
@@ -6871,7 +6943,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             fontSize = (12 * fontScale).sp,
                                                             color = palette.muted
                                                         )
-                                                    }
+                                                   }
                                                     // 从最早有记录那天开始列，中间漏做的日子会显示"没盘点"
                                                     val earliest = remoteLog.filter { it.type != "owe" }.minOfOrNull { it.date }
                                                     val days = (0..13)
@@ -6887,7 +6959,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             check == null -> tr("✗ 没盘点", "✗ No check", "✗ Tiada semakan")
                                                             mismatch > 0 -> tr("不符 $mismatch 项", "$mismatch mismatch", "$mismatch tak sepadan") + " · ${check.by} ${check.time}"
                                                             else -> tr("✓ 盘点", "✓ Checked", "✓ Disemak") + " · ${check.by} ${check.time}"
-                                                        }
+                                                       }
                                                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                                             Text(
                                                                 text = "${day.substring(5)}  $status",
@@ -6897,7 +6969,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                     check == null -> palette.muted
                                                                     mismatch > 0 -> Color(0xFFEF4444)
                                                                     else -> palette.text
-                                                                }
+                                                               }
                                                             )
                                                             records.filter { it.type == "receive" }.forEach { r ->
                                                                 Text(
@@ -6905,29 +6977,29 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                     fontSize = (11 * fontScale).sp,
                                                                     color = palette.text
                                                                 )
-                                                            }
+                                                           }
                                                             records.firstOrNull { it.type == "audit" }?.let { audit ->
                                                                 Text(
                                                                     text = (if (audit.total > 0) "对货有差 " else "对货 ") + "${audit.by} ${audit.time} · ${audit.summary}",
                                                                     fontSize = (11 * fontScale).sp,
                                                                     color = if (audit.total > 0) Color(0xFFEF4444) else palette.text
                                                                 )
-                                                            }
+                                                           }
                                                             if (check != null) {
                                                                 Text(check.summary, fontSize = (11 * fontScale).sp, color = palette.muted)
-                                                            }
+                                                           }
                                                             Text(
                                                                 text = tr("开 ", "Open ", "Buka ") + (open?.let { "${formatRm(it.total)} ${it.by}" } ?: "—") +
                                                                     "　" + tr("关 ", "Close ", "Tutup ") + (close?.let { "${formatRm(it.total)} ${it.by}" } ?: "—"),
                                                                 fontSize = (11.5 * fontScale).sp,
                                                                 color = palette.muted
                                                             )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                                       }
+                                                   }
+                                               }
+                                           }
+                                       }
+                                   }
                                 } else {
                                     item(key = "settings_account_card") {
                                         GlassCard(palette, glassOpacity, dropletStrength) {
@@ -6951,7 +7023,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         fontSize = (12 * fontScale).sp,
                                                         color = palette.muted
                                                     )
-                                                }
+                                               }
                                                 if (!isStaffSpaceLocked) {
                                                     GlassActionButton(
                                                         text = ui.switchAccountBtn,
@@ -6964,8 +7036,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         modifier = Modifier.fillMaxWidth()
                                                     ) {
                                                         showLoginDialog = true
-                                                    }
-                                                }
+                                                   }
+                                               }
                                                 if (googleLoggedIn) {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
@@ -6981,7 +7053,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             modifier = Modifier.weight(1f)
                                                         ) {
                                                             performSignOut()
-                                                        }
+                                                       }
                                                         GlassActionButton(
                                                             text = ui.deleteAccountBtn,
                                                             palette = palette,
@@ -6992,12 +7064,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             modifier = Modifier.weight(1f)
                                                         ) {
                                                             showDeleteAccountConfirm = true
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                                       }
+                                                   }
+                                               }
+                                           }
+                                       }
+                                   }
 
                                     item(key = "settings_staff_card") {
                                         GlassCard(palette, glassOpacity, dropletStrength) {
@@ -7016,7 +7088,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         palette = palette,
                                                         fontScale = fontScale
                                                     )
-                                                }
+                                               }
                                                 if (isManager) {
                                                     GlassActionButton(
                                                         text = ui.saveStaff,
@@ -7030,11 +7102,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     ) {
                                                         persistAll(pushCloud = true)
                                                         Toast.makeText(context, ui.saveStaff, Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                                   }
+                                               }
+                                           }
+                                       }
+                                   }
 
                                     item(key = "settings_sync_card") {
                                         GlassCard(palette, glassOpacity, dropletStrength) {
@@ -7053,7 +7125,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         palette = palette,
                                                         fontScale = fontScale
                                                     )
-                                                }
+                                               }
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -7069,7 +7141,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         modifier = Modifier.weight(1f)
                                                     ) {
                                                         pullFromSheetNow(showToast = true, forceBypassGrace = true)
-                                                    }
+                                                   }
                                                     if (isManager) {
                                                         GlassActionButton(
                                                             text = ui.pushCloudBtn,
@@ -7082,19 +7154,19 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         ) {
                                                             persistAll(pushCloud = true)
                                                             Toast.makeText(context, ui.pushCloudBtn, Toast.LENGTH_SHORT).show()
-                                                        }
-                                                    }
-                                                }
+                                                       }
+                                                   }
+                                               }
                                                 if (stockSyncMsg.isNotBlank()) {
                                                     Text(
                                                         text = stockSyncMsg,
                                                         fontSize = (11.5 * fontScale).sp,
                                                         color = palette.muted
                                                     )
-                                                }
-                                            }
-                                        }
-                                    }
+                                               }
+                                           }
+                                       }
+                                   }
 
                                     item(key = "settings_theme_lang_card") {
                                         GlassCard(palette, glassOpacity, dropletStrength) {
@@ -7109,7 +7181,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     "en" -> 1
                                                     "ms" -> 2
                                                     else -> 0
-                                                }
+                                               }
                                                 SlidingDropletSelectorRow(
                                                     items = listOf("中文", "English", "BM"),
                                                     selectedIndex = langIdx,
@@ -7118,7 +7190,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             1 -> "en"
                                                             2 -> "ms"
                                                             else -> "zh"
-                                                        }
+                                                       }
                                                         persistAll(pushCloud = false)
                                                     },
                                                     palette = palette,
@@ -7150,7 +7222,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     modifier = Modifier.fillMaxWidth()
                                                 ) {
                                                     showAdjustDialog = true
-                                                }
+                                               }
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -7168,7 +7240,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         bgPhotoPicker.launch(
                                                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                                         )
-                                                    }
+                                                   }
                                                     GlassActionButton(
                                                         text = "恢复纯黑背景",
                                                         palette = palette,
@@ -7188,11 +7260,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         try {
                                                             File(context.filesDir, "custom_bg_photo.jpg").delete()
                                                         } catch (_: Exception) {
-                                                        }
+                                                       }
                                                         persistAll(pushCloud = false)
                                                         Toast.makeText(context, "已恢复纯黑背景", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
+                                                   }
+                                               }
 
                                                 if (customBgBitmap != null) {
                                                     Column(
@@ -7242,8 +7314,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 bgOffsetY = 0f
                                                                 bgDimAlpha = 0.25f
                                                                 persistAll(pushCloud = false)
-                                                            }
-                                                        }
+                                                           }
+                                                       }
                                                         SegmentedDotSlider(
                                                             value = bgScale,
                                                             onValueChange = { bgScale = it.coerceIn(0.5f, 2.2f) },
@@ -7297,11 +7369,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             palette = palette,
                                                             segments = 4
                                                         )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                                   }
+                                               }
+                                           }
+                                       }
+                                   }
 
                                     item(key = "settings_tools_card") {
                                         GlassCard(palette, glassOpacity, dropletStrength) {
@@ -7331,7 +7403,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         compact = true,
                                                         modifier = Modifier.weight(1f)
                                                     ) { showReleaseNotes = true }
-                                                }
+                                               }
                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                                     GlassActionButton(
                                                         text = ui.openLinkQrBtn,
@@ -7344,7 +7416,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     ) {
                                                         qrBitmap = null
                                                         showLinkQrDialog = true
-                                                    }
+                                                   }
                                                     GlassActionButton(
                                                         text = ui.crashLogTitle,
                                                         palette = palette,
@@ -7356,8 +7428,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     ) {
                                                         lastCrashLog = prefs.getString(KEY_LAST_CRASH, "") ?: ""
                                                         showCrashDialog = true
-                                                    }
-                                                }
+                                                   }
+                                               }
                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                                     GlassActionButton(
                                                         text = ui.clearCacheBtn,
@@ -7371,7 +7443,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                         context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
                                                         qrBitmap = null
                                                         Toast.makeText(context, ui.clearCacheBtn, Toast.LENGTH_SHORT).show()
-                                                    }
+                                                   }
                                                     if (isManager) {
                                                         GlassActionButton(
                                                             text = ui.resetStockBtn,
@@ -7389,15 +7461,15 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             deletedItemKeys.clear()
                                                             triggerSyncPush()
                                                             Toast.makeText(context, ui.resetStockBtn, Toast.LENGTH_SHORT).show()
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                                                       }
+                                                   }
+                                               }
+                                           }
+                                       }
+                                   }
+                               }
+                           }
+                       }
 
                         Box(
                             modifier = Modifier
@@ -7419,19 +7491,19 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     lastMainTab = idx
                                     if (idx == 1) {
                                         pullFromSheetNow(showToast = false, forceBypassGrace = true)
-                                    }
+                                   }
                                 },
                                 palette = palette,
                                 glassOpacity = glassOpacity,
                                 fontScale = fontScale,
                                 dropletStrength = dropletStrength
                             )
-                        }
-                    }
+                       }
+                   }
 
                     val fadeColor = if (hasCustomBg) Color.Black else palette.pageBg
                     val topFadeBrush = Brush.verticalGradient(
-                        0.00f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.36f).coerceIn(0.45f, 0.78f) else 0.82f),
+                        0.00f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.44f).coerceIn(0.66f, 0.82f) else 0.82f),
                         0.45f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.16f).coerceIn(0.24f, 0.50f) else 0.46f),
                         0.78f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha * 0.30f).coerceIn(0.05f, 0.16f) else 0.10f),
                         1.00f to Color.Transparent
@@ -7478,7 +7550,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 isStaffSpaceLocked -> " [员工已锁定]"
                                 isManager && lockedManagerStores[currentStore.id] == true -> " [已锁定]"
                                 else -> ""
-                            }
+                           }
                             Text(
                                 text = "${currentRole.label(lang)}$lockBadge · ${if (googleEmail.isNotBlank()) googleEmail else "Guest"}",
                                 style = readableTextStyle(
@@ -7493,7 +7565,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        }
+                       }
                         Spacer(Modifier.width(8.dp))
                         GearButton(
                             palette = palette,
@@ -7501,9 +7573,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             tint = if (hasCustomBg) Color.White else palette.text
                         ) {
                             currentTab = if (currentTab == 2) lastMainTab else 2
-                        }
-                    }
-                }
+                       }
+                   }
+               }
 
                 // 新增配件弹窗
                 if (showAccAddDialog && isManager) {
@@ -7539,7 +7611,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 newAccQty = "1"
                                 showAccAddDialog = false
                                 triggerSyncPush(listOf(StockChange(mTrim, cTrim, addCount, 0)))
-                            }
+                           }
                         },
                         dismissText = ui.clearLabel,
                         onDismissAction = { showAccAddDialog = false }
@@ -7548,8 +7620,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         LiquidInput(newAccColor, { newAccColor = it }, ui.newColorPlaceholder, palette, fontScale)
                         LiquidInput(newAccQty, { raw -> newAccQty = raw.filter { it.isDigit() } }, ui.stockLabel, palette, fontScale)
                         LiquidInput(newAccType, { newAccType = it }, ui.newItemTypePlaceholder, palette, fontScale)
-                    }
-                }
+                   }
+               }
 
                 // 选择拍照 / 相册
                 if (showScanSource) {
@@ -7568,7 +7640,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 receiptCamera.launch(receiptPhotoUri(context))
                             } catch (e: Exception) {
                                 Toast.makeText(context, "无法打开相机: ${e.message}", Toast.LENGTH_LONG).show()
-                            }
+                           }
                         },
                         dismissText = "从相册选",
                         onDismissAction = {
@@ -7576,15 +7648,15 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             receiptPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
-                        }
+                       }
                     ) {
                         Text(
                             text = "请拍正、拍清楚整张单（要看得到 Document No. 和 Amount）。",
                             fontSize = (13 * fontScale).sp,
                             color = palette.text
                         )
-                    }
-                }
+                   }
+               }
 
                 LaunchedEffect(showSaleDialog, saleInvoice) {
                     saleScanned = ""
@@ -7593,9 +7665,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         delay(300L)
                         checkInvoiceScanned(effectiveSyncUrl(), no) { info ->
                             if (saleInvoice.trim().uppercase(Locale.ROOT) == no) saleScanned = info
-                        }
-                    }
-                }
+                       }
+                   }
+               }
 
                 // 确认后才写进表格
                 if (showSaleDialog) {
@@ -7622,7 +7694,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 true
                             } catch (_: Exception) {
                                 false
-                            }
+                           }
                             val problem = when {
                                 !Regex("""^[A-Z]{1,4}-\d{4}-\d{4}$""").matches(invoice) -> "Invoice No 格式不对，例如 TLCS-2612-0070"
                                 !dateOk -> "日期格式要 dd/MM/yyyy"
@@ -7632,7 +7704,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 salePrices.any { it !in FILM_PRICES } -> "请选价钱"
                                 salePromoter.isBlank() -> "请选你的名字"
                                 else -> null
-                            }
+                           }
                             if (problem != null) {
                                 Toast.makeText(context, problem, Toast.LENGTH_SHORT).show()
                             } else if (!isSavingSale) {
@@ -7653,7 +7725,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         listOfNotNull(
                                             findFilmStock()?.takeIf { salePrices.isNotEmpty() }?.let {
                                                 SaleLine("film", salePrices.size, true, it.model, it.color)
-                                            }
+                                           }
                                         )
                                 ) { ok, msg ->
                                     isSavingSale = false
@@ -7662,12 +7734,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         // 卖了手机，照旧弹分期提醒
                                         if (saleLines.any { it.include && !it.isAcc }) showInstallmentReminder = true
                                         pullFromSheetNow(showToast = false, forceBypassGrace = true)
-                                    }
+                                   }
                                     saleError = if (ok) "" else msg
                                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                }
-                            }
-                            }
+                               }
+                           }
+                           }
                         },
                         dismissText = if (saleScanned.isBlank()) "取消" else null,
                         onDismissAction = { if (!isSavingSale) showSaleDialog = false }
@@ -7682,7 +7754,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             Text(saleInvoice, fontSize = (18 * fontScale).sp, fontWeight = FontWeight.Bold, color = palette.text)
                             if (saleScanned != "-") {
                                 Text("记录人：$saleScanned", fontSize = (14 * fontScale).sp, color = palette.text)
-                            }
+                           }
                             Text("库存不会再扣。", fontSize = (13 * fontScale).sp, color = palette.muted)
                         } else {
                         if (saleError.isNotBlank()) {
@@ -7692,7 +7764,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFFEF4444)
                             )
-                        }
+                       }
                         if (saleInvoice.isBlank()) {
                             Text(
                                 text = "照片没读清楚，建议按“取消”再拍一次（拍正、整张单入镜）",
@@ -7700,7 +7772,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFFF59E0B)
                             )
-                        }
+                       }
                         Text("Invoice No", fontSize = (12 * fontScale).sp, color = palette.muted)
                         LiquidInput(saleInvoice, { saleInvoice = it }, "TLCS-0000-0000", palette, fontScale)
                         Text("Date", fontSize = (12 * fontScale).sp, color = palette.muted)
@@ -7736,9 +7808,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         fontWeight = FontWeight.Bold,
                                         color = palette.text
                                     )
-                                }
+                               }
                                 Text(text = "单上：${line.desc}", fontSize = (12 * fontScale).sp, color = palette.muted)
-                            }
+                           }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 GlassActionButton(
                                     text = "选货品",
@@ -7751,7 +7823,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 ) {
                                     pickSearch = ""
                                     pickingLine = i
-                                }
+                               }
                                 GlassActionButton(
                                     text = if (line.include) "不扣" else "要扣",
                                     palette = palette,
@@ -7761,8 +7833,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     compact = true,
                                     modifier = Modifier.weight(1f)
                                 ) { if (i < saleLines.size) saleLines[i] = saleLines[i].copy(include = !saleLines[i].include) }
-                            }
-                        }
+                           }
+                       }
                         GlassActionButton(
                             text = "+ 加手机 / 配件",
                             palette = palette,
@@ -7775,7 +7847,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             pickSearch = ""
                             saleLines.add(SaleLine("手动添加", 1, false, "", "", include = false))
                             pickingLine = saleLines.lastIndex
-                        }
+                       }
                         val film = findFilmStock()
                         if (salePrices.isNotEmpty()) {
                             Text(
@@ -7784,7 +7856,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.text
                             )
-                        }
+                       }
 
                         if (salePrices.isEmpty()) {
                             Text(
@@ -7792,7 +7864,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 fontSize = (12.5 * fontScale).sp,
                                 color = Color(0xFFF59E0B)
                             )
-                        }
+                       }
                         salePrices.forEachIndexed { i, price ->
                             Text(
                                 text = "膜 ${i + 1} 价钱 (RM)",
@@ -7811,7 +7883,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         compact = true,
                                         modifier = Modifier.weight(1f)
                                     ) { if (i < salePrices.size) salePrices[i] = p }
-                                }
+                               }
                                 GlassActionButton(
                                     text = "✕",
                                     palette = palette,
@@ -7821,8 +7893,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     compact = true,
                                     modifier = Modifier.width(38.dp)
                                 ) { if (i < salePrices.size) salePrices.removeAt(i) }
-                            }
-                        }
+                           }
+                       }
                         GlassActionButton(
                             text = "+ 加一片膜",
                             palette = palette,
@@ -7858,7 +7930,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     compact = true,
                                     modifier = Modifier.fillMaxWidth()
                                 ) { salePromoter = name }
-                            }
+                           }
                         } else {
                             GlassActionButton(
                                 text = "换名字",
@@ -7868,10 +7940,10 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 sheenStrength = dropletStrength,
                                 compact = true
                             ) { pickingPromoter = true }
-                        }
-                        }
-                    }
-                }
+                       }
+                       }
+                   }
+               }
 
                 // 手动选货品（会记住，下次自动对上）
                 if (showSaleDialog && pickingLine in saleLines.indices) {
@@ -7909,13 +7981,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             prefs.edit()
                                                 .putString(aliasKey(line.desc), "${if (isAcc) "A" else "P"}|${st.model}|${st.color}")
                                                 .apply()
-                                        }
-                                    }
+                                       }
+                                   }
                                     pickingLine = -1
-                                }
-                            }
-                    }
-                }
+                               }
+                           }
+                   }
+               }
 
                 // 9:30 提醒去盘点
                 if (showDailyPrompt && !dailyCheckOpen) {
@@ -7946,8 +8018,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             fontSize = (14.5 * fontScale).sp,
                             color = palette.text
                         )
-                    }
-                }
+                   }
+               }
 
                 // 开店盘点清单
                 if (dailyCheckOpen) {
@@ -7973,7 +8045,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 dailyCounted[k] = q
                                 dailyExpected[k] = phoneStocks.firstOrNull { checkItemKey(it, false) == k }?.stock
                                     ?: accessoryStocks.firstOrNull { checkItemKey(it, true) == k }?.stock ?: q
-                            }
+                           }
                             saveDailyCounted()
                         },
                         onFinish = {
@@ -7987,7 +8059,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 val c = dailyCounted[key] ?: return@mapNotNull null
                                 val system = dailyExpected[key] ?: item.stock
                                 if (c == system) null else "${item.model} ${item.color}".trim() + " 系统$system 实点$c"
-                            }
+                           }
                             val phoneDone = phoneStocks.count { dailyCounted.containsKey(checkItemKey(it, false)) }
                             val accDone = accessoryStocks.count { dailyCounted.containsKey(checkItemKey(it, true)) }
                             val result = if (diffs.isEmpty()) "全部相符" else "不符：" + diffs.joinToString("；")
@@ -8000,7 +8072,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         },
                         onClose = { dailyCheckOpen = false }
                     )
-                }
+               }
 
                 // 来货：拍照来源
                 if (showReceiveSource) {
@@ -8024,8 +8096,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         solid = true
                     ) {
                         Text("整张表格要拍进去，纸尽量放平", fontSize = (13 * fontScale).sp, color = palette.text)
-                    }
-                }
+                   }
+               }
 
                 // 来货：确认
                 if (showReceiveDialog) {
@@ -8042,12 +8114,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             if (done) {
                                 showReceiveDialog = false
                                 return@onConfirm
-                            }
+                           }
                             if (isReceiving) return@onConfirm
                             if (receiveDoc.isBlank()) {
                                 receiveError = "请填单号（右上角条码下面的 NO.）"
                                 return@onConfirm
-                            }
+                           }
                             val array = JSONArray()
                             receiveLines.forEach { line ->
                                 val imeis = JSONArray()
@@ -8057,7 +8129,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         .put("model", line.model).put("color", line.color)
                                         .put("qty", line.item.qty).put("imeis", imeis)
                                 )
-                            }
+                           }
                             val payload = JSONObject().put("action", "receive").put("storeId", currentStore.id)
                                 .put("docNo", receiveDoc.trim()).put("date", LocalDate.now().toString())
                                 .put("by", whoAmI()).put("remark", receiveRemark).put("items", array).toString()
@@ -8072,8 +8144,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     pullFromSheetNow(showToast = false, forceBypassGrace = true)
                                 } else {
                                     receiveError = msg
-                                }
-                            }
+                               }
+                           }
                         },
                         dismissText = if (done) null else "取消",
                         onDismissAction = if (done) null else ({ if (!isReceiving) showReceiveDialog = false }),
@@ -8096,7 +8168,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 )
                                 receiveWarnings.forEach {
                                     Text(it, fontSize = (12.5 * fontScale).sp, color = Color(0xFFF59E0B))
-                                }
+                               }
                                 Text("单上备注（写 型号-数量颜色 会记成欠货）", fontSize = (12 * fontScale).sp, color = palette.muted)
                                 LiquidInput(
                                     value = receiveRemark,
@@ -8127,10 +8199,10 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         )
                                         if (line.model.isBlank()) {
                                             Text("库存里认不到：只记录，不加库存", fontSize = (11.5 * fontScale).sp, color = Color(0xFFF59E0B))
-                                        }
+                                       }
                                         line.item.imeis.forEach {
                                             Text(it, fontSize = (12.5 * fontScale).sp, color = palette.muted)
-                                        }
+                                       }
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             GlassActionButton(
                                                 text = "选货品",
@@ -8142,7 +8214,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             ) {
                                                 receiveSearch = ""
                                                 receivePicking = index
-                                            }
+                                           }
                                             if (line.model.isNotBlank()) {
                                                 GlassActionButton(
                                                     text = "不加库存",
@@ -8152,17 +8224,17 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     sheenStrength = dropletStrength,
                                                     compact = true
                                                 ) { receiveLines[index] = line.copy(model = "", color = "") }
-                                            }
-                                        }
-                                    }
-                                }
+                                           }
+                                       }
+                                   }
+                               }
                                 if (receiveError.isNotBlank()) {
                                     Text(receiveError, fontSize = (13 * fontScale).sp, color = Color(0xFFEF4444))
-                                }
-                            }
-                        }
-                    }
-                }
+                               }
+                           }
+                       }
+                   }
+               }
 
                 // 来货：手动选货品
                 receiveLines.getOrNull(receivePicking)?.let { line ->
@@ -8202,14 +8274,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     "${if (line.item.isPhone) "P" else "A"}|${stock.model}|${stock.color}"
                                                 ).apply()
                                                 receivePicking = -1
-                                            }
+                                           }
                                             .padding(vertical = 10.dp)
                                     )
-                                }
-                            }
-                        }
-                    }
-                }
+                               }
+                           }
+                       }
+                   }
+               }
 
                 // 对货表
                 val openSheet = auditSheet
@@ -8233,7 +8305,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         onSend = { sendAudit() },
                         onClose = { auditOpen = false }
                     )
-                }
+               }
 
                 // 开店 / 关店现金
                 cashDialogType?.let { cashType ->
@@ -8261,7 +8333,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         },
                         onClose = { cashDialogType = null }
                     )
-                }
+               }
 
                 // 手机卖出后的温馨提醒（分期 / Grab / Atome）
                 if (showInstallmentReminder) {
@@ -8284,7 +8356,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         val promoToday = LocalDate.now()
                         val activePromos = CREDIT_CARD_PROMOS.filter {
                             !promoToday.isBefore(it.start) && !promoToday.isAfter(it.end)
-                        }
+                       }
                         val sameBanks = activePromos.map { it.banks }.distinct().size == 1
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
@@ -8305,7 +8377,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         fontSize = (11 * fontScale).sp,
                                         color = palette.muted
                                     )
-                                }
+                               }
                                 activePromos.forEach { promo ->
                                     Column(
                                         modifier = Modifier
@@ -8333,7 +8405,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = palette.accent
                                             )
-                                        }
+                                       }
                                         Text(
                                             text = "Date: ${promo.periodText}",
                                             fontSize = (11.5 * fontScale).sp,
@@ -8346,27 +8418,27 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = palette.text
                                             )
-                                        }
+                                       }
                                         if (!sameBanks) {
                                             Text(
                                                 text = "Bank: ${promo.banks}",
                                                 fontSize = (11.5 * fontScale).sp,
                                                 color = palette.muted
                                             )
-                                        }
-                                    }
-                                }
+                                       }
+                                   }
+                               }
                                 if (sameBanks) {
                                     Text(
                                         text = "Bank: ${activePromos.first().banks}",
                                         fontSize = (11.5 * fontScale).sp,
                                         color = palette.muted
                                     )
-                                }
-                            }
-                        }
-                    }
-                }
+                               }
+                           }
+                       }
+                   }
+               }
 
                 // 一次退多个货弹窗
                 val retPair = returnTargetItem
@@ -8410,7 +8482,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     returnQty = (safeReturnQty - 1).coerceAtLeast(1)
-                                }
+                               }
                                 Text(
                                     text = "$safeReturnQty",
                                     fontSize = (22 * fontScale).sp,
@@ -8430,8 +8502,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     returnQty = (safeReturnQty + 1).coerceAtMost(maxReturn)
-                                }
-                            }
+                               }
+                           }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -8448,12 +8520,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         returnQty = preset.coerceIn(1, maxReturn)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                                   }
+                               }
+                           }
+                       }
+                   }
+               }
 
                 if (showLoginDialog) {
                     var draftEmail by remember(googleEmail) { mutableStateOf(googleEmail) }
@@ -8461,7 +8533,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     var draftStore by remember(currentStore, isStaffSpaceLocked) { mutableStateOf(currentStore) }
                     var draftRole by remember(currentRole, isStaffSpaceLocked) {
                         mutableStateOf(if (isStaffSpaceLocked) UserRole.STAFF else currentRole)
-                    }
+                   }
                     val loginScope = rememberCoroutineScope()
                     var isSigningIn by remember { mutableStateOf(false) }
 
@@ -8480,8 +8552,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 Toast.makeText(context, "请先点击 Continue with Google 登录", Toast.LENGTH_SHORT).show()
                             } else {
                                 applyGoogleSignIn(draftEmail, draftName, draftStore, draftRole)
-                            }
-                        }
+                           }
+                       }
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
@@ -8513,17 +8585,17 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             applyGoogleSignIn(realEmail, realName, draftStore, draftRole)
                                         }.onFailure { err ->
                                             Toast.makeText(context, "Google 登录失败: ${err.message}", Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                }
-                            }
+                                       }
+                                   }
+                               }
+                           }
                             if (draftEmail.isNotBlank()) {
                                 Text(
                                     text = "当前账号: $draftEmail",
                                     fontSize = (11.5 * fontScale).sp,
                                     color = palette.accent
                                 )
-                            }
+                           }
                             LiquidInput(
                                 value = draftName,
                                 onValueChange = { draftName = it },
@@ -8549,7 +8621,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Toast.makeText(context, "店员空间已锁定当前门店", Toast.LENGTH_SHORT).show()
-                                }
+                               }
                             } else {
                                 ALLOWED_STORES.forEach { st ->
                                     val selected = draftStore.id == st.id
@@ -8568,10 +8640,10 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         draftStore = st
                                         if (isLocked && lockedEmail.isNotBlank() && !lockedEmail.equals(draftEmail.trim(), ignoreCase = true)) {
                                             draftRole = UserRole.STAFF
-                                        }
-                                    }
-                                }
-                            }
+                                       }
+                                   }
+                               }
+                           }
                             Text(
                                 text = ui.selectRoleLabel,
                                 fontSize = (12.5 * fontScale).sp,
@@ -8590,7 +8662,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Toast.makeText(context, "店员身份已锁定，无法进入店长页", Toast.LENGTH_SHORT).show()
-                                }
+                               }
                             } else {
                                 val targetStoreLocked = lockedManagerStores[draftStore.id] == true
                                 val targetStoreMgrEmail = lockedManagerEmails[draftStore.id].orEmpty()
@@ -8623,11 +8695,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                 ).show()
                                             } else {
                                                 draftRole = roleItem
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                                           }
+                                       }
+                                   }
+                               }
+                           }
                             if (googleLoggedIn) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -8644,7 +8716,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     ) {
                                         showLoginDialog = false
                                         performSignOut()
-                                    }
+                                   }
                                     GlassActionButton(
                                         text = ui.deleteAccountBtn,
                                         palette = palette,
@@ -8655,12 +8727,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         showDeleteAccountConfirm = true
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                                   }
+                               }
+                           }
+                       }
+                   }
+               }
 
                 if (showDeleteAccountConfirm) {
                     FrostedGlassModal(
@@ -8680,8 +8752,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             fontSize = (13 * fontScale).sp,
                             color = palette.text
                         )
-                    }
-                }
+                   }
+               }
 
                 if (showAdminPasswordDialog && !isStaffSpaceLocked) {
                     FrostedGlassModal(
@@ -8702,13 +8774,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 showAdminUnlockPage = true
                             } else {
                                 Toast.makeText(context, "密码错误", Toast.LENGTH_SHORT).show()
-                            }
+                           }
                         },
                         dismissText = ui.clearLabel,
                         onDismissAction = {
                             showAdminPasswordDialog = false
                             adminPasswordInput = ""
-                        }
+                       }
                     ) {
                         LiquidInput(
                             value = adminPasswordInput,
@@ -8717,8 +8789,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             palette = palette,
                             fontScale = fontScale
                         )
-                    }
-                }
+                   }
+               }
 
                 if (showAdminUnlockPage && !isStaffSpaceLocked) {
                     FrostedGlassModal(
@@ -8755,7 +8827,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             fontSize = (11 * fontScale).sp,
                                             color = if (isLocked) palette.accent else palette.muted
                                         )
-                                    }
+                                   }
                                     GlassActionButton(
                                         text = if (isLocked) "解锁" else "锁定",
                                         palette = palette,
@@ -8773,13 +8845,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             setStoreManagerLock(st.id, true, googleEmail)
                                             syncManagerLockRemote(effectiveSyncUrl(), st, googleEmail, "claim_manager") { _, _, _, _ -> }
                                             Toast.makeText(context, "${st.displayName} 店长已锁定", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                                       }
+                                   }
+                               }
+                           }
+                       }
+                   }
+               }
 
                 if (showAdjustDialog) {
                     FrostedGlassModal(
@@ -8824,9 +8896,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 palette = palette,
                                 segments = 4
                             )
-                        }
-                    }
-                }
+                       }
+                   }
+               }
 
                 if (showLinkQrDialog) {
                     FrostedGlassModal(
@@ -8860,7 +8932,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     apkQrUrl = sanitizeApkUrl(apkQrUrl)
                                     persistAll(pushCloud = false)
                                     fetchQrBitmap(apkQrUrl) { bmp -> qrBitmap = bmp }
-                                }
+                               }
                                 GlassActionButton(
                                     text = ui.directDownloadBtn,
                                     palette = palette,
@@ -8870,7 +8942,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     compact = true,
                                     modifier = Modifier.weight(1f)
                                 ) { openApkDownload(apkQrUrl) }
-                            }
+                           }
                             if (qrBitmap != null) {
                                 Column(
                                     modifier = Modifier
@@ -8891,11 +8963,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         color = Color(0xFF0F172A),
                                         textAlign = TextAlign.Center
                                     )
-                                }
-                            }
-                        }
-                    }
-                }
+                               }
+                           }
+                       }
+                   }
+               }
 
                 if (showCrashDialog) {
                     FrostedGlassModal(
@@ -8916,15 +8988,15 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             lastCrashLog = ""
                             prefs.edit().remove(KEY_LAST_CRASH).apply()
                             showCrashDialog = false
-                        }
+                       }
                     ) {
                         Text(
                             text = lastCrashLog.ifBlank { ui.crashLogEmpty },
                             fontSize = 12.sp,
                             color = palette.text
                         )
-                    }
-                }
+                   }
+               }
 
                 if (showOffPickerDialog && isManager) {
                     val isFixedMode = offSelectionMode == 1
@@ -8944,7 +9016,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     fixedOffDays[sIdx] ?: -1
                                 } else {
                                     customOffDays[sIdx] ?: ((sIdx * 2) % 7)
-                                }
+                               }
                                 val takenByOthers = if (isFixedMode) {
                                     (0..3).filter { other -> other != sIdx }.mapNotNull { other ->
                                         val d = fixedOffDays[other] ?: -1
@@ -8952,7 +9024,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     }.toSet()
                                 } else {
                                     emptySet()
-                                }
+                               }
 
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
@@ -8970,12 +9042,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     fixedOffDays[sIdx] = if (fixedOffDays[sIdx] == dayIdx) -1 else dayIdx
                                                     markLocalMutation()
                                                     saveStoreSpaceData(currentStore.id)
-                                                }
+                                               }
                                             } else {
                                                 customOffDays[sIdx] = dayIdx
                                                 markLocalMutation()
                                                 saveStoreSpaceData(currentStore.id)
-                                            }
+                                           }
                                         },
                                         palette = palette,
                                         glassOpacity = glassOpacity,
@@ -8984,11 +9056,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         heightDp = 32,
                                         disabledIndices = takenByOthers
                                     )
-                                }
-                            }
-                        }
-                    }
-                }
+                               }
+                           }
+                       }
+                   }
+               }
 
                 val dayToEdit = editingSummary
                 if (dayToEdit != null && isManager) {
@@ -9037,14 +9109,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 setShiftOnDate(sIdx, targetDateObj, codeVal)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                                           }
+                                       }
+                                   }
+                               }
+                           }
+                       }
+                   }
+               }
 
                 if (showUpdateDialog && availableUpdate != null) {
                     val info = availableUpdate!!
@@ -9061,12 +9133,12 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         onConfirm = {
                             if (!isDownloadingUpdate) {
                                 startInAppUpdate(info)
-                            }
+                           }
                         },
                         dismissText = ui.clearLabel,
                         onDismissAction = {
                             if (!isDownloadingUpdate) showUpdateDialog = false
-                        }
+                       }
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
@@ -9081,18 +9153,18 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.accent
                                 )
-                            }
-                        }
-                    }
-                }
+                           }
+                       }
+                   }
+               }
 
                 if (showReleaseNotes) {
                     val notesContent = buildString {
                         if (!availableUpdate?.notes.isNullOrBlank()) {
                             append("最新远端说明:\n${availableUpdate!!.notes}\n\n")
-                        }
+                       }
                         append(HISTORICAL_CHANGELOG.trim())
-                    }
+                   }
                     FrostedGlassModal(
                         title = ui.releaseNotesBtn,
                         palette = palette,
@@ -9107,9 +9179,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             fontSize = (12.5 * fontScale).sp,
                             color = palette.text
                         )
-                    }
-                }
-            }
-        }
-    }
+                   }
+               }
+           }
+       }
+   }
 }
