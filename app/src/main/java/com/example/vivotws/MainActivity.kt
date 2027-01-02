@@ -1,5 +1,16 @@
 package com.example.vivotws
 
+import android.provider.OpenableColumns
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -127,6 +138,8 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -152,8 +165,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 53
-private const val LOCAL_VERSION_NAME = "v1.19.0"
+private const val LOCAL_VERSION_CODE = 55
+private const val LOCAL_VERSION_NAME = "v1.21.0"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -217,6 +230,13 @@ private val CREDIT_CARD_PROMOS = listOf(
 )
 
 private const val HISTORICAL_CHANGELOG = """
+- v1.21.0:
+  - 新增来货拍单：拍出库单自动分手机和配件、核对 IMEI、加库存
+  - 排班页收起不常用按钮
+
+- v1.20.0:
+  - 新增对货表：导入业务的 Excel，打钩或扫条码，打好钩的原表直接发回
+
 - v1.19.0:
   - 新增每日页：开店盘点、9:30 提醒、开关店现金
   - 盘点和现金自动上传表格，店长随时可看最近 14 天
@@ -1787,10 +1807,107 @@ private fun parseReceipt(fullText: String, lines: List<OcrLine>, words: List<Ocr
 }
 // PARSER-END
 
-private fun scanReceiptImage(context: Context, uri: Uri, onResult: (ReceiptScan?, String?) -> Unit) {
+// RECEIVE-BEGIN
+// ===================== 来货出库单 =====================
+
+private data class DeliveryItem(
+    val name: String,
+    val qty: Int,           // 0 = 数量读不到
+    val isPhone: Boolean,
+    val imeis: List<String>
+)
+
+private data class DeliveryNote(
+    val docNo: String,
+    val items: List<DeliveryItem>,
+    val total: Int,         // 单上的"合计"，0 = 读不到
+    val remark: String,
+    val warnings: List<String>
+)
+
+// IMEI 最后一位是校验码，读错一个数字就对不上
+private fun isValidImei(code: String): Boolean {
+    if (code.length != 15 || !code.all { it.isDigit() }) return false
+    var sum = 0
+    code.reversed().forEachIndexed { i, c ->
+        val d = (c - '0') * (if (i % 2 == 1) 2 else 1)
+        sum += if (d > 9) d - 9 else d
+    }
+    return sum % 10 == 0
+}
+
+private fun parseDelivery(fullText: String, lines: List<OcrLine>, words: List<OcrWord>): DeliveryNote {
+    val docNo = (Regex("""[S5]GMY\d{8,18}""").find(fullText)
+        ?: Regex("""SNMY\d{8,18}""").find(fullText)
+        ?: Regex("""NPLMY\d{8,18}""").find(fullText))
+        ?.value?.let { if (it.startsWith("5GMY")) "S" + it.drop(1) else it }.orEmpty()
+
+    // 拍歪了：用各行斜度的中位数拉平
+    val slope = lines.map { it.slope }.sorted().let { if (it.isEmpty()) 0f else it[it.size / 2] }
+    val height = lines.map { it.height }.sorted().let { if (it.isEmpty()) 12f else it[it.size / 2] }
+    fun level(w: OcrWord) = w.cy - slope * w.cx
+
+    val warnings = mutableListOf<String>()
+    val digits = words.mapNotNull { w ->
+        Regex("""(?<!\d)\d{15}(?!\d)""").find(w.text)?.value?.let { it to level(w) }
+    }.sortedBy { it.second }.distinctBy { it.first }
+    val imeis = digits.map { it.first }.filter { isValidImei(it) }
+    digits.map { it.first }.filter { !isValidImei(it) }.forEach { warnings.add("号码可能读错：$it") }
+
+    // 每一行货品以 8 位 SKU 编码开头
+    val codes = words.filter { Regex("""^\d{8}$""").matches(it.text) }.sortedBy { level(it) }
+    val rows = codes.mapNotNull { code ->
+        val row = words
+            .filter { it.left > code.left && it !== code && kotlin.math.abs(level(it) - level(code)) <= height * 0.7f }
+            .sortedBy { it.cx }
+            .map { it.text }
+        val unit = row.indexOfLast { it.equals("pcs", true) }
+        val qty = row.drop(unit + 1).lastOrNull { Regex("""^\d{1,3}$""").matches(it) }?.toInt()
+            ?: row.lastOrNull { Regex("""^\d{1,3}$""").matches(it) }?.toInt() ?: 0
+        val nameWords = row.takeWhile { !it.equals("pcs", true) && !Regex("""\d{15}""").containsMatchIn(it) }
+        // 中文一个个字分开认，接回去时不加空格
+        val name = nameWords.fold("") { acc, t ->
+            val cjk = acc.isNotEmpty() && (acc.last().code > 0x2E80 || t.first().code > 0x2E80)
+            if (acc.isEmpty()) t else if (cjk) acc + t else "$acc $t"
+        }.trim()
+        if (name.count { it.isLetter() } < 2) null else name to qty
+    }
+
+    var next = 0
+    val items = rows.map { (name, qty) ->
+        val isPhone = Regex("""[(（]\s*\d{1,2}\s*[+t]?\s*(64|128|256|512|1\s*TB)""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(name)
+        val mine = if (isPhone) imeis.drop(next).take(if (qty > 0) qty else 1) else emptyList()
+        next += mine.size
+        DeliveryItem(name, if (qty > 0) qty else mine.size, isPhone, mine)
+    }
+
+    val total = Regex("""合\s*计\s*[:：]?\s*(\d{1,4})""").find(fullText)?.groupValues?.get(1)?.toInt() ?: 0
+    val remark = Regex("""备\s*注\s*[:：]\s*(.+)""").find(fullText)?.groupValues?.get(1)?.trim().orEmpty()
+    val phoneQty = items.filter { it.isPhone }.sumOf { it.qty }
+    if (phoneQty != imeis.size) warnings.add("手机 $phoneQty 台，但读到 ${imeis.size} 个 IMEI，请对一下单")
+    val sum = items.sumOf { it.qty }
+    if (total > 0 && sum != total) warnings.add("单上合计 $total，读到 $sum，可能漏了一行，建议重拍")
+    return DeliveryNote(docNo, items, total, remark, warnings)
+}
+
+// 单上写 "V80 Lite 5G(6+256G)_EX Black"，整理成库存的写法再配对
+private fun deliveryMatchText(name: String): String =
+    name.replace("_EX", " ", ignoreCase = true)
+        .replace('（', '(').replace('）', ')')
+        .replace(Regex("""(\d)\s*G[B]?\s*\)""", RegexOption.IGNORE_CASE), "$1)")
+        .replace(Regex("""(?i)([45]G)\("""), "$1 (")
+// RECEIVE-END
+
+private fun <T : Any> scanImage(
+    context: Context,
+    uri: Uri,
+    recognizer: TextRecognizer,
+    parse: (String, List<OcrLine>, List<OcrWord>) -> T,
+    onResult: (T?, String?) -> Unit
+) {
     try {
         val image = InputImage.fromFilePath(context, uri)
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         recognizer.process(image)
             .addOnSuccessListener { result ->
                 val lines = mutableListOf<OcrLine>()
@@ -1819,7 +1936,7 @@ private fun scanReceiptImage(context: Context, uri: Uri, onResult: (ReceiptScan?
                     }
                 }
                 recognizer.close()
-                onResult(parseReceipt(result.text, lines, words), null)
+                onResult(parse(result.text, lines, words), null)
             }
             .addOnFailureListener { e ->
                 recognizer.close()
@@ -1828,6 +1945,21 @@ private fun scanReceiptImage(context: Context, uri: Uri, onResult: (ReceiptScan?
     } catch (e: Exception) {
         onResult(null, e.message ?: "读取照片失败")
     }
+}
+
+private fun scanReceiptImage(context: Context, uri: Uri, onResult: (ReceiptScan?, String?) -> Unit) {
+    scanImage(
+        context, uri, TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS),
+        { text, lines, words -> parseReceipt(text, lines, words) }, onResult
+    )
+}
+
+// 出库单上有中文（礼盒之类），用中文识别
+private fun scanDeliveryImage(context: Context, uri: Uri, onResult: (DeliveryNote?, String?) -> Unit) {
+    scanImage(
+        context, uri, TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()),
+        { text, lines, words -> parseDelivery(text, lines, words) }, onResult
+    )
 }
 
 // 放在 updates 文件夹：FileProvider 已经允许访问这里
@@ -1839,6 +1971,8 @@ private fun receiptPhotoUri(context: Context): Uri {
         File(dir, "receipt_photo.jpg")
     )
 }
+
+private data class ReceiveLine(val item: DeliveryItem, val model: String, val color: String)
 
 // 确认画面里的一项货品。model 空 = 还没认出来
 private data class SaleLine(
@@ -1873,6 +2007,31 @@ private fun checkInvoiceScanned(rawUrl: String, invoiceNo: String, onResult: (St
             // 查不到就照常，保存时脚本还会再挡一次
         }
         Handler(Looper.getMainLooper()).post { onResult(info) }
+    }.start()
+}
+
+private fun saveDelivery(rawUrl: String, payload: String, onResult: (Boolean, String) -> Unit) {
+    Thread {
+        var ok = false
+        var message = "网络问题，没有存到"
+        try {
+            val conn = (URL(rawUrl.trim().ifBlank { DEFAULT_SCRIPT_URL }).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 45_000
+                doOutput = true
+                instanceFollowRedirects = true
+                setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload) }
+            val text = conn.inputStream.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() }
+            conn.disconnect()
+            val o = JSONObject(text)
+            ok = o.optBoolean("receiveSaved", false)
+            message = o.optString("message", if (ok) "" else "Apps Script 还没更新部署")
+        } catch (_: Exception) {
+        }
+        Handler(Looper.getMainLooper()).post { onResult(ok, message) }
     }.start()
 }
 
@@ -3522,6 +3681,527 @@ private fun CashCountDialog(
     }
 }
 
+// AUDIT-BEGIN
+// ===================== 对货表（业务发来的 Excel） =====================
+
+private const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+private data class AuditSerial(val row: Int, val code: String)
+private data class AuditItem(val row: Int, val name: String, val qty: Int, val serials: List<AuditSerial>)
+private data class AuditSheet(
+    val items: List<AuditItem>,
+    val printed: String,      // 表上的打印时间
+    val headerRow: Int,
+    val lastRow: Int,
+    val markCol: String,      // 打钩写在哪一栏
+    val sheetPath: String
+)
+
+private fun colIndex(col: String): Int = col.fold(0) { n, c -> n * 26 + (c - 'A' + 1) }
+
+private fun colName(index: Int): String {
+    var n = index
+    var out = ""
+    while (n > 0) {
+        out = ('A' + (n - 1) % 26) + out
+        n = (n - 1) / 26
+    }
+    return out
+}
+
+private fun unzipAll(bytes: ByteArray): LinkedHashMap<String, ByteArray> {
+    val out = LinkedHashMap<String, ByteArray>()
+    var total = 0
+    ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+        var entry = zip.nextEntry
+        while (entry != null) {
+            val data = zip.readBytes()
+            total += data.size
+            require(total < 20_000_000) { "文件太大" }
+            out[entry.name] = data
+            entry = zip.nextEntry
+        }
+    }
+    return out
+}
+
+private fun xmlRoot(bytes: ByteArray): Element =
+    DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(ByteArrayInputStream(bytes)).documentElement
+
+private fun Element.tags(name: String): List<Element> {
+    val list = getElementsByTagName(name)
+    return (0 until list.length).map { list.item(it) as Element }
+}
+
+private fun parseAuditSheet(bytes: ByteArray): AuditSheet {
+    val files = unzipAll(bytes)
+    val shared = files["xl/sharedStrings.xml"]?.let { data ->
+        xmlRoot(data).tags("si").map { si -> si.tags("t").joinToString("") { it.textContent } }
+    }.orEmpty()
+    val sheetPath = files.keys.filter { it.startsWith("xl/worksheets/") && it.endsWith(".xml") }.minOrNull()
+        ?: error("不是 Excel (.xlsx) 文件")
+    val root = xmlRoot(files.getValue(sheetPath))
+    val rows = root.tags("row").map { row ->
+        val cells = row.tags("c").mapNotNull { c ->
+            val col = c.getAttribute("r").takeWhile { it.isLetter() }
+            val v = c.tags("v").firstOrNull()?.textContent
+            val text = when (c.getAttribute("t")) {
+                "s" -> v?.toIntOrNull()?.let { shared.getOrNull(it) }
+                "inlineStr" -> c.tags("t").joinToString("") { it.textContent }
+                "str" -> v
+                else -> v?.toBigDecimalOrNull()?.stripTrailingZeros()?.toPlainString()
+            }?.trim()
+            if (text.isNullOrEmpty()) null else col to text
+        }.toMap()
+        row.getAttribute("r").toInt() to cells
+    }
+
+    val header = rows.firstOrNull { (_, cells) ->
+        cells.values.any { it.equals("Item Code", true) } && cells.values.any { it.equals("Qty", true) }
+    } ?: error("格式不认识（找不到 Item Code / Qty）")
+    val nameCol = header.second.entries.first { it.value.equals("Item Code", true) }.key
+    val qtyCol = header.second.entries.first { it.value.equals("Qty", true) }.key
+    val printed = header.second.values.firstOrNull { it.startsWith("Printed", true) }?.substringAfter(" on ").orEmpty()
+
+    val items = mutableListOf<AuditItem>()
+    val serials = mutableListOf<AuditSerial>()
+    var serialCol = ""
+    var inSerials = false
+    fun closeItem() {
+        if (items.isNotEmpty() && serials.isNotEmpty()) {
+            items[items.lastIndex] = items.last().copy(serials = serials.toList())
+        }
+        serials.clear()
+    }
+    for ((no, cells) in rows) {
+        if (no <= header.first) continue
+        val serialHeader = cells.entries.firstOrNull { it.value.equals("Serial No.", true) }
+        if (serialHeader != null) {
+            serialCol = serialHeader.key
+            inSerials = true
+            continue
+        }
+        val name = cells[nameCol]
+        val qty = cells[qtyCol]?.toIntOrNull()
+        if (name != null && qty != null) {
+            closeItem()
+            items.add(AuditItem(no, name, qty, emptyList()))
+            inSerials = false
+        } else if (name == null && inSerials) {
+            cells[serialCol]?.let { serials.add(AuditSerial(no, it)) }
+        }
+    }
+    closeItem()
+    require(items.isNotEmpty()) { "表里没有货品" }
+
+    // 打钩栏：数量右边第一个没被用到、也没被合并的栏
+    val used = rows.filter { it.first > header.first }.flatMap { it.second.keys }.map { colIndex(it) }.toMutableSet()
+    root.tags("mergeCell").forEach { m ->
+        val ref = m.getAttribute("ref").split(":").map { part -> colIndex(part.takeWhile { it.isLetter() }) }
+        if (ref.size == 2) used.addAll(ref[0]..ref[1])
+    }
+    var mark = colIndex(qtyCol) + 1
+    while (mark in used) mark++
+    return AuditSheet(items, printed, header.first, rows.maxOf { it.first }, colName(mark), sheetPath)
+}
+
+// 能确定是哪一台不见了才列出来
+private fun missingSerials(item: AuditItem, ticked: Set<Int>, count: Int): List<String> =
+    if (count < item.qty && item.serials.count { it.row in ticked } == count) {
+        item.serials.filter { it.row !in ticked }.map { it.code }
+    } else {
+        emptyList()
+    }
+
+private fun auditDiffs(sheet: AuditSheet, ticked: Set<Int>, counts: Map<Int, Int>): List<String> =
+    sheet.items.mapNotNull { item ->
+        val n = counts[item.row] ?: return@mapNotNull null
+        if (n == item.qty) return@mapNotNull null
+        val missing = missingSerials(item, ticked, n)
+        "${item.name}：表上 ${item.qty}，实点 $n" + if (missing.isEmpty()) "" else "，缺 ${missing.joinToString(" / ")}"
+    }
+
+private fun auditMarks(sheet: AuditSheet, ticked: Set<Int>, counts: Map<Int, Int>): Map<Int, String> {
+    val marks = mutableMapOf(sheet.headerRow to "✓ 对货")
+    sheet.items.forEach { item ->
+        val n = counts[item.row]
+        val missing = n?.let { missingSerials(item, ticked, it) }.orEmpty()
+        marks[item.row] = when {
+            n == null -> "未对"
+            n == item.qty -> "✓"
+            else -> "✗ 实点 $n" + if (missing.isEmpty()) "" else "（缺 ${missing.joinToString(" / ")}）"
+        }
+        item.serials.forEach { serial ->
+            if (n == item.qty || serial.row in ticked) marks[serial.row] = "✓"
+            else if (serial.code in missing) marks[serial.row] = "✗ 缺"
+        }
+    }
+    return marks
+}
+
+private fun xmlText(text: String): String =
+    text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+// 在原本的表格上多写一栏，其他内容原样保留
+private fun writeAuditXlsx(
+    original: ByteArray,
+    sheet: AuditSheet,
+    marks: Map<Int, String>,
+    footer: List<String>
+): ByteArray {
+    val files = unzipAll(original)
+    var xml = files.getValue(sheet.sheetPath).toString(Charsets.UTF_8)
+    val mark = sheet.markCol
+    val markIndex = colIndex(mark)
+    val rowRegex = Regex("""<row\b[^>]*?(?:/>|>.*?</row>)""", RegexOption.DOT_MATCHES_ALL)
+    val cellRegex = Regex("""<c\b[^>]*?(?:/>|>.*?</c>)""", RegexOption.DOT_MATCHES_ALL)
+    val rowNumber = Regex("""\br="(\d+)"""")
+    val cellColumn = Regex("""\br="([A-Z]+)\d+"""")
+    val cellStyle = Regex("""\bs="(\d+)"""")
+    fun columnOf(cell: String): String = cellColumn.find(cell.substringBefore('>'))?.groupValues?.get(1).orEmpty()
+    fun textCell(ref: String, text: String, style: String): String {
+        val s = if (style.isEmpty()) "" else " s=\"$style\""
+        return """<c r="$ref"$s t="inlineStr"><is><t xml:space="preserve">${xmlText(text)}</t></is></c>"""
+    }
+
+    xml = rowRegex.replace(xml) { match ->
+        val element = match.value
+        val openTag = element.substringBefore('>')
+        val no = rowNumber.find(openTag)?.groupValues?.get(1)?.toInt() ?: return@replace element
+        val text = marks[no] ?: return@replace element
+        val cells = cellRegex.findAll(element).map { it.value }.filter { columnOf(it) != mark }.toList()
+        val style = cells.firstOrNull()?.let { cellStyle.find(it.substringBefore('>')) }?.groupValues?.get(1).orEmpty()
+        openTag.removeSuffix("/") + ">" +
+            cells.filter { colIndex(columnOf(it)) < markIndex }.joinToString("") +
+            textCell("$mark$no", text, style) +
+            cells.filter { colIndex(columnOf(it)) > markIndex }.joinToString("") +
+            "</row>"
+    }
+
+    var next = sheet.lastRow + 2
+    val extraRows = footer.joinToString("") { line ->
+        val n = next++
+        """<row r="$n">${textCell("A$n", line, "")}</row>"""
+    }
+    xml = xml.replace("</sheetData>", "$extraRows</sheetData>")
+
+    // 打钩栏加宽
+    val cols = Regex("""<col\b[^>]*/>""").findAll(xml).toList()
+    fun attr(col: String, name: String): Int =
+        Regex("""\b$name="(\d+)"""").find(col)?.groupValues?.get(1)?.toInt() ?: 0
+    if (xml.contains("</cols>") && cols.none { markIndex in attr(it.value, "min")..attr(it.value, "max") }) {
+        val width = """<col min="$markIndex" max="$markIndex" width="24" customWidth="1"/>"""
+        val after = cols.firstOrNull { attr(it.value, "min") > markIndex }
+        xml = if (after != null) {
+            xml.substring(0, after.range.first) + width + xml.substring(after.range.first)
+        } else {
+            xml.replaceFirst("</cols>", "$width</cols>")
+        }
+    }
+
+    files[sheet.sheetPath] = xml.toByteArray(Charsets.UTF_8)
+    val out = ByteArrayOutputStream()
+    ZipOutputStream(out).use { zip ->
+        files.forEach { (name, data) ->
+            zip.putNextEntry(ZipEntry(name))
+            zip.write(data)
+            zip.closeEntry()
+        }
+    }
+    return out.toByteArray()
+}
+// AUDIT-END
+
+private fun pickedFileName(context: Context, uri: Uri): String =
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "stock.xlsx"
+
+@Composable
+private fun StockAuditScreen(
+    palette: LiquidPalette,
+    glassOpacity: Float,
+    fontScale: Float,
+    dropletStrength: Float,
+    sheet: AuditSheet,
+    fileName: String,
+    ticked: Map<Int, Boolean>,
+    counts: Map<Int, Int>,
+    extra: List<String>,
+    message: String,
+    onToggleItem: (AuditItem) -> Unit,
+    onToggleSerial: (AuditItem, AuditSerial) -> Unit,
+    onSetCount: (AuditItem, Int) -> Unit,
+    onRemoveExtra: (String) -> Unit,
+    onScan: () -> Unit,
+    onSend: () -> Unit,
+    onClose: () -> Unit
+) {
+    var onlyPending by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(setOf<Int>()) }
+    var editItem by remember { mutableStateOf<AuditItem?>(null) }
+    var editInput by remember { mutableStateOf("") }
+
+    val okColor = Color(0xFF22C55E)
+    val badColor = Color(0xFFEF4444)
+    val total = sheet.items.sumOf { it.qty }
+    val counted = sheet.items.sumOf { counts[it.row] ?: 0 }
+    val pending = sheet.items.count { !counts.containsKey(it.row) }
+    val mismatch = sheet.items.count { counts[it.row]?.let { n -> n != it.qty } == true }
+    val shown = sheet.items.filter { !onlyPending || !counts.containsKey(it.row) }
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(modifier = Modifier.fillMaxSize().background(palette.pageBg)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp)
+            ) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("对货表", fontSize = (19 * fontScale).sp, fontWeight = FontWeight.Bold, color = palette.text)
+                    GlassActionButton(
+                        text = "关闭",
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        sheenStrength = dropletStrength,
+                        compact = true,
+                        onClick = onClose
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(fileName, fontSize = (12 * fontScale).sp, color = palette.muted)
+                        if (sheet.printed.isNotBlank()) {
+                            Text("打印时间 ${sheet.printed}", fontSize = (12 * fontScale).sp, color = palette.muted)
+                        }
+                        Text(
+                            text = "实点 $counted / $total 件 · 还有 $pending 项没对",
+                            fontSize = (15 * fontScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.text
+                        )
+                        if (mismatch > 0) {
+                            Text("有 $mismatch 项数量不符", fontSize = (13 * fontScale).sp, color = badColor)
+                        }
+                        if (message.isNotBlank()) {
+                            Text(
+                                text = message,
+                                fontSize = (13.5 * fontScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (message.startsWith("✓")) okColor else badColor
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GlassActionButton(
+                        text = "扫条码打钩",
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        sheenStrength = dropletStrength,
+                        emphasized = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = onScan
+                    )
+                    GlassActionButton(
+                        text = if (onlyPending) "只看未对 ✓" else "只看未对",
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        sheenStrength = dropletStrength,
+                        emphasized = onlyPending,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onlyPending = !onlyPending }
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(shown, key = { it.row }) { item ->
+                        val n = counts[item.row]
+                        val state = when (n) {
+                            null -> 0
+                            item.qty -> 1
+                            else -> 2
+                        }
+                        val scanned = item.serials.count { ticked.containsKey(it.row) }
+                        val shape = RoundedCornerShape(14.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(shape)
+                                .background(
+                                    when (state) {
+                                        1 -> okColor.copy(alpha = 0.14f)
+                                        2 -> badColor.copy(alpha = 0.16f)
+                                        else -> if (palette.isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
+                                    }
+                                )
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (state == 1) okColor else if (state == 2) badColor else Color.Transparent)
+                                        .border(1.5.dp, if (state == 0) palette.muted else Color.Transparent, RoundedCornerShape(10.dp))
+                                        .clickable { onToggleItem(item) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (state != 0) {
+                                        Text(
+                                            text = if (state == 1) "✓" else "!",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = (18 * fontScale).sp
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            expanded = if (item.row in expanded) expanded - item.row else expanded + item.row
+                                        }
+                                ) {
+                                    Text(
+                                        text = item.name.removePrefix("CS-").trim(),
+                                        fontSize = (13.5 * fontScale).sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.text
+                                    )
+                                    Text(
+                                        text = "表上 ${item.qty}" +
+                                            (if (n != null && n != item.qty) " → 实点 $n" else "") +
+                                            (if (item.serials.isNotEmpty()) {
+                                                " · 序号 $scanned/${item.serials.size} " + if (item.row in expanded) "▲" else "▼"
+                                            } else ""),
+                                        fontSize = (11.5 * fontScale).sp,
+                                        color = if (state == 2) badColor else palette.muted
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .border(1.dp, palette.muted.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            editInput = (n ?: if (scanned > 0) scanned else item.qty).toString()
+                                            editItem = item
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
+                                    Text("数量不符", fontSize = (11.5 * fontScale).sp, color = palette.muted)
+                                }
+                            }
+                            if (item.row in expanded) {
+                                item.serials.forEach { serial ->
+                                    val on = ticked.containsKey(serial.row)
+                                    Text(
+                                        text = (if (on) "☑  " else "☐  ") + serial.code,
+                                        fontSize = (14 * fontScale).sp,
+                                        color = if (on) okColor else palette.text,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onToggleSerial(item, serial) }
+                                            .padding(start = 48.dp, top = 9.dp, bottom = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (extra.isNotEmpty()) {
+                                Text(
+                                    "扫到但表里没有（手机盒有两个 IMEI，扫错的点一下删掉）",
+                                    fontSize = (12 * fontScale).sp,
+                                    color = badColor
+                                )
+                                extra.forEach { code ->
+                                    Text(
+                                        text = "✕  $code",
+                                        fontSize = (13 * fontScale).sp,
+                                        color = palette.text,
+                                        modifier = Modifier.fillMaxWidth().clickable { onRemoveExtra(code) }.padding(vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                GlassActionButton(
+                    text = if (pending == 0) "完成，发给业务" else "还有 $pending 项没对",
+                    palette = palette,
+                    glassOpacity = glassOpacity,
+                    fontScale = fontScale,
+                    sheenStrength = dropletStrength,
+                    emphasized = pending == 0,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { if (pending == 0) onSend() }
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            editItem?.let { target ->
+                FrostedGlassModal(
+                    title = "实点数量",
+                    palette = palette,
+                    glassOpacity = glassOpacity,
+                    fontScale = fontScale,
+                    dropletStrength = dropletStrength,
+                    confirmText = "确定",
+                    onDismiss = { editItem = null },
+                    onConfirm = {
+                        editInput.toIntOrNull()?.let { onSetCount(target, it) }
+                        editItem = null
+                    },
+                    dismissText = "取消",
+                    onDismissAction = { editItem = null },
+                    solid = true
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${target.name} · 表上 ${target.qty}", fontSize = (13.5 * fontScale).sp, color = palette.text)
+                        if (target.serials.isNotEmpty()) {
+                            Text("先把在场的序号打钩，就能知道缺哪一台", fontSize = (12 * fontScale).sp, color = palette.muted)
+                        }
+                        LiquidInput(
+                            value = editInput,
+                            onValueChange = { s -> editInput = s.filter { c -> c.isDigit() }.take(4) },
+                            placeholder = "0",
+                            palette = palette,
+                            fontScale = fontScale
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun VivoLiquidGlassApp() {
     val context = LocalContext.current
@@ -3716,6 +4396,10 @@ fun VivoLiquidGlassApp() {
                 dailyRefresh++
                 loadDailyLog()
                 flushUploads()
+            } else {
+                // 这条传不上就排到后面，别挡住别的
+                val queue = readQueue()
+                if (first in queue) writeQueue(queue.filter { it != first } + first)
             }
         }
     }
@@ -3816,6 +4500,157 @@ fun VivoLiquidGlassApp() {
         }
     }
 
+    // ===== 对货表 =====
+    var auditSheet by remember { mutableStateOf<AuditSheet?>(null) }
+    var auditName by remember { mutableStateOf("") }
+    val auditTicked = remember { mutableStateMapOf<Int, Boolean>() }
+    val auditCounts = remember { mutableStateMapOf<Int, Int>() }
+    val auditExtra = remember { mutableStateListOf<String>() }
+    var auditOpen by remember { mutableStateOf(false) }
+    var auditMessage by remember { mutableStateOf("") }
+
+    fun auditFile() = File(context.filesDir, "audit_${currentStore.id}.xlsx")
+    fun saveAudit() {
+        val ticks = JSONArray()
+        auditTicked.keys.forEach { ticks.put(it) }
+        val counts = JSONObject()
+        auditCounts.forEach { (k, v) -> counts.put(k.toString(), v) }
+        val extra = JSONArray()
+        auditExtra.forEach { extra.put(it) }
+        val o = JSONObject().put("name", auditName).put("ticked", ticks).put("counts", counts).put("extra", extra)
+        prefs.edit().putString("audit_${currentStore.id}", o.toString()).apply()
+    }
+    fun clearAuditProgress() {
+        auditTicked.clear()
+        auditCounts.clear()
+        auditExtra.clear()
+        auditMessage = ""
+    }
+    // 进度一直存在手机里，关掉 app 回来接着对
+    LaunchedEffect(currentStore.id) {
+        auditSheet = null
+        auditOpen = false
+        clearAuditProgress()
+        val file = auditFile()
+        if (!file.exists()) return@LaunchedEffect
+        try {
+            auditSheet = parseAuditSheet(file.readBytes())
+            val o = JSONObject(prefs.getString("audit_${currentStore.id}", "{}") ?: "{}")
+            auditName = o.optString("name", "stock.xlsx")
+            o.optJSONArray("ticked")?.let { a -> for (i in 0 until a.length()) auditTicked[a.getInt(i)] = true }
+            o.optJSONObject("counts")?.let { c -> c.keys().forEach { k -> auditCounts[k.toInt()] = c.getInt(k) } }
+            o.optJSONArray("extra")?.let { a -> for (i in 0 until a.length()) auditExtra.add(a.getString(i)) }
+        } catch (_: Exception) {
+        }
+    }
+    val auditPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("打不开")
+                val parsed = parseAuditSheet(bytes)
+                val file = auditFile()
+                // 同一份表再导入一次，保留原本的进度
+                val same = file.exists() && file.readBytes().contentEquals(bytes)
+                if (!same) {
+                    file.writeBytes(bytes)
+                    clearAuditProgress()
+                }
+                auditSheet = parsed
+                auditName = pickedFileName(context, uri)
+                saveAudit()
+                auditOpen = true
+            } catch (e: Exception) {
+                Toast.makeText(context, "读不了这个文件：${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    fun toggleAuditItem(item: AuditItem) {
+        if (auditCounts.containsKey(item.row)) {
+            auditCounts.remove(item.row)
+            item.serials.forEach { auditTicked.remove(it.row) }
+        } else {
+            auditCounts[item.row] = item.qty
+            item.serials.forEach { auditTicked[it.row] = true }
+        }
+        saveAudit()
+    }
+    fun toggleAuditSerial(item: AuditItem, serial: AuditSerial) {
+        if (auditTicked.remove(serial.row) == null) auditTicked[serial.row] = true
+        if (item.serials.all { auditTicked.containsKey(it.row) }) auditCounts[item.row] = item.qty
+        else auditCounts.remove(item.row)
+        saveAudit()
+    }
+    fun handleAuditCode(raw: String) {
+        val code = raw.filter { it.isLetterOrDigit() }.uppercase(Locale.ROOT)
+        val sheet = auditSheet ?: return
+        if (code.isEmpty()) return
+        for (item in sheet.items) {
+            val serial = item.serials.firstOrNull { it.code.uppercase(Locale.ROOT) == code } ?: continue
+            if (auditTicked.containsKey(serial.row)) {
+                auditMessage = "扫过了：${item.name}"
+            } else {
+                auditTicked[serial.row] = true
+                val done = item.serials.count { auditTicked.containsKey(it.row) }
+                if (done == item.serials.size) auditCounts[item.row] = item.qty
+                auditMessage = "✓ ${item.name}（$done/${item.serials.size}）"
+                saveAudit()
+            }
+            return
+        }
+        if (code !in auditExtra) {
+            auditExtra.add(code)
+            saveAudit()
+        }
+        auditMessage = "表里没有：$code"
+    }
+    // 扫完一个自动开下一个，按返回键才停
+    fun scanAudit() {
+        val options = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39)
+            .enableAutoZoom()
+            .build()
+        GmsBarcodeScanning.getClient(context, options).startScan()
+            .addOnSuccessListener { barcode ->
+                handleAuditCode(barcode.rawValue.orEmpty())
+                Toast.makeText(context, auditMessage, Toast.LENGTH_SHORT).show()
+                scanAudit()
+            }
+            .addOnFailureListener { e ->
+                Toast.makeText(context, "扫码打不开：${e.message}", Toast.LENGTH_LONG).show()
+            }
+    }
+    fun sendAudit() {
+        val sheet = auditSheet ?: return
+        val ticked = auditTicked.keys.toSet()
+        val counts = auditCounts.toMap()
+        val diffs = auditDiffs(sheet, ticked, counts)
+        val total = sheet.items.sumOf { it.qty }
+        val counted = sheet.items.sumOf { counts[it.row] ?: 0 }
+        val result = "表上 $total 件 · 实点 $counted 件 · " + if (diffs.isEmpty()) "全部相符" else "不符 ${diffs.size} 项"
+        try {
+            val footer = mutableListOf("对货：${whoAmI()}  ${LocalDate.now()} ${nowHm()}", result)
+            footer.addAll(diffs)
+            if (auditExtra.isNotEmpty()) footer.add("扫到但表里没有：${auditExtra.joinToString(", ")}")
+            val bytes = writeAuditXlsx(auditFile().readBytes(), sheet, auditMarks(sheet, ticked, counts), footer)
+            val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+            val baseName = auditName.substringBeforeLast('.').replace(Regex("[^\\p{L}\\p{N} ._-]"), "_")
+            val out = File(dir, "${baseName}_checked.xlsx")
+            out.writeBytes(bytes)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", out)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = XLSX_MIME
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(send, "发给业务").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            recordDaily("audit", diffs.size.toDouble(), "$auditName · $result" + diffs.joinToString("") { "；$it" })
+        } catch (e: Exception) {
+            Toast.makeText(context, "导出失败：${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     var localMutationUntilMs by remember { mutableLongStateOf(0L) }
     var isPushingToSheet by remember { mutableStateOf(false) }
     val deletedItemKeys = remember { mutableStateMapOf<String, Long>() }
@@ -3893,6 +4728,62 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? -> if (uri != null) handleReceipt(uri) }
 
+
+    // ===== 来货拍单 =====
+    var showReceiveSource by remember { mutableStateOf(false) }
+    var showReceiveDialog by remember { mutableStateOf(false) }
+    var isReading by remember { mutableStateOf(false) }
+    var isReceiving by remember { mutableStateOf(false) }
+    var receiveDoc by remember { mutableStateOf("") }
+    var receiveRemark by remember { mutableStateOf("") }
+    var receiveError by remember { mutableStateOf("") }
+    var receiveScanned by remember { mutableStateOf("") }
+    var receivePicking by remember { mutableIntStateOf(-1) }
+    var receiveSearch by remember { mutableStateOf("") }
+    val receiveWarnings = remember { mutableStateListOf<String>() }
+    val receiveLines = remember { mutableStateListOf<ReceiveLine>() }
+
+    fun toReceiveLine(item: DeliveryItem): ReceiveLine {
+        val text = deliveryMatchText(item.name)
+        val list = if (item.isPhone) phoneStocks.toList() else accessoryStocks.toList()
+        // 以前手动选过的，优先用
+        val saved = prefs.getString(aliasKey(item.name), null)?.split("|")
+        if (saved != null && saved.size == 3) return ReceiveLine(item, saved[1], saved[2])
+        val found = if (item.isPhone) matchPhone(text, list) else matchAccessory(text, list)
+        return ReceiveLine(item, found?.model ?: "", found?.color ?: "")
+    }
+
+    fun handleDelivery(uri: Uri) {
+        isReading = true
+        scanDeliveryImage(context, uri) { note, err ->
+            isReading = false
+            if (note == null || note.items.isEmpty()) {
+                Toast.makeText(context, err ?: "看不到货品行，请把整张单拍清楚一点", Toast.LENGTH_LONG).show()
+                return@scanDeliveryImage
+            }
+            receiveDoc = note.docNo
+            receiveRemark = note.remark
+            receiveError = ""
+            receiveScanned = ""
+            receiveWarnings.clear()
+            receiveWarnings.addAll(note.warnings)
+            receiveLines.clear()
+            receiveLines.addAll(note.items.map { toReceiveLine(it) })
+            showReceiveDialog = true
+            if (note.docNo.isNotBlank()) {
+                checkInvoiceScanned(effectiveSyncUrl(), note.docNo) { by ->
+                    if (receiveDoc == note.docNo) receiveScanned = by
+                }
+            }
+        }
+    }
+
+    val deliveryCamera = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { taken -> if (taken) handleDelivery(receiptPhotoUri(context)) }
+    val deliveryPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? -> if (uri != null) handleDelivery(uri) }
 
     var activeStaff by remember { mutableIntStateOf(0) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
@@ -4835,6 +5726,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             )
 
                                             if (isManager) {
+                                                var showLeave by remember { mutableStateOf(false) }
+                                                var showBatch by remember { mutableStateOf(false) }
                                                 val mainShiftOptions = listOf(
                                                     "full day" to ui.shiftFull,
                                                     "早班" to ui.shiftMorning,
@@ -4853,27 +5746,117 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     heightDp = 34
                                                 )
 
-                                                val leaveOptions = listOf(
-                                                    "MC" to ui.shiftMc,
-                                                    "AL" to ui.shiftAl,
-                                                    "UL" to ui.shiftUl
-                                                )
-                                                val leaveSelectedIdx = leaveOptions.indexOfFirst { it.first == curShift }
-                                                SlidingDropletSelectorRow(
-                                                    items = leaveOptions.map { it.second },
-                                                    selectedIndex = leaveSelectedIdx,
-                                                    onSelect = { idx -> setShift(leaveOptions[idx].first) },
-                                                    palette = palette,
-                                                    glassOpacity = glassOpacity,
-                                                    fontScale = fontScale,
-                                                    dropletStrength = dropletStrength,
-                                                    heightDp = 34
-                                                )
-
-                                                Column(
+                                                val onLeave = curShift == "MC" || curShift == "AL" || curShift == "UL"
+                                                Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
+                                                    GlassActionButton(
+                                                        text = (if (onLeave) "请假 · $curShift" else trLang(lang, "请假", "Leave", "Cuti")) + if (showLeave) " ▲" else " ▼",
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = fontScale,
+                                                        sheenStrength = dropletStrength,
+                                                        emphasized = onLeave,
+                                                        compact = true,
+                                                        modifier = Modifier.weight(1f)
+                                                    ) { showLeave = !showLeave }
+                                                    GlassActionButton(
+                                                        text = trLang(lang, "批量排班", "Batch", "Pukal") + if (showBatch) " ▲" else " ▼",
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = fontScale,
+                                                        sheenStrength = dropletStrength,
+                                                        compact = true,
+                                                        modifier = Modifier.weight(1f)
+                                                    ) { showBatch = !showBatch }
+                                                }
+
+                                                if (showLeave) {
+                                                    val leaveOptions = listOf(
+                                                        "MC" to ui.shiftMc,
+                                                        "AL" to ui.shiftAl,
+                                                        "UL" to ui.shiftUl
+                                                    )
+                                                    val leaveSelectedIdx = leaveOptions.indexOfFirst { it.first == curShift }
+                                                    SlidingDropletSelectorRow(
+                                                        items = leaveOptions.map { it.second },
+                                                        selectedIndex = leaveSelectedIdx,
+                                                        onSelect = { idx -> setShift(leaveOptions[idx].first) },
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = fontScale,
+                                                        dropletStrength = dropletStrength,
+                                                        heightDp = 34
+                                                    )
+                                                }
+
+                                                if (showBatch) {
+                                                    Column(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            SlidingDropletSelectorRow(
+                                                                items = listOf(ui.scopeDay, ui.scopeWeek, ui.scopeMonth),
+                                                                selectedIndex = autoScheduleScope,
+                                                                onSelect = { autoScheduleScope = it },
+                                                                palette = palette,
+                                                                glassOpacity = glassOpacity,
+                                                                fontScale = fontScale,
+                                                                dropletStrength = dropletStrength,
+                                                                heightDp = 34,
+                                                                modifier = Modifier.weight(1.15f)
+                                                            )
+                                                            GlassActionButton(
+                                                                text = ui.autoScheduleLabel,
+                                                                palette = palette,
+                                                                glassOpacity = glassOpacity,
+                                                                fontScale = fontScale,
+                                                                sheenStrength = dropletStrength,
+                                                                emphasized = true,
+                                                                compact = true,
+                                                                modifier = Modifier.weight(1f)
+                                                            ) { assignAutoSchedule(autoScheduleScope, selectedDate) }
+                                                        }
+
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                        ) {
+                                                            GlassActionButton(
+                                                                text = ui.offModeVaried,
+                                                                palette = palette,
+                                                                glassOpacity = glassOpacity,
+                                                                fontScale = fontScale,
+                                                                sheenStrength = dropletStrength,
+                                                                emphasized = offSelectionMode == 0,
+                                                                compact = true,
+                                                                modifier = Modifier.weight(1f)
+                                                            ) {
+                                                                offSelectionMode = 0
+                                                                showOffPickerDialog = true
+                                                            }
+                                                            GlassActionButton(
+                                                                text = ui.offModeFixed,
+                                                                palette = palette,
+                                                                glassOpacity = glassOpacity,
+                                                                fontScale = fontScale,
+                                                                sheenStrength = dropletStrength,
+                                                                emphasized = offSelectionMode == 1,
+                                                                compact = true,
+                                                                modifier = Modifier.weight(1f)
+                                                            ) {
+                                                                offSelectionMode = 1
+                                                                showOffPickerDialog = true
+                                                            }
+                                                        }
+                                                    }
+
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
                                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -4881,8 +5864,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     ) {
                                                         SlidingDropletSelectorRow(
                                                             items = listOf(ui.scopeDay, ui.scopeWeek, ui.scopeMonth),
-                                                            selectedIndex = autoScheduleScope,
-                                                            onSelect = { autoScheduleScope = it },
+                                                            selectedIndex = clearScope,
+                                                            onSelect = { clearScope = it },
                                                             palette = palette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = fontScale,
@@ -4891,75 +5874,15 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                             modifier = Modifier.weight(1.15f)
                                                         )
                                                         GlassActionButton(
-                                                            text = ui.autoScheduleLabel,
+                                                            text = ui.clearLabel,
                                                             palette = palette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = fontScale,
                                                             sheenStrength = dropletStrength,
-                                                            emphasized = true,
                                                             compact = true,
                                                             modifier = Modifier.weight(1f)
-                                                        ) { assignAutoSchedule(autoScheduleScope, selectedDate) }
+                                                        ) { clearShiftsByScope(clearScope, selectedDate) }
                                                     }
-
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        GlassActionButton(
-                                                            text = ui.offModeVaried,
-                                                            palette = palette,
-                                                            glassOpacity = glassOpacity,
-                                                            fontScale = fontScale,
-                                                            sheenStrength = dropletStrength,
-                                                            emphasized = offSelectionMode == 0,
-                                                            compact = true,
-                                                            modifier = Modifier.weight(1f)
-                                                        ) {
-                                                            offSelectionMode = 0
-                                                            showOffPickerDialog = true
-                                                        }
-                                                        GlassActionButton(
-                                                            text = ui.offModeFixed,
-                                                            palette = palette,
-                                                            glassOpacity = glassOpacity,
-                                                            fontScale = fontScale,
-                                                            sheenStrength = dropletStrength,
-                                                            emphasized = offSelectionMode == 1,
-                                                            compact = true,
-                                                            modifier = Modifier.weight(1f)
-                                                        ) {
-                                                            offSelectionMode = 1
-                                                            showOffPickerDialog = true
-                                                        }
-                                                    }
-                                                }
-
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    SlidingDropletSelectorRow(
-                                                        items = listOf(ui.scopeDay, ui.scopeWeek, ui.scopeMonth),
-                                                        selectedIndex = clearScope,
-                                                        onSelect = { clearScope = it },
-                                                        palette = palette,
-                                                        glassOpacity = glassOpacity,
-                                                        fontScale = fontScale,
-                                                        dropletStrength = dropletStrength,
-                                                        heightDp = 34,
-                                                        modifier = Modifier.weight(1.15f)
-                                                    )
-                                                    GlassActionButton(
-                                                        text = ui.clearLabel,
-                                                        palette = palette,
-                                                        glassOpacity = glassOpacity,
-                                                        fontScale = fontScale,
-                                                        sheenStrength = dropletStrength,
-                                                        compact = true,
-                                                        modifier = Modifier.weight(1f)
-                                                    ) { clearShiftsByScope(clearScope, selectedDate) }
                                                 }
                                             } else {
                                                 Text(
@@ -5636,6 +6559,73 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             }
                                         }
                                     }
+                                    item(key = "daily_receive") {
+                                        GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Text(
+                                                    text = tr("来货", "Stock arrival", "Barang masuk"),
+                                                    fontSize = (15 * fontScale).sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.text
+                                                )
+                                                GlassActionButton(
+                                                    text = if (isReading) tr("识别中…", "Reading…", "Membaca…") else "📷 " + tr("拍出库单", "Photo the delivery note", "Ambil gambar nota"),
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    emphasized = true,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    onClick = { if (!isReading) showReceiveSource = true }
+                                                )
+                                            }
+                                        }
+                                    }
+                                    item(key = "daily_audit") {
+                                        GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                val sheet = auditSheet
+                                                Text(
+                                                    text = tr("对货表（业务发来的 Excel）", "Stock list check (Excel)", "Semakan senarai stok (Excel)"),
+                                                    fontSize = (15 * fontScale).sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.text
+                                                )
+                                                Text(
+                                                    text = if (sheet == null) {
+                                                        tr("还没导入", "Nothing imported", "Belum diimport")
+                                                    } else {
+                                                        val left = sheet.items.count { !auditCounts.containsKey(it.row) }
+                                                        "$auditName · " + tr("还有 $left 项没对", "$left left", "$left belum")
+                                                    },
+                                                    fontSize = (12.5 * fontScale).sp,
+                                                    color = palette.muted
+                                                )
+                                                if (sheet != null) {
+                                                    GlassActionButton(
+                                                        text = tr("打钩对货", "Open checklist", "Buka senarai"),
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = fontScale,
+                                                        sheenStrength = dropletStrength,
+                                                        emphasized = true,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        onClick = { auditOpen = true }
+                                                    )
+                                                }
+                                                GlassActionButton(
+                                                    text = tr("导入表格", "Import file", "Import fail"),
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    emphasized = sheet == null,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    onClick = { auditPicker.launch(arrayOf("*/*")) }
+                                                )
+                                            }
+                                        }
+                                    }
                                     item(key = "daily_history") {
                                         val waiting = dailyRefresh.let { readQueue().size }
                                         GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
@@ -5693,6 +6683,20 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 else -> palette.text
                                                             }
                                                         )
+                                                        records.filter { it.type == "receive" }.forEach { r ->
+                                                            Text(
+                                                                text = "📦 来货 ${r.total.toInt()} 件 · ${r.by} ${r.time} · ${r.summary}",
+                                                                fontSize = (11 * fontScale).sp,
+                                                                color = palette.text
+                                                            )
+                                                        }
+                                                        records.firstOrNull { it.type == "audit" }?.let { audit ->
+                                                            Text(
+                                                                text = (if (audit.total > 0) "⚠ 对货 " else "✓ 对货 ") + "${audit.by} ${audit.time} · ${audit.summary}",
+                                                                fontSize = (11 * fontScale).sp,
+                                                                color = if (audit.total > 0) Color(0xFFEF4444) else palette.text
+                                                            )
+                                                        }
                                                         if (check != null) {
                                                             Text(check.summary, fontSize = (11 * fontScale).sp, color = palette.muted)
                                                         }
@@ -6782,6 +7786,234 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                             Toast.makeText(context, tr("盘点已完成", "Stock check done", "Semakan selesai"), Toast.LENGTH_SHORT).show()
                         },
                         onClose = { dailyCheckOpen = false }
+                    )
+                }
+
+                // 来货：拍照来源
+                if (showReceiveSource) {
+                    FrostedGlassModal(
+                        title = "拍出库单",
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = "拍照",
+                        onDismiss = { showReceiveSource = false },
+                        onConfirm = {
+                            showReceiveSource = false
+                            deliveryCamera.launch(receiptPhotoUri(context))
+                        },
+                        dismissText = "从相册选",
+                        onDismissAction = {
+                            showReceiveSource = false
+                            deliveryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        solid = true
+                    ) {
+                        Text("整张表格要拍进去，纸尽量放平", fontSize = (13 * fontScale).sp, color = palette.text)
+                    }
+                }
+
+                // 来货：确认
+                if (showReceiveDialog) {
+                    val done = receiveScanned.isNotBlank()
+                    FrostedGlassModal(
+                        title = if (done) "✓ 这张单入过了" else "确认来货",
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = if (done) "知道了" else if (isReceiving) "保存中…" else "加进库存",
+                        onDismiss = { if (!isReceiving) showReceiveDialog = false },
+                        onConfirm = onConfirm@{
+                            if (done) {
+                                showReceiveDialog = false
+                                return@onConfirm
+                            }
+                            if (isReceiving) return@onConfirm
+                            if (receiveDoc.isBlank()) {
+                                receiveError = "请填单号（右上角条码下面的 NO.）"
+                                return@onConfirm
+                            }
+                            val array = JSONArray()
+                            receiveLines.forEach { line ->
+                                val imeis = JSONArray()
+                                line.item.imeis.forEach { imeis.put(it) }
+                                array.put(
+                                    JSONObject().put("name", line.item.name).put("isAcc", !line.item.isPhone)
+                                        .put("model", line.model).put("color", line.color)
+                                        .put("qty", line.item.qty).put("imeis", imeis)
+                                )
+                            }
+                            val payload = JSONObject().put("action", "receive").put("storeId", currentStore.id)
+                                .put("docNo", receiveDoc.trim()).put("date", LocalDate.now().toString())
+                                .put("by", whoAmI()).put("remark", receiveRemark).put("items", array).toString()
+                            isReceiving = true
+                            receiveError = ""
+                            saveDelivery(effectiveSyncUrl(), payload) { ok, msg ->
+                                isReceiving = false
+                                if (ok) {
+                                    showReceiveDialog = false
+                                    Toast.makeText(context, "来货已记录，库存已加", Toast.LENGTH_LONG).show()
+                                    loadDailyLog()
+                                    pullFromSheetNow(showToast = false, forceBypassGrace = true)
+                                } else {
+                                    receiveError = msg
+                                }
+                            }
+                        },
+                        dismissText = if (done) null else "取消",
+                        onDismissAction = if (done) null else ({ if (!isReceiving) showReceiveDialog = false }),
+                        solid = true
+                    ) {
+                        Column(
+                            modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (done) {
+                                Text("$receiveDoc\n记录人：$receiveScanned\n库存不会再加。", fontSize = (14 * fontScale).sp, color = palette.text)
+                            } else {
+                                Text("单号", fontSize = (12 * fontScale).sp, color = palette.muted)
+                                LiquidInput(
+                                    value = receiveDoc,
+                                    onValueChange = { receiveDoc = it.trim().uppercase(Locale.ROOT) },
+                                    placeholder = "SGMY…",
+                                    palette = palette,
+                                    fontScale = fontScale
+                                )
+                                receiveWarnings.forEach {
+                                    Text("⚠ $it", fontSize = (12.5 * fontScale).sp, color = Color(0xFFF59E0B))
+                                }
+                                if (receiveRemark.isNotBlank()) {
+                                    Text("单上备注：$receiveRemark", fontSize = (12.5 * fontScale).sp, color = palette.text)
+                                }
+                                receiveLines.forEachIndexed { index, line ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(palette.muted.copy(alpha = 0.12f))
+                                            .padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = (if (line.item.isPhone) "📱 手机" else "🎁 配件 / 礼品") + "  × ${line.item.qty}",
+                                            fontSize = (12 * fontScale).sp,
+                                            color = palette.muted
+                                        )
+                                        Text(
+                                            text = if (line.model.isBlank()) line.item.name else "${line.model} ${line.color}",
+                                            fontSize = (16 * fontScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.text
+                                        )
+                                        if (line.model.isBlank()) {
+                                            Text("库存里认不到：只记录，不加库存", fontSize = (11.5 * fontScale).sp, color = Color(0xFFF59E0B))
+                                        }
+                                        line.item.imeis.forEach {
+                                            Text(it, fontSize = (12.5 * fontScale).sp, color = palette.muted)
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            GlassActionButton(
+                                                text = "选货品",
+                                                palette = palette,
+                                                glassOpacity = glassOpacity,
+                                                fontScale = fontScale,
+                                                sheenStrength = dropletStrength,
+                                                compact = true
+                                            ) {
+                                                receiveSearch = ""
+                                                receivePicking = index
+                                            }
+                                            if (line.model.isNotBlank()) {
+                                                GlassActionButton(
+                                                    text = "不加库存",
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    compact = true
+                                                ) { receiveLines[index] = line.copy(model = "", color = "") }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (receiveError.isNotBlank()) {
+                                    Text(receiveError, fontSize = (13 * fontScale).sp, color = Color(0xFFEF4444))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 来货：手动选货品
+                receiveLines.getOrNull(receivePicking)?.let { line ->
+                    FrostedGlassModal(
+                        title = "选货品",
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        confirmText = "取消",
+                        onDismiss = { receivePicking = -1 },
+                        onConfirm = { receivePicking = -1 },
+                        solid = true
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("单上：${line.item.name}", fontSize = (12 * fontScale).sp, color = palette.muted)
+                            LiquidInput(
+                                value = receiveSearch,
+                                onValueChange = { receiveSearch = it },
+                                placeholder = "搜索型号 / 颜色",
+                                palette = palette,
+                                fontScale = fontScale
+                            )
+                            val source = if (line.item.isPhone) phoneStocks.toList() else accessoryStocks.toList()
+                            LazyColumn(modifier = Modifier.heightIn(max = 340.dp)) {
+                                items(source.filter { "${it.model} ${it.color}".contains(receiveSearch, ignoreCase = true) }) { stock ->
+                                    Text(
+                                        text = "${stock.model} · ${stock.color}（现有 ${stock.stock}）",
+                                        fontSize = (13.5 * fontScale).sp,
+                                        color = palette.text,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                receiveLines[receivePicking] = line.copy(model = stock.model, color = stock.color)
+                                                prefs.edit().putString(
+                                                    aliasKey(line.item.name),
+                                                    "${if (line.item.isPhone) "P" else "A"}|${stock.model}|${stock.color}"
+                                                ).apply()
+                                                receivePicking = -1
+                                            }
+                                            .padding(vertical = 10.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 对货表
+                val openSheet = auditSheet
+                if (auditOpen && openSheet != null) {
+                    StockAuditScreen(
+                        palette = palette,
+                        glassOpacity = glassOpacity,
+                        fontScale = fontScale,
+                        dropletStrength = dropletStrength,
+                        sheet = openSheet,
+                        fileName = auditName,
+                        ticked = auditTicked,
+                        counts = auditCounts,
+                        extra = auditExtra,
+                        message = auditMessage,
+                        onToggleItem = { toggleAuditItem(it) },
+                        onToggleSerial = { item, serial -> toggleAuditSerial(item, serial) },
+                        onSetCount = { item, n -> auditCounts[item.row] = n; saveAudit() },
+                        onRemoveExtra = { auditExtra.remove(it); saveAudit() },
+                        onScan = { scanAudit() },
+                        onSend = { sendAudit() },
+                        onClose = { auditOpen = false }
                     )
                 }
 
