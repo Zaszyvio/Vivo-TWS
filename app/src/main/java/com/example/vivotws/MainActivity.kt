@@ -83,9 +83,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -93,6 +91,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -116,6 +116,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -124,6 +128,9 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -174,8 +181,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 59
-private const val LOCAL_VERSION_NAME = "v2.1.1"
+private const val LOCAL_VERSION_CODE = 60
+private const val LOCAL_VERSION_NAME = "v2.1.2"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -239,6 +246,11 @@ private val CREDIT_CARD_PROMOS = listOf(
 )
 
 private const val HISTORICAL_CHANGELOG = """
+- v2.1.2:
+  - iOS 风格磨砂液态玻璃：模糊照片、折射、高光、流光
+  - 去掉文字阴影；照片不再压暗；按照片明暗自动用深字或白字
+  - 日历班次标签改为透明玻璃
+
 - v2.1.1:
   - 背景照片上的玻璃改回透明，去掉黑框；文字加阴影，任何背景都看得清
 
@@ -877,6 +889,106 @@ private fun importCustomBackgroundToAppStorage(context: Context, sourceUri: Uri)
     } catch (_: Exception) {
         null
    }
+}
+
+/** 把背景照片缩小后做模糊，玻璃卡片里画它，就是 iOS 那种磨砂效果（所有安卓版本都能用） */
+private fun makeFrostBitmap(src: Bitmap): Bitmap {
+    val w = 90
+    val h = (src.height * (w.toFloat() / src.width)).roundToInt().coerceAtLeast(1)
+    val small = Bitmap.createScaledBitmap(src, w, h, true)
+    var pixels = IntArray(w * h)
+    small.getPixels(pixels, 0, w, 0, 0, w, h)
+    val radius = 3
+    repeat(3) {
+        for (horizontal in listOf(true, false)) {
+            val out = IntArray(w * h)
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    var r = 0
+                    var g = 0
+                    var b = 0
+                    for (d in -radius..radius) {
+                        val sx = if (horizontal) (x + d).coerceIn(0, w - 1) else x
+                        val sy = if (horizontal) y else (y + d).coerceIn(0, h - 1)
+                        val c = pixels[sy * w + sx]
+                        r += (c shr 16) and 0xFF
+                        g += (c shr 8) and 0xFF
+                        b += c and 0xFF
+                    }
+                    val n = radius * 2 + 1
+                    out[y * w + x] = (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+                }
+            }
+            pixels = out
+        }
+    }
+    val blurred = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+    return Bitmap.createScaledBitmap(blurred, w * 4, h * 4, true)
+}
+
+/** 照片平均亮度 0..1：亮照片用深字，暗照片用白字 */
+private fun photoLuminance(src: Bitmap): Float {
+    var sum = 0f
+    val steps = 24
+    for (ix in 0 until steps) {
+        for (iy in 0 until steps) {
+            val c = src.getPixel(
+                (src.width * (ix + 0.5f) / steps).toInt().coerceIn(0, src.width - 1),
+                (src.height * (iy + 0.5f) / steps).toInt().coerceIn(0, src.height - 1)
+            )
+            sum += (0.299f * ((c shr 16) and 0xFF) + 0.587f * ((c shr 8) and 0xFF) + 0.114f * (c and 0xFF)) / 255f
+        }
+    }
+    return sum / (steps * steps)
+}
+
+/** 背景照片在屏幕上的实际位置，玻璃要对齐它 */
+private data class FrostInfo(
+    val blurred: ImageBitmap,
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float
+)
+
+private val LocalFrost = compositionLocalOf<FrostInfo?> { null }
+
+/** 磨砂 + 边缘放大折射 + 流动反光。要放在 clip 之后 */
+private fun Modifier.liquidFrost(): Modifier = composed {
+    val frost = LocalFrost.current ?: return@composed this
+    var position by remember { mutableStateOf(Offset.Zero) }
+    val transition = rememberInfiniteTransition(label = "sheen")
+    val sweep = transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 3f,
+        animationSpec = infiniteRepeatable(tween(6500, easing = LinearEasing), RepeatMode.Restart),
+        label = "sheenSweep"
+    )
+    val vivid = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.6f) }) }
+    this
+        .onGloballyPositioned { position = it.positionInRoot() }
+        .drawBehind {
+            val lens = 1.08f
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            drawImage(
+                image = frost.blurred,
+                dstOffset = IntOffset(
+                    (cx + (frost.left - position.x - cx) * lens).roundToInt(),
+                    (cy + (frost.top - position.y - cy) * lens).roundToInt()
+                ),
+                dstSize = IntSize((frost.width * lens).roundToInt(), (frost.height * lens).roundToInt()),
+                colorFilter = vivid
+            )
+            val x = size.width * sweep.value
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.16f), Color.Transparent),
+                    start = Offset(x, 0f),
+                    end = Offset(x + size.width * 0.45f, size.width * 0.20f)
+                )
+            )
+        }
 }
 
 private fun loadCustomBackgroundBitmap(path: String?): Bitmap? {
@@ -2323,18 +2435,22 @@ private fun CleanGlassSurface(
 
     // 液态玻璃：上亮下透的玻璃面 + 左上高光、右下彩色折射边
     val sheen = Brush.verticalGradient(
-        0.00f to Color.White.copy(alpha = if (palette.onPhoto) 0.14f else if (palette.isDark) 0.13f else 0.45f),
+        0.00f to Color.White.copy(alpha = if (palette.onPhoto) 0.22f else if (palette.isDark) 0.13f else 0.45f),
         0.38f to Color.White.copy(alpha = if (palette.isDark) 0.025f else 0.08f),
         1.00f to Color.White.copy(alpha = if (palette.isDark) 0.055f else 0.18f)
     )
     val rim = Brush.linearGradient(
-        0.00f to Color.White.copy(alpha = if (palette.isDark) (borderAlpha * 4f).coerceAtMost(0.60f) else 0.95f),
-        0.45f to borderColor,
-        1.00f to palette.accent.copy(alpha = (borderAlpha * 3f).coerceAtMost(0.50f))
+        0.00f to Color.White.copy(alpha = if (palette.isDark && !palette.onPhoto) (borderAlpha * 4f).coerceAtMost(0.60f) else 0.95f),
+        0.45f to if (palette.onPhoto) Color.White.copy(alpha = 0.25f) else borderColor,
+        1.00f to if (palette.onPhoto) Color.White.copy(alpha = 0.80f) else palette.accent.copy(alpha = (borderAlpha * 3f).coerceAtMost(0.50f))
     )
 
     val cardFill = if (palette.onPhoto) {
-        Color(0xFF101522).copy(alpha = (0.20f - transparency * 0.12f).coerceIn(0.10f, 0.20f))
+        if (palette.isDark) {
+            Color(0xFF0B0F1A).copy(alpha = (0.46f - transparency * 0.22f).coerceIn(0.30f, 0.48f))
+        } else {
+            Color.White.copy(alpha = (0.52f - transparency * 0.24f).coerceIn(0.34f, 0.54f))
+        }
     } else {
         baseFillColor
    }
@@ -2342,9 +2458,11 @@ private fun CleanGlassSurface(
     Box(
         modifier = modifier
             .clip(shape)
+            .then(if (palette.onPhoto) Modifier.liquidFrost() else Modifier)
             .background(cardFill)
             .background(sheen)
-            .border(1.dp, rim, shape)
+            .then(if (palette.onPhoto) Modifier.border(3.dp, Color.White.copy(alpha = 0.16f), shape) else Modifier)
+            .border(1.2.dp, rim, shape)
             .padding(contentPaddingDp.dp)
     ) {
         content()
@@ -2485,7 +2603,7 @@ private fun SlidingDropletSelectorRow(
     )
 
     val trackBg = if (palette.onPhoto) {
-        Color.White.copy(alpha = 0.10f)
+        Color.White.copy(alpha = if (palette.isDark) 0.10f else 0.28f)
     } else if (palette.isDark) {
         Color.White.copy(alpha = (0.12f - glassOpacity * 0.06f).coerceIn(0.05f, 0.16f))
     } else {
@@ -2736,7 +2854,7 @@ private fun GlassDropletBottomBar(
 
     // ---------- 外层玻璃条 ----------
     val barTint = if (palette.onPhoto) {
-        Color(0xFF101522).copy(alpha = 0.18f)
+        if (isDark) Color(0xFF0B0F1A).copy(alpha = 0.40f) else white.copy(alpha = 0.40f)
     } else if (isDark) {
         Color(0xFF0B0B10).copy(alpha = (0.34f - clarity * 0.22f).coerceIn(0.10f, 0.38f))
     } else {
@@ -2795,6 +2913,7 @@ private fun GlassDropletBottomBar(
                     spotColor = shadowColor
                 )
                 .clip(barShape)
+                .then(if (palette.onPhoto) Modifier.liquidFrost() else Modifier)
                 .background(barTint)
                 .background(barSheen)
                 .border(1.dp, barRim, barShape)
@@ -3054,6 +3173,7 @@ private fun GearButton(palette: LiquidPalette, active: Boolean, tint: Color, onC
             .size(42.dp)
             .then(if (active) Modifier.liquidGlow(palette.accent, 21) else Modifier)
             .clip(RoundedCornerShape(percent = 50))
+            .then(if (palette.onPhoto) Modifier.liquidFrost() else Modifier)
             .background(Color.White.copy(alpha = if (palette.isDark) 0.12f else 0.55f))
             .border(1.dp, Color.White.copy(alpha = if (palette.isDark) 0.35f else 0.90f), RoundedCornerShape(percent = 50))
             .tapPressFeedback(onClick = onClick),
@@ -3141,7 +3261,7 @@ private fun GlassActionButton(
     onClick: () -> Unit
 ) {
     val bgColor = if (palette.onPhoto) {
-        if (emphasized) palette.accent.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.12f)
+        if (emphasized) palette.accent.copy(alpha = if (palette.isDark) 0.38f else 0.22f) else Color.White.copy(alpha = if (palette.isDark) 0.12f else 0.36f)
     } else if (emphasized) {
         if (palette.isDark) Color.White.copy(alpha = 0.18f) else palette.accent.copy(alpha = 0.16f)
     } else if (palette.isDark) {
@@ -3150,7 +3270,9 @@ private fun GlassActionButton(
         Color.White.copy(alpha = (0.58f - glassOpacity * 0.22f).coerceIn(0.28f, 0.66f))
    }
 
-    val borderColor = if (emphasized) {
+    val borderColor = if (palette.onPhoto) {
+        Color.White.copy(alpha = if (emphasized) 0.95f else 0.65f)
+    } else if (emphasized) {
         if (palette.isDark) Color.White.copy(alpha = 0.52f) else palette.accent.copy(alpha = 0.52f)
     } else if (palette.isDark) {
         Color.White.copy(alpha = (0.12f * sheenStrength.coerceIn(0.4f, 1.3f)).coerceAtMost(0.25f))
@@ -3201,8 +3323,8 @@ private fun LiquidInput(
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = palette.text,
             unfocusedTextColor = palette.text,
-            focusedContainerColor = if (palette.onPhoto) Color.White.copy(alpha = 0.16f) else palette.inputBg.copy(alpha = 0.75f),
-            unfocusedContainerColor = if (palette.onPhoto) Color.White.copy(alpha = 0.10f) else palette.inputBg.copy(alpha = 0.55f),
+            focusedContainerColor = if (palette.onPhoto) Color.White.copy(alpha = if (palette.isDark) 0.16f else 0.55f) else palette.inputBg.copy(alpha = 0.75f),
+            unfocusedContainerColor = if (palette.onPhoto) Color.White.copy(alpha = if (palette.isDark) 0.10f else 0.40f) else palette.inputBg.copy(alpha = 0.55f),
             focusedBorderColor = palette.accent,
             unfocusedBorderColor = if (palette.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f),
             cursorColor = palette.accent
@@ -4369,17 +4491,23 @@ fun VivoLiquidGlassApp() {
 
     var customBgPath by remember { mutableStateOf(prefs.getString("custom_bg_path", "") ?: "") }
     val customBgBitmap = remember(customBgPath) { loadCustomBackgroundBitmap(customBgPath) }
-    // 有背景照片时固定用深色玻璃 + 亮字，照片再亮也看得清
-    val palette = if (customBgBitmap != null) {
-        getLiquidPalette(true).copy(
-            muted = Color(0xFFE5E7EB),
-            accent = Color(0xFF7CC0FF),
-            inputBg = Color(0xFF05070C),
+    // 有背景照片时按照片亮度决定：亮照片 = 白色磨砂玻璃 + 深色字；暗照片 = 深色玻璃 + 白字
+    val lightPhoto = remember(customBgBitmap) { customBgBitmap != null && photoLuminance(customBgBitmap) > 0.45f }
+    val frostImage = remember(customBgBitmap) { customBgBitmap?.let { makeFrostBitmap(it).asImageBitmap() } }
+    val palette = when {
+        customBgBitmap == null -> getLiquidPalette(isDark)
+        lightPhoto -> getLiquidPalette(false).copy(
+            text = Color(0xFF0B1220),
+            muted = Color(0xFF1F2A3D),
+            accent = Color(0xFF004FB3),
             onPhoto = true
         )
-    } else {
-        getLiquidPalette(isDark)
-   }
+        else -> getLiquidPalette(true).copy(
+            muted = Color(0xFFE5E7EB),
+            accent = Color(0xFF7CC0FF),
+            onPhoto = true
+        )
+    }
     var bgScale by remember { mutableFloatStateOf(prefs.getFloat("bg_scale", 1.0f).coerceIn(0.5f, 2.2f)) }
     var bgOffsetX by remember { mutableFloatStateOf(prefs.getFloat("bg_offset_x", 0f).coerceIn(-1f, 1f)) }
     var bgOffsetY by remember { mutableFloatStateOf(prefs.getFloat("bg_offset_y", 0f).coerceIn(-1f, 1f)) }
@@ -5597,8 +5725,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
         Toast.makeText(context, rosterHint, Toast.LENGTH_SHORT).show()
    }
 
-    val colorScheme = remember(isDark, palette) {
-        if (isDark) {
+    val colorScheme = remember(palette) {
+        if (palette.isDark) {
             darkColorScheme(
                 primary = palette.accent,
                 background = palette.pageBg,
@@ -5680,18 +5808,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
         else -> "${currentStore.displayName} · ${ui.tabSettings}"
    }
 
-    val baseType = Typography()
-    val appType = if (hasCustomBg) {
-        baseType.copy(
-            bodyLarge = baseType.bodyLarge.copy(
-                shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 1.5f), blurRadius = 7f)
-            )
-        )
-    } else {
-        baseType
-    }
-
-    MaterialTheme(colorScheme = colorScheme, typography = appType) {
+    MaterialTheme(colorScheme = colorScheme) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = if (hasCustomBg) Color.Transparent else palette.pageBg
@@ -5703,6 +5820,23 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
             ) {
                 val screenWPx = with(LocalDensity.current) { maxWidth.toPx() }
                 val screenHPx = with(LocalDensity.current) { maxHeight.toPx() }
+
+                val frostInfo = if (customBgBitmap != null && frostImage != null) {
+                    val fitX = screenWPx / customBgBitmap.width
+                    val fitY = screenHPx / customBgBitmap.height
+                    val base = if (bgFitFull) minOf(fitX, fitY) else maxOf(fitX, fitY)
+                    val w = customBgBitmap.width * base * bgScale
+                    val h = customBgBitmap.height * base * bgScale
+                    FrostInfo(
+                        blurred = frostImage,
+                        left = (screenWPx - w) / 2f + bgOffsetX * (screenWPx * 0.45f),
+                        top = (screenHPx - h) / 2f + bgOffsetY * (screenHPx * 0.45f),
+                        width = w,
+                        height = h
+                    )
+                } else {
+                    null
+                }
 
                 if (customBgBitmap != null) {
                     Box(
@@ -5726,10 +5860,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = bgDimAlpha.coerceIn(0.30f, 0.85f)))
+                            .background(Color.Black.copy(alpha = if (lightPhoto) 0f else bgDimAlpha.coerceIn(0f, 0.85f)))
                     )
                }
 
+                CompositionLocalProvider(LocalFrost provides frostInfo) {
                 if (customBgBitmap == null) {
                     LiquidAuroraBackground(isDark = palette.isDark, modifier = Modifier.fillMaxSize())
                }
@@ -5854,8 +5989,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                         val code = shifts["${activeStaff}_$date"] ?: ""
                                                                         val isPicked = date == selectedDate
                                                                         val (softBg, softFg, badgeText) = shiftBadgeStyle(code)
-                                                                val badgeBg = if (palette.onPhoto && code.isNotEmpty()) softFg else softBg
-                                                                val badgeFg = if (palette.onPhoto) Color(0xFF07111F) else softFg
+                                                                val badgeBg = if (palette.onPhoto && code.isNotEmpty()) softFg.copy(alpha = 0.34f) else softBg
+                                                                val badgeFg = when {
+                                                                    !palette.onPhoto -> softFg
+                                                                    palette.isDark -> Color.White
+                                                                    else -> lerp(softFg, Color.Black, 0.65f)
+                                                                }
+                                                                val badgeEdge = if (palette.onPhoto) softFg else Color.Transparent
                                                                         Box(
                                                                             modifier = Modifier
                                                                                 .weight(1f)
@@ -5863,11 +6003,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                                 .clip(RoundedCornerShape(11.dp))
                                                                                 .background(
                                                                                     if (isPicked) palette.accent.copy(alpha = 0.28f)
-                                                                                    else Color.White.copy(alpha = if (palette.isDark) 0.08f else 0.45f)
+                                                                                    else Color.White.copy(alpha = if (palette.onPhoto) 0.22f else if (palette.isDark) 0.08f else 0.45f)
                                                                                 )
                                                                                 .border(
                                                                                     0.75.dp,
-                                                                                    if (isPicked) palette.accent else Color.White.copy(alpha = 0.14f),
+                                                                                    if (isPicked) palette.accent else Color.White.copy(alpha = if (palette.onPhoto) 0.60f else 0.14f),
                                                                                     RoundedCornerShape(11.dp)
                                                                                 )
                                                                                 .tapPressFeedback { selectedDate = date },
@@ -5885,11 +6025,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                                         modifier = Modifier
                                                                                             .clip(RoundedCornerShape(5.dp))
                                                                                             .background(badgeBg)
+                                                                                            .border(0.8.dp, badgeEdge, RoundedCornerShape(5.dp))
                                                                                             .padding(horizontal = 4.dp, vertical = 1.dp)
                                                                                     ) {
                                                                                         Text(
                                                                                             text = badgeText,
-                                                                                            style = LocalTextStyle.current.copy(shadow = null),
                                                                                             color = badgeFg,
                                                                                             fontSize = (8.5 * fontScale).sp,
                                                                                             fontWeight = FontWeight.Bold,
@@ -6561,6 +6701,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                        }
                                     } else {
                                         item(key = "acc_toolbar") {
+                                            CleanGlassSurface(palette, glassOpacity, dropletStrength, 22, 8) {
                                             Row(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
@@ -6585,6 +6726,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     ) { showAccAddDialog = true }
                                                }
                                            }
+                                            }
                                        }
 
                                         items(filteredAccessories, key = { it.id }) { item ->
@@ -6702,7 +6844,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                    }
                                 } else if (targetTab == 3) {
                                     item(key = "daily_header") {
-                                        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                                        GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 Text(
                                                     text = "$todayStr  ${WEEK_SHORT_NAMES[LocalDate.now().dayOfWeek.value - 1]}",
@@ -6893,7 +7035,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         var label = tr("欠货和记录", "Owed & history", "Hutang & rekod")
                                         if (owedCount > 0) label += " · " + tr("欠 $owedCount", "owed $owedCount", "hutang $owedCount")
                                         if (waiting > 0) label += " · " + tr("待上传 $waiting", "pending $waiting", "menunggu $waiting")
-                                        GlassActionButton(
+                                        CleanGlassSurface(palette, glassOpacity, dropletStrength, 24, 6) {
+                                            GlassActionButton(
                                             text = label + if (showRecords) "  ▲" else "  ▼",
                                             palette = palette,
                                             glassOpacity = glassOpacity,
@@ -6901,6 +7044,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             sheenStrength = dropletStrength,
                                             modifier = Modifier.fillMaxWidth()
                                         ) { showRecords = !showRecords }
+                                        }
                                    }
                                     if (showRecords) {
                                         item(key = "daily_owed") {
@@ -7518,22 +7662,24 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                        }
                    }
 
-                    val fadeColor = if (hasCustomBg) Color.Black else palette.pageBg
+                    val fadeColor = if (hasCustomBg) Color.Transparent else palette.pageBg
                     val topFadeBrush = Brush.verticalGradient(
                         0.00f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.10f).coerceIn(0.34f, 0.55f) else 0.82f),
                         0.45f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.16f).coerceIn(0.24f, 0.50f) else 0.46f),
                         0.78f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha * 0.30f).coerceIn(0.05f, 0.16f) else 0.10f),
                         1.00f to Color.Transparent
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(122.dp)
-                            .align(Alignment.TopCenter)
-                            .graphicsLayer { alpha = 0.96f }
-                            .blur(radius = 18.dp)
-                            .background(topFadeBrush)
-                    )
+                    if (!hasCustomBg) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(122.dp)
+                                .align(Alignment.TopCenter)
+                                .graphicsLayer { alpha = 0.96f }
+                                .blur(radius = 18.dp)
+                                .background(topFadeBrush)
+                        )
+                    }
 
                     Row(
                         modifier = Modifier
@@ -7547,17 +7693,29 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         Column(
                             modifier = Modifier
                                 .weight(1f)
+                                .then(
+                                    if (hasCustomBg) {
+                                        Modifier
+                                            .clip(RoundedCornerShape(22.dp))
+                                            .liquidFrost()
+                                            .background(if (palette.isDark) Color.Black.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.42f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.70f), RoundedCornerShape(22.dp))
+                                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                                 .tapPressFeedback(enabled = !isStaffSpaceLocked) { handleTopRightSecretTap() }
                         ) {
                             Text(
                                 text = headerTitle,
                                 style = readableTextStyle(
                                     baseSizeSp = 18.5f * fontScale,
-                                    color = if (hasCustomBg) Color.White else palette.text,
+                                    color = palette.text,
                                     fontWeight = FontWeight.Bold,
-                                    hasCustomBg = hasCustomBg,
+                                    hasCustomBg = false,
                                     dimAlpha = bgDimAlpha,
-                                    isDark = isDark
+                                    isDark = palette.isDark
                                 ),
                                 maxLines = 1,
                                 softWrap = false,
@@ -7574,9 +7732,9 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     baseSizeSp = 11f * fontScale,
                                     color = palette.accent,
                                     fontWeight = FontWeight.Medium,
-                                    hasCustomBg = hasCustomBg,
+                                    hasCustomBg = false,
                                     dimAlpha = bgDimAlpha,
-                                    isDark = isDark
+                                    isDark = palette.isDark
                                 ),
                                 maxLines = 1,
                                 softWrap = false,
@@ -7587,12 +7745,14 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         GearButton(
                             palette = palette,
                             active = currentTab == 2,
-                            tint = if (hasCustomBg) Color.White else palette.text
+                            tint = palette.text
                         ) {
                             currentTab = if (currentTab == 2) lastMainTab else 2
                        }
                    }
                }
+
+                }
 
                 // 新增配件弹窗
                 if (showAccAddDialog && isManager) {
