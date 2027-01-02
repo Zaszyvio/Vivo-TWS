@@ -34,7 +34,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -165,8 +172,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 55
-private const val LOCAL_VERSION_NAME = "v1.21.0"
+private const val LOCAL_VERSION_CODE = 57
+private const val LOCAL_VERSION_NAME = "v2.0.0"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -230,6 +237,15 @@ private val CREDIT_CARD_PROMOS = listOf(
 )
 
 private const val HISTORICAL_CHANGELOG = """
+- v2.0.0:
+  - 液态玻璃界面：流动背景、玻璃高光、按钮呼吸光晕
+  - 设置改到右上角齿轮，底部只剩排班 / 库存 / 每日
+  - 拍销售单、拍出库单并排放在库存页；New Model、本周总览、欠货记录默认收起
+  - 手机库存改成简洁行；开关店现金左右并排；去掉界面 emoji
+
+- v1.22.0:
+  - 新增欠货清单：按出库单备注自动记录，货到自动扣掉
+
 - v1.21.0:
   - 新增来货拍单：拍出库单自动分手机和配件、核对 IMEI、加库存
   - 排班页收起不常用按钮
@@ -2295,11 +2311,24 @@ private fun CleanGlassSurface(
         Color(0xFF0F172A).copy(alpha = borderAlpha)
     }
 
+    // 液态玻璃：上亮下透的玻璃面 + 左上高光、右下彩色折射边
+    val sheen = Brush.verticalGradient(
+        0.00f to Color.White.copy(alpha = if (palette.isDark) 0.13f else 0.45f),
+        0.38f to Color.White.copy(alpha = if (palette.isDark) 0.025f else 0.08f),
+        1.00f to Color.White.copy(alpha = if (palette.isDark) 0.055f else 0.18f)
+    )
+    val rim = Brush.linearGradient(
+        0.00f to Color.White.copy(alpha = if (palette.isDark) (borderAlpha * 4f).coerceAtMost(0.60f) else 0.95f),
+        0.45f to borderColor,
+        1.00f to palette.accent.copy(alpha = (borderAlpha * 3f).coerceAtMost(0.50f))
+    )
+
     Box(
         modifier = modifier
             .clip(shape)
             .background(baseFillColor)
-            .border(0.75.dp, borderColor, shape)
+            .background(sheen)
+            .border(1.dp, rim, shape)
             .padding(contentPaddingDp.dp)
     ) {
         content()
@@ -2931,6 +2960,106 @@ private fun GlassDropletBottomBar(
     }
 }
 
+/** 呼吸光晕：只画在按钮外圈，不盖住字 */
+private fun Modifier.liquidGlow(color: Color, cornerDp: Int): Modifier = composed {
+    val transition = rememberInfiniteTransition(label = "glow")
+    val pulse = transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "glowPulse"
+    )
+    drawBehind {
+        val step = 1.6.dp.toPx()
+        for (i in 0 until 5) {
+            val grow = step * (i + 0.5f)
+            val radius = cornerDp.dp.toPx() + grow
+            drawRoundRect(
+                color = color.copy(alpha = 0.26f * (1f - i / 5f) * pulse.value),
+                topLeft = Offset(-grow, -grow),
+                size = Size(size.width + grow * 2f, size.height + grow * 2f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = step)
+            )
+        }
+    }
+}
+
+/** 背景里慢慢流动的彩色光团，玻璃卡片透出它的颜色 */
+@Composable
+private fun LiquidAuroraBackground(isDark: Boolean, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "aurora")
+    val phase = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(26000, easing = LinearEasing), RepeatMode.Restart),
+        label = "auroraPhase"
+    )
+    val strength = if (isDark) 0.34f else 0.26f
+    ComposeCanvas(modifier = modifier) {
+        val t = phase.value
+        fun blob(color: Color, cx: Float, cy: Float, offset: Float, turns: Int, radius: Float) {
+            val center = Offset(
+                size.width * (cx + 0.22f * kotlin.math.sin(t * turns + offset)),
+                size.height * (cy + 0.12f * kotlin.math.cos(t + offset))
+            )
+            val r = size.width * radius
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(color.copy(alpha = strength), Color.Transparent),
+                    center = center,
+                    radius = r
+                ),
+                radius = r,
+                center = center
+            )
+        }
+        blob(Color(0xFF3B82F6), 0.15f, 0.14f, 0f, 1, 0.85f)
+        blob(Color(0xFF8B5CF6), 0.88f, 0.34f, 2.1f, 2, 0.75f)
+        blob(Color(0xFF06B6D4), 0.20f, 0.70f, 4.0f, 1, 0.70f)
+        blob(Color(0xFFEC4899), 0.82f, 0.90f, 1.2f, 2, 0.80f)
+    }
+}
+
+/** 右上角的齿轮（自己画，不用 emoji） */
+@Composable
+private fun GearButton(palette: LiquidPalette, active: Boolean, tint: Color, onClick: () -> Unit) {
+    val turn by animateFloatAsState(
+        targetValue = if (active) 90f else 0f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 260f),
+        label = "gearTurn"
+    )
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .then(if (active) Modifier.liquidGlow(palette.accent, 21) else Modifier)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(Color.White.copy(alpha = if (palette.isDark) 0.12f else 0.55f))
+            .border(1.dp, Color.White.copy(alpha = if (palette.isDark) 0.35f else 0.90f), RoundedCornerShape(percent = 50))
+            .tapPressFeedback(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        ComposeCanvas(modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = turn }) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val unit = size.width / 22f
+            val color = if (active) palette.accent else tint
+            for (i in 0 until 8) {
+                val angle = i * (Math.PI / 4.0)
+                val dx = kotlin.math.cos(angle).toFloat()
+                val dy = kotlin.math.sin(angle).toFloat()
+                drawLine(
+                    color = color,
+                    start = Offset(c.x + dx * 7f * unit, c.y + dy * 7f * unit),
+                    end = Offset(c.x + dx * 10f * unit, c.y + dy * 10f * unit),
+                    strokeWidth = 3.2f * unit,
+                    cap = StrokeCap.Round
+                )
+            }
+            drawCircle(color, radius = 5.6f * unit, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.6f * unit))
+        }
+    }
+}
+
 @Composable
 private fun GlassCard(
     palette: LiquidPalette,
@@ -2945,7 +3074,7 @@ private fun GlassCard(
         edgeHighlight = sheenStrength,
         cornerRadiusDp = 22,
         contentPaddingDp = 14,
-        modifier = modifier,
+        modifier = modifier.animateContentSize(),
         content = content
     )
 }
@@ -3012,9 +3141,10 @@ private fun GlassActionButton(
     Box(
         modifier = modifier
             .height(if (compact) 34.dp else 40.dp)
-            .clip(RoundedCornerShape(if (compact) 12.dp else 14.dp))
+            .then(if (emphasized && !compact) Modifier.liquidGlow(palette.accent, 20) else Modifier)
+            .clip(RoundedCornerShape(percent = 50))
             .background(bgColor)
-            .border(0.75.dp, borderColor, RoundedCornerShape(if (compact) 12.dp else 14.dp))
+            .border(0.75.dp, borderColor, RoundedCornerShape(percent = 50))
             .tapPressFeedback(onClick = onClick)
             .padding(horizontal = if (compact) 8.dp else 12.dp),
         contentAlignment = Alignment.Center
@@ -4119,7 +4249,7 @@ private fun StockAuditScreen(
                                 item.serials.forEach { serial ->
                                     val on = ticked.containsKey(serial.row)
                                     Text(
-                                        text = (if (on) "☑  " else "☐  ") + serial.code,
+                                        text = (if (on) "✓  " else "○  ") + serial.code,
                                         fontSize = (14 * fontScale).sp,
                                         color = if (on) okColor else palette.text,
                                         modifier = Modifier
@@ -4275,6 +4405,10 @@ fun VivoLiquidGlassApp() {
     var showDeleteAccountConfirm by remember { mutableStateOf(false) }
 
     var currentTab by remember { mutableIntStateOf(0) }
+    var lastMainTab by remember { mutableIntStateOf(0) }
+    var showRosterMore by remember { mutableStateOf(false) }
+    var showAddPhone by remember { mutableStateOf(false) }
+    var showRecords by remember { mutableStateOf(false) }
     var stockPageMode by remember { mutableStateOf(StockPageMode.PHONES) }
     var showReleaseNotes by remember { mutableStateOf(false) }
     var showAdjustDialog by remember { mutableStateOf(false) }
@@ -5550,6 +5684,10 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     )
                 }
 
+                if (customBgBitmap == null) {
+                    LiquidAuroraBackground(isDark = palette.isDark, modifier = Modifier.fillMaxSize())
+                }
+
                 Box(modifier = Modifier.fillMaxSize()) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         Spacer(modifier = Modifier.statusBarsPadding().height(68.dp))
@@ -5915,79 +6053,94 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                 }
                                             }
 
-                                            weekSummaries.forEach { day ->
-                                                AppleBlurOverlayRow(palette = palette, glassOpacity = glassOpacity) {
-                                                    Column(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                                    ) {
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            Text(
-                                                                text = "${day.shortDay} (${day.shortDate})",
-                                                                color = palette.accent,
-                                                                fontSize = (12.5 * fontScale).sp,
-                                                                fontWeight = FontWeight.Bold
-                                                            )
-                                                            if (isManager) {
-                                                                GlassActionButton(
-                                                                    text = ui.modifyScheduleBtn,
-                                                                    palette = palette,
-                                                                    glassOpacity = glassOpacity,
-                                                                    fontScale = fontScale,
-                                                                    sheenStrength = dropletStrength,
-                                                                    compact = true
+                                            GlassActionButton(
+                                                text = trLang(lang, "本周总览 · 本月统计", "Week overview · Month stats", "Minggu · Bulan") + if (showRosterMore) "  ▲" else "  ▼",
+                                                palette = palette,
+                                                glassOpacity = glassOpacity,
+                                                fontScale = fontScale,
+                                                sheenStrength = dropletStrength,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) { showRosterMore = !showRosterMore }
+
+                                            AnimatedVisibility(visible = showRosterMore) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                    weekSummaries.forEach { day ->
+                                                        AppleBlurOverlayRow(palette = palette, glassOpacity = glassOpacity) {
+                                                            Column(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                            ) {
+                                                                Row(
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                                    verticalAlignment = Alignment.CenterVertically
                                                                 ) {
-                                                                    editingSummary = day
+                                                                    Text(
+                                                                        text = "${day.shortDay} (${day.shortDate})",
+                                                                        color = palette.accent,
+                                                                        fontSize = (12.5 * fontScale).sp,
+                                                                        fontWeight = FontWeight.Bold
+                                                                    )
+                                                                    if (isManager) {
+                                                                        GlassActionButton(
+                                                                            text = ui.modifyScheduleBtn,
+                                                                            palette = palette,
+                                                                            glassOpacity = glassOpacity,
+                                                                            fontScale = fontScale,
+                                                                            sheenStrength = dropletStrength,
+                                                                            compact = true
+                                                                        ) {
+                                                                            editingSummary = day
+                                                                        }
+                                                                    }
                                                                 }
+                                                                Text(
+                                                                    text = "${ui.fullDayLabel}: ${if (day.fullDay.isEmpty()) "-" else day.fullDay.joinToString(", ")} | ${ui.morningLabel}: ${if (day.morning.isEmpty()) "-" else day.morning.joinToString(", ")} | ${ui.nightLabel}: ${if (day.night.isEmpty()) "-" else day.night.joinToString(", ")}",
+                                                                    color = palette.text,
+                                                                    fontSize = (11.5 * fontScale).sp
+                                                                )
                                                             }
                                                         }
-                                                        Text(
-                                                            text = "${ui.fullDayLabel}: ${if (day.fullDay.isEmpty()) "-" else day.fullDay.joinToString(", ")} | ${ui.morningLabel}: ${if (day.morning.isEmpty()) "-" else day.morning.joinToString(", ")} | ${ui.nightLabel}: ${if (day.night.isEmpty()) "-" else day.night.joinToString(", ")}",
-                                                            color = palette.text,
-                                                            fontSize = (11.5 * fontScale).sp
-                                                        )
                                                     }
                                                 }
                                             }
                                         }
                                     }
 
-                                    item(key = "roster_month_stats") {
-                                        GlassCard(palette, glassOpacity, dropletStrength) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Text(
-                                                    text = String.format(ui.monthStatsTitle, currentMonth.toString()),
-                                                    fontSize = (15 * fontScale).sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = palette.text
-                                                )
-                                                for (row in 0..1) {
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                                        for (col in 0..1) {
-                                                            val (name, workDays, offDays) = monthlyStats[row * 2 + col]
-                                                            Column(
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .clip(RoundedCornerShape(14.dp))
-                                                                    .background(Color.White.copy(alpha = if (palette.isDark) 0.06f else 0.35f))
-                                                                    .padding(10.dp),
-                                                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                                                            ) {
-                                                                Text(
-                                                                    text = name,
-                                                                    fontSize = (13.5 * fontScale).sp,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    color = palette.text
-                                                                )
-                                                                Text(
-                                                                    text = String.format(ui.monthWorkOffFmt, workDays, offDays),
-                                                                    fontSize = (12 * fontScale).sp,
-                                                                    color = palette.muted
-                                                                )
+                                    if (showRosterMore) {
+                                        item(key = "roster_month_stats") {
+                                            GlassCard(palette, glassOpacity, dropletStrength) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text(
+                                                        text = String.format(ui.monthStatsTitle, currentMonth.toString()),
+                                                        fontSize = (15 * fontScale).sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = palette.text
+                                                    )
+                                                    for (row in 0..1) {
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                                            for (col in 0..1) {
+                                                                val (name, workDays, offDays) = monthlyStats[row * 2 + col]
+                                                                Column(
+                                                                    modifier = Modifier
+                                                                        .weight(1f)
+                                                                        .clip(RoundedCornerShape(14.dp))
+                                                                        .background(Color.White.copy(alpha = if (palette.isDark) 0.06f else 0.35f))
+                                                                        .padding(10.dp),
+                                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                                ) {
+                                                                    Text(
+                                                                        text = name,
+                                                                        fontSize = (13.5 * fontScale).sp,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = palette.text
+                                                                    )
+                                                                    Text(
+                                                                        text = String.format(ui.monthWorkOffFmt, workDays, offDays),
+                                                                        fontSize = (12 * fontScale).sp,
+                                                                        color = palette.muted
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -6014,22 +6167,37 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         }
                                     }
 
-                                    if (currentStore.id == "vivo_tws") {
-                                        item(key = "scan_receipt") {
-                                            GlassActionButton(
-                                                text = if (isScanning) "识别中..." else "📷 拍单扣库存",
-                                                palette = palette,
-                                                glassOpacity = glassOpacity,
-                                                fontScale = fontScale,
-                                                sheenStrength = dropletStrength,
-                                                emphasized = true,
-                                                modifier = Modifier.fillMaxWidth()
+                                    item(key = "scan_receipt") {
+                                        GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                                             ) {
-                                                if (!googleLoggedIn) {
-                                                    showLoginDialog = true
-                                                } else if (!isScanning) {
-                                                    showScanSource = true
+                                                if (currentStore.id == "vivo_tws") {
+                                                    GlassActionButton(
+                                                        text = if (isScanning) trLang(lang, "识别中…", "Reading…", "Membaca…") else trLang(lang, "拍销售单", "Scan sale", "Imbas jualan"),
+                                                        palette = palette,
+                                                        glassOpacity = glassOpacity,
+                                                        fontScale = fontScale,
+                                                        sheenStrength = dropletStrength,
+                                                        emphasized = true,
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        if (!googleLoggedIn) {
+                                                            showLoginDialog = true
+                                                        } else if (!isScanning) {
+                                                            showScanSource = true
+                                                        }
+                                                    }
                                                 }
+                                                GlassActionButton(
+                                                    text = if (isReading) trLang(lang, "识别中…", "Reading…", "Membaca…") else trLang(lang, "拍出库单", "Scan delivery", "Imbas nota"),
+                                                    palette = palette,
+                                                    glassOpacity = glassOpacity,
+                                                    fontScale = fontScale,
+                                                    sheenStrength = dropletStrength,
+                                                    modifier = Modifier.weight(1f)
+                                                ) { if (!isReading) showReceiveSource = true }
                                             }
                                         }
                                     }
@@ -6039,12 +6207,27 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             item(key = "phone_add_card") {
                                                 GlassCard(palette, glassOpacity, dropletStrength) {
                                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        Text(
-                                                            text = ui.addPhoneHeader,
-                                                            fontSize = (15 * fontScale).sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = palette.text
-                                                        )
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .tapPressFeedback { showAddPhone = !showAddPhone },
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Text(
+                                                                text = ui.addPhoneHeader,
+                                                                fontSize = (14 * fontScale).sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = palette.text
+                                                            )
+                                                            Text(
+                                                                text = if (showAddPhone) "▲" else "▼",
+                                                                fontSize = (12 * fontScale).sp,
+                                                                color = palette.muted
+                                                            )
+                                                        }
+                                                        AnimatedVisibility(visible = showAddPhone) {
+                                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         val phoneCatOptions = listOf(
                                                             "X" to ui.catX,
                                                             "V" to ui.catV,
@@ -6128,6 +6311,8 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                 triggerSyncPush(listOf(StockChange(mTrim, cTrim, addCount, 0)))
                                                             }
                                                         }
+                                                        }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -6172,114 +6357,113 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         }
 
                                         items(filteredPhones, key = { it.id }) { item ->
-                                            GlassCard(palette, glassOpacity, dropletStrength) {
+                                            val expanded = expandedAccId == item.id
+                                            fun updatePhone(stockDelta: Int, soldDelta: Int) {
+                                                val idx = phoneStocks.indexOfFirst { it.id == item.id }
+                                                if (idx >= 0) {
+                                                    val old = phoneStocks[idx]
+                                                    phoneStocks[idx] = old.copy(
+                                                        stock = (old.stock + stockDelta).coerceAtLeast(0),
+                                                        sold = (old.sold + soldDelta).coerceAtLeast(0)
+                                                    )
+                                                    triggerSyncPush(
+                                                        listOf(StockChange(old.model, old.color, stockDelta, soldDelta))
+                                                    )
+                                                }
+                                            }
+                                            CleanGlassSurface(
+                                                palette = palette,
+                                                glassOpacity = glassOpacity,
+                                                edgeHighlight = dropletStrength,
+                                                cornerRadiusDp = 18,
+                                                contentPaddingDp = 12,
+                                                modifier = Modifier.animateContentSize()
+                                            ) {
                                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        Column(modifier = Modifier.weight(1f)) {
+                                                        Column(
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .tapPressFeedback {
+                                                                    expandedAccId = if (expanded) "" else item.id
+                                                                }
+                                                        ) {
                                                             Text(
                                                                 text = item.model,
-                                                                fontSize = (15.5 * fontScale).sp,
+                                                                fontSize = (14.5 * fontScale).sp,
                                                                 fontWeight = FontWeight.Bold,
-                                                                color = palette.text
+                                                                color = palette.text,
+                                                                maxLines = 2,
+                                                                overflow = TextOverflow.Ellipsis
                                                             )
                                                             Text(
-                                                                text = "${item.color} · ${item.category}",
-                                                                fontSize = (12 * fontScale).sp,
+                                                                text = "${item.color} · ${ui.soldLabel} ${item.sold}  ${if (expanded) "▲" else "▼"}",
+                                                                fontSize = (11.5 * fontScale).sp,
                                                                 color = palette.muted
                                                             )
                                                         }
-                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                            Column(
-                                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                                modifier = Modifier
-                                                                    .clip(RoundedCornerShape(14.dp))
-                                                                    .background(palette.accent.copy(alpha = 0.16f))
-                                                                    .border(1.dp, palette.accent.copy(alpha = 0.38f), RoundedCornerShape(14.dp))
-                                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                                                            ) {
-                                                                Text(ui.stockLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
-                                                                Text("${item.stock}", fontSize = (20 * fontScale).sp, fontWeight = FontWeight.ExtraBold, color = palette.text)
-                                                            }
-                                                            Column(
-                                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                                modifier = Modifier
-                                                                    .clip(RoundedCornerShape(14.dp))
-                                                                    .background(palette.inputBg.copy(alpha = 0.65f))
-                                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                                                            ) {
-                                                                Text(ui.soldLabel, fontSize = (10 * fontScale).sp, fontWeight = FontWeight.Medium, color = palette.muted)
-                                                                Text("${item.sold}", fontSize = (16 * fontScale).sp, fontWeight = FontWeight.Bold, color = palette.accent)
-                                                            }
-                                                        }
-                                                    }
-
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                                        fun updatePhone(stockDelta: Int, soldDelta: Int) {
-                                                            val idx = phoneStocks.indexOfFirst { it.id == item.id }
-                                                            if (idx >= 0) {
-                                                                val old = phoneStocks[idx]
-                                                                phoneStocks[idx] = old.copy(
-                                                                    stock = (old.stock + stockDelta).coerceAtLeast(0),
-                                                                    sold = (old.sold + soldDelta).coerceAtLeast(0)
-                                                                )
-                                                                triggerSyncPush(
-                                                                    listOf(StockChange(old.model, old.color, stockDelta, soldDelta))
-                                                                )
-                                                            }
-                                                        }
                                                         GlassActionButton(
-                                                            text = ui.returnBtn,
+                                                            text = "−",
                                                             palette = palette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = fontScale,
                                                             sheenStrength = dropletStrength,
                                                             compact = true,
-                                                            modifier = Modifier.weight(1f)
-                                                        ) {
-                                                            returnQty = 1
-                                                            returnTargetItem = item to false
-                                                        }
+                                                            modifier = Modifier.width(38.dp)
+                                                        ) { 
+                                                            val now = phoneStocks.firstOrNull { it.id == item.id }
+                                                            if (now != null && now.stock > 0) {
+                                                                updatePhone(-1, 1)
+                                                                showInstallmentReminder = true
+                                                            }
+                                                         }
+                                                        Text(
+                                                            text = "${item.stock}",
+                                                            fontSize = (18 * fontScale).sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (item.stock == 0) Color(0xFFEF4444) else palette.text,
+                                                            textAlign = TextAlign.Center,
+                                                            modifier = Modifier.width(34.dp)
+                                                        )
                                                         GlassActionButton(
-                                                            text = ui.plusOneBtn,
+                                                            text = "+",
                                                             palette = palette,
                                                             glassOpacity = glassOpacity,
                                                             fontScale = fontScale,
                                                             sheenStrength = dropletStrength,
                                                             emphasized = true,
                                                             compact = true,
-                                                            modifier = Modifier.weight(1f)
-                                                        ) {
-                                                            updatePhone(1, 0)
-                                                        }
-                                                        GlassActionButton(
-                                                            text = ui.minusOneBtn,
-                                                            palette = palette,
-                                                            glassOpacity = glassOpacity,
-                                                            fontScale = fontScale,
-                                                            sheenStrength = dropletStrength,
-                                                            compact = true,
-                                                            modifier = Modifier.weight(1f)
-                                                        ) {
-                                                            if (item.stock > 0) {
-                                                                updatePhone(-1, 1)
-                                                                showInstallmentReminder = true
-                                                            }
-                                                        }
-                                                        if (isManager) {
+                                                            modifier = Modifier.width(38.dp)
+                                                        ) { updatePhone(1, 0) }
+                                                    }
+                                                    if (expanded) {
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                             GlassActionButton(
-                                                                text = ui.deleteBtn,
+                                                                text = ui.returnBtn,
                                                                 palette = palette,
                                                                 glassOpacity = glassOpacity,
                                                                 fontScale = fontScale,
                                                                 sheenStrength = dropletStrength,
                                                                 compact = true,
-                                                                modifier = Modifier.weight(0.85f)
-                                                            ) {
-                                                                deleteStockItem(item, isAccessory = false)
+                                                                modifier = Modifier.weight(1f)
+                                                            ) { 
+                                                                returnQty = 1
+                                                                returnTargetItem = item to false
+                                                             }
+                                                            if (isManager) {
+                                                                GlassActionButton(
+                                                                    text = ui.deleteBtn,
+                                                                    palette = palette,
+                                                                    glassOpacity = glassOpacity,
+                                                                    fontScale = fontScale,
+                                                                    sheenStrength = dropletStrength,
+                                                                    compact = true,
+                                                                    modifier = Modifier.weight(1f)
+                                                                ) { deleteStockItem(item, isAccessory = false) }
                                                             }
                                                         }
                                                     }
@@ -6429,7 +6613,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     }
                                 } else if (targetTab == 3) {
                                     item(key = "daily_header") {
-                                        GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 Text(
                                                     text = "$todayStr  ${WEEK_SHORT_NAMES[LocalDate.now().dayOfWeek.value - 1]}",
@@ -6446,6 +6630,66 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                     fontSize = (12.5 * fontScale).sp,
                                                     color = palette.muted
                                                 )
+                                            }
+                                        }
+                                    }
+                                    item(key = "daily_cash") {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            val openRec = dailyRefresh.let { cashInfo("open") }
+                                            listOf("open", "close").forEach { cashType ->
+                                                val rec = dailyRefresh.let { cashInfo(cashType) }
+                                                GlassCard(palette, glassOpacity, dropletStrength, Modifier.weight(1f)) {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        Text(
+                                                            text = if (cashType == "open") {
+                                                                tr("开店现金", "Opening cash", "Tunai buka")
+                                                            } else {
+                                                                tr("关店现金", "Closing cash", "Tunai tutup")
+                                                            },
+                                                            fontSize = (13.5 * fontScale).sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = palette.text,
+                                                            maxLines = 1
+                                                        )
+                                                        Text(
+                                                            text = if (rec != null) formatRm(rec.first) else "—",
+                                                            fontSize = (19 * fontScale).sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = if (rec != null) palette.text else palette.muted,
+                                                            maxLines = 1
+                                                        )
+                                                        Text(
+                                                            text = if (rec != null) "${rec.second} ${rec.third}" else tr("还没登记", "Not recorded", "Belum direkod"),
+                                                            fontSize = (11 * fontScale).sp,
+                                                            color = palette.muted,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = if (cashType == "close" && rec != null && openRec != null) {
+                                                                val diff = rec.first - openRec.first
+                                                                tr("比开店 ", "vs open ", "vs buka ") + (if (diff >= 0) "+" else "-") + formatRm(abs(diff))
+                                                            } else " ",
+                                                            fontSize = (11 * fontScale).sp,
+                                                            color = palette.muted,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        GlassActionButton(
+                                                            text = if (rec != null) tr("修改", "Edit", "Ubah") else tr("登记", "Record", "Rekod"),
+                                                            palette = palette,
+                                                            glassOpacity = glassOpacity,
+                                                            fontScale = fontScale,
+                                                            sheenStrength = dropletStrength,
+                                                            emphasized = rec == null,
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            onClick = { cashDialogType = cashType }
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -6509,78 +6753,6 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             }
                                         }
                                     }
-                                    listOf("open", "close").forEach { cashType ->
-                                        item(key = "daily_cash_$cashType") {
-                                            val rec = dailyRefresh.let { cashInfo(cashType) }
-                                            val openRec = dailyRefresh.let { cashInfo("open") }
-                                            val recTotal = rec?.first ?: 0.0
-                                            GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
-                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Text(
-                                                        text = if (cashType == "open") {
-                                                            tr("开店现金", "Opening cash", "Tunai pembukaan")
-                                                        } else {
-                                                            tr("关店现金", "Closing cash", "Tunai penutupan")
-                                                        },
-                                                        fontSize = (15 * fontScale).sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = palette.text
-                                                    )
-                                                    Text(
-                                                        text = if (rec != null) {
-                                                            formatRm(recTotal) + " · " + rec.second + " " + rec.third
-                                                        } else {
-                                                            tr("还没登记", "Not recorded yet", "Belum direkod")
-                                                        },
-                                                        fontSize = (13 * fontScale).sp,
-                                                        fontWeight = if (rec != null) FontWeight.SemiBold else FontWeight.Normal,
-                                                        color = if (rec != null) palette.text else palette.muted
-                                                    )
-                                                    if (cashType == "close" && rec != null && openRec != null) {
-                                                        val diff = recTotal - openRec.first
-                                                        Text(
-                                                            text = tr("比开店 ", "vs opening ", "berbanding pembukaan ") +
-                                                                (if (diff >= 0) "+" else "-") + formatRm(abs(diff)),
-                                                            fontSize = (12.5 * fontScale).sp,
-                                                            color = palette.muted
-                                                        )
-                                                    }
-                                                    GlassActionButton(
-                                                        text = if (rec != null) tr("修改", "Edit", "Ubah") else tr("登记", "Record", "Rekod"),
-                                                        palette = palette,
-                                                        glassOpacity = glassOpacity,
-                                                        fontScale = fontScale,
-                                                        sheenStrength = dropletStrength,
-                                                        emphasized = rec == null,
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        onClick = { cashDialogType = cashType }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    item(key = "daily_receive") {
-                                        GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Text(
-                                                    text = tr("来货", "Stock arrival", "Barang masuk"),
-                                                    fontSize = (15 * fontScale).sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = palette.text
-                                                )
-                                                GlassActionButton(
-                                                    text = if (isReading) tr("识别中…", "Reading…", "Membaca…") else "📷 " + tr("拍出库单", "Photo the delivery note", "Ambil gambar nota"),
-                                                    palette = palette,
-                                                    glassOpacity = glassOpacity,
-                                                    fontScale = fontScale,
-                                                    sheenStrength = dropletStrength,
-                                                    emphasized = true,
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    onClick = { if (!isReading) showReceiveSource = true }
-                                                )
-                                            }
-                                        }
-                                    }
                                     item(key = "daily_audit") {
                                         GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -6626,86 +6798,131 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                             }
                                         }
                                     }
-                                    item(key = "daily_history") {
+                                    item(key = "daily_records_toggle") {
+                                        val owedCount = remoteLog.count { it.type == "owe" }
                                         val waiting = dailyRefresh.let { readQueue().size }
-                                        GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Text(
-                                                    text = tr("最近 14 天记录", "Last 14 days", "14 hari lepas"),
-                                                    fontSize = (15 * fontScale).sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = palette.text
-                                                )
-                                                if (waiting > 0) {
-                                                    Text(
-                                                        text = tr("⏳ $waiting 条还没上传，会自动重试", "⏳ $waiting not uploaded yet, will retry", "⏳ $waiting belum dimuat naik, akan cuba lagi"),
-                                                        fontSize = (12 * fontScale).sp,
-                                                        color = Color(0xFFF59E0B)
-                                                    )
-                                                }
-                                                if (logFailed) {
-                                                    Text(
-                                                        text = tr("读不到云端记录（检查网络，或 Apps Script 还没更新部署）", "Cannot load cloud records (check network or redeploy Apps Script)", "Rekod awan tidak dapat dibaca"),
-                                                        fontSize = (12 * fontScale).sp,
-                                                        color = Color(0xFFEF4444)
-                                                    )
-                                                } else if (remoteLog.isEmpty()) {
-                                                    Text(
-                                                        text = if (logLoading) tr("读取中…", "Loading…", "Memuatkan…") else tr("还没有记录", "No records yet", "Tiada rekod"),
-                                                        fontSize = (12 * fontScale).sp,
-                                                        color = palette.muted
-                                                    )
-                                                }
-                                                // 从最早有记录那天开始列，中间漏做的日子会显示"没盘点"
-                                                val earliest = remoteLog.minOfOrNull { it.date }
-                                                val days = (0..13)
-                                                    .map { LocalDate.now().minusDays(it.toLong()).toString() }
-                                                    .filter { earliest != null && it >= earliest }
-                                                days.forEach { day ->
-                                                    val records = remoteLog.filter { it.date == day }
-                                                    val check = records.firstOrNull { it.type == "check" }
-                                                    val open = records.firstOrNull { it.type == "open" }
-                                                    val close = records.firstOrNull { it.type == "close" }
-                                                    val mismatch = check?.total?.toInt() ?: 0
-                                                    val status = when {
-                                                        check == null -> tr("✗ 没盘点", "✗ No check", "✗ Tiada semakan")
-                                                        mismatch > 0 -> tr("⚠ 不符 $mismatch 项", "⚠ $mismatch mismatch", "⚠ $mismatch tak sepadan") + " · ${check.by} ${check.time}"
-                                                        else -> tr("✓ 盘点", "✓ Checked", "✓ Disemak") + " · ${check.by} ${check.time}"
-                                                    }
-                                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        var label = tr("欠货和记录", "Owed & history", "Hutang & rekod")
+                                        if (owedCount > 0) label += " · " + tr("欠 $owedCount", "owed $owedCount", "hutang $owedCount")
+                                        if (waiting > 0) label += " · " + tr("待上传 $waiting", "pending $waiting", "menunggu $waiting")
+                                        GlassActionButton(
+                                            text = label + if (showRecords) "  ▲" else "  ▼",
+                                            palette = palette,
+                                            glassOpacity = glassOpacity,
+                                            fontScale = fontScale,
+                                            sheenStrength = dropletStrength,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { showRecords = !showRecords }
+                                    }
+                                    if (showRecords) {
+                                        item(key = "daily_owed") {
+                                            val owed = remoteLog.filter { it.type == "owe" }
+                                            if (owed.isNotEmpty()) {
+                                                GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                         Text(
-                                                            text = "${day.substring(5)}  $status",
-                                                            fontSize = (12.5 * fontScale).sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = when {
-                                                                check == null -> palette.muted
-                                                                mismatch > 0 -> Color(0xFFEF4444)
-                                                                else -> palette.text
-                                                            }
+                                                            text = tr("HQ 还欠的货", "Owed by HQ", "Barang belum dihantar"),
+                                                            fontSize = (15 * fontScale).sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = palette.text
                                                         )
-                                                        records.filter { it.type == "receive" }.forEach { r ->
+                                                        owed.forEach { o ->
                                                             Text(
-                                                                text = "📦 来货 ${r.total.toInt()} 件 · ${r.by} ${r.time} · ${r.summary}",
-                                                                fontSize = (11 * fontScale).sp,
+                                                                text = "${o.summary}  ×${o.total.toInt()}",
+                                                                fontSize = (14 * fontScale).sp,
+                                                                fontWeight = FontWeight.SemiBold,
                                                                 color = palette.text
                                                             )
-                                                        }
-                                                        records.firstOrNull { it.type == "audit" }?.let { audit ->
                                                             Text(
-                                                                text = (if (audit.total > 0) "⚠ 对货 " else "✓ 对货 ") + "${audit.by} ${audit.time} · ${audit.summary}",
+                                                                text = "${o.date.substring(5.coerceAtMost(o.date.length))} 起 · ${o.by}",
                                                                 fontSize = (11 * fontScale).sp,
-                                                                color = if (audit.total > 0) Color(0xFFEF4444) else palette.text
+                                                                color = palette.muted
                                                             )
                                                         }
-                                                        if (check != null) {
-                                                            Text(check.summary, fontSize = (11 * fontScale).sp, color = palette.muted)
-                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        item(key = "daily_history") {
+                                            val waiting = dailyRefresh.let { readQueue().size }
+                                            GlassCard(palette, glassOpacity, dropletStrength, Modifier.fillMaxWidth()) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text(
+                                                        text = tr("最近 14 天记录", "Last 14 days", "14 hari lepas"),
+                                                        fontSize = (15 * fontScale).sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = palette.text
+                                                    )
+                                                    if (waiting > 0) {
                                                         Text(
-                                                            text = tr("开 ", "Open ", "Buka ") + (open?.let { "${formatRm(it.total)} ${it.by}" } ?: "—") +
-                                                                "　" + tr("关 ", "Close ", "Tutup ") + (close?.let { "${formatRm(it.total)} ${it.by}" } ?: "—"),
-                                                            fontSize = (11.5 * fontScale).sp,
+                                                            text = tr("$waiting 条还没上传，会自动重试", "$waiting not uploaded yet, will retry", "$waiting belum dimuat naik, akan cuba lagi"),
+                                                            fontSize = (12 * fontScale).sp,
+                                                            color = Color(0xFFF59E0B)
+                                                        )
+                                                    }
+                                                    if (logFailed) {
+                                                        Text(
+                                                            text = tr("读不到云端记录（检查网络，或 Apps Script 还没更新部署）", "Cannot load cloud records (check network or redeploy Apps Script)", "Rekod awan tidak dapat dibaca"),
+                                                            fontSize = (12 * fontScale).sp,
+                                                            color = Color(0xFFEF4444)
+                                                        )
+                                                    } else if (remoteLog.isEmpty()) {
+                                                        Text(
+                                                            text = if (logLoading) tr("读取中…", "Loading…", "Memuatkan…") else tr("还没有记录", "No records yet", "Tiada rekod"),
+                                                            fontSize = (12 * fontScale).sp,
                                                             color = palette.muted
                                                         )
+                                                    }
+                                                    // 从最早有记录那天开始列，中间漏做的日子会显示"没盘点"
+                                                    val earliest = remoteLog.filter { it.type != "owe" }.minOfOrNull { it.date }
+                                                    val days = (0..13)
+                                                        .map { LocalDate.now().minusDays(it.toLong()).toString() }
+                                                        .filter { earliest != null && it >= earliest }
+                                                    days.forEach { day ->
+                                                        val records = remoteLog.filter { it.date == day }
+                                                        val check = records.firstOrNull { it.type == "check" }
+                                                        val open = records.firstOrNull { it.type == "open" }
+                                                        val close = records.firstOrNull { it.type == "close" }
+                                                        val mismatch = check?.total?.toInt() ?: 0
+                                                        val status = when {
+                                                            check == null -> tr("✗ 没盘点", "✗ No check", "✗ Tiada semakan")
+                                                            mismatch > 0 -> tr("不符 $mismatch 项", "$mismatch mismatch", "$mismatch tak sepadan") + " · ${check.by} ${check.time}"
+                                                            else -> tr("✓ 盘点", "✓ Checked", "✓ Disemak") + " · ${check.by} ${check.time}"
+                                                        }
+                                                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                                            Text(
+                                                                text = "${day.substring(5)}  $status",
+                                                                fontSize = (12.5 * fontScale).sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = when {
+                                                                    check == null -> palette.muted
+                                                                    mismatch > 0 -> Color(0xFFEF4444)
+                                                                    else -> palette.text
+                                                                }
+                                                            )
+                                                            records.filter { it.type == "receive" }.forEach { r ->
+                                                                Text(
+                                                                    text = "来货 ${r.total.toInt()} 件 · ${r.by} ${r.time} · ${r.summary}",
+                                                                    fontSize = (11 * fontScale).sp,
+                                                                    color = palette.text
+                                                                )
+                                                            }
+                                                            records.firstOrNull { it.type == "audit" }?.let { audit ->
+                                                                Text(
+                                                                    text = (if (audit.total > 0) "对货有差 " else "对货 ") + "${audit.by} ${audit.time} · ${audit.summary}",
+                                                                    fontSize = (11 * fontScale).sp,
+                                                                    color = if (audit.total > 0) Color(0xFFEF4444) else palette.text
+                                                                )
+                                                            }
+                                                            if (check != null) {
+                                                                Text(check.summary, fontSize = (11 * fontScale).sp, color = palette.muted)
+                                                            }
+                                                            Text(
+                                                                text = tr("开 ", "Open ", "Buka ") + (open?.let { "${formatRm(it.total)} ${it.by}" } ?: "—") +
+                                                                    "　" + tr("关 ", "Close ", "Tutup ") + (close?.let { "${formatRm(it.total)} ${it.by}" } ?: "—"),
+                                                                fontSize = (11.5 * fontScale).sp,
+                                                                color = palette.muted
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -7188,18 +7405,18 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 .navigationBarsPadding()
                                 .padding(horizontal = 18.dp, vertical = 12.dp)
                         ) {
-                            val tabOrder = listOf(0, 1, 3, 2)
+                            val tabOrder = listOf(0, 1, 3)
                             GlassDropletBottomBar(
                                 tabs = listOf(
                                     ui.tabRoster,
                                     ui.tabStock,
-                                    trLang(lang, "每日", "Daily", "Harian"),
-                                    ui.tabSettings
+                                    trLang(lang, "每日", "Daily", "Harian")
                                 ),
-                                selectedIndex = tabOrder.indexOf(currentTab).coerceAtLeast(0),
+                                selectedIndex = tabOrder.indexOf(if (currentTab == 2) lastMainTab else currentTab).coerceAtLeast(0),
                                 onSelect = { pos ->
                                     val idx = tabOrder[pos]
                                     currentTab = idx
+                                    lastMainTab = idx
                                     if (idx == 1) {
                                         pullFromSheetNow(showToast = false, forceBypassGrace = true)
                                     }
@@ -7212,10 +7429,11 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         }
                     }
 
+                    val fadeColor = if (hasCustomBg) Color.Black else palette.pageBg
                     val topFadeBrush = Brush.verticalGradient(
-                        0.00f to Color.Black.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.36f).coerceIn(0.45f, 0.78f) else 0.90f),
-                        0.45f to Color.Black.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.16f).coerceIn(0.24f, 0.50f) else 0.58f),
-                        0.78f to Color.Black.copy(alpha = if (hasCustomBg) (bgDimAlpha * 0.30f).coerceIn(0.05f, 0.16f) else 0.16f),
+                        0.00f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.36f).coerceIn(0.45f, 0.78f) else 0.82f),
+                        0.45f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.16f).coerceIn(0.24f, 0.50f) else 0.46f),
+                        0.78f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha * 0.30f).coerceIn(0.05f, 0.16f) else 0.10f),
                         1.00f to Color.Transparent
                     )
                     Box(
@@ -7276,19 +7494,13 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        if (!isStaffSpaceLocked) {
-                            Spacer(Modifier.width(8.dp))
-                            GlassActionButton(
-                                text = ui.switchAccountBtn,
-                                palette = palette,
-                                glassOpacity = glassOpacity,
-                                fontScale = fontScale,
-                                sheenStrength = dropletStrength,
-                                compact = true
-                            ) {
-                                handleTopRightSecretTap()
-                                showLoginDialog = true
-                            }
+                        Spacer(Modifier.width(8.dp))
+                        GearButton(
+                            palette = palette,
+                            active = currentTab == 2,
+                            tint = if (hasCustomBg) Color.White else palette.text
+                        ) {
+                            currentTab = if (currentTab == 2) lastMainTab else 2
                         }
                     }
                 }
@@ -7718,6 +7930,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                         onConfirm = {
                             showDailyPrompt = false
                             currentTab = 3
+                            lastMainTab = 3
                             pullFromSheetNow(showToast = false, forceBypassGrace = true)
                             dailyCheckOpen = true
                         },
@@ -7854,7 +8067,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                 isReceiving = false
                                 if (ok) {
                                     showReceiveDialog = false
-                                    Toast.makeText(context, "来货已记录，库存已加", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, msg.ifBlank { "来货已记录，库存已加" }, Toast.LENGTH_LONG).show()
                                     loadDailyLog()
                                     pullFromSheetNow(showToast = false, forceBypassGrace = true)
                                 } else {
@@ -7882,11 +8095,16 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                     fontScale = fontScale
                                 )
                                 receiveWarnings.forEach {
-                                    Text("⚠ $it", fontSize = (12.5 * fontScale).sp, color = Color(0xFFF59E0B))
+                                    Text(it, fontSize = (12.5 * fontScale).sp, color = Color(0xFFF59E0B))
                                 }
-                                if (receiveRemark.isNotBlank()) {
-                                    Text("单上备注：$receiveRemark", fontSize = (12.5 * fontScale).sp, color = palette.text)
-                                }
+                                Text("单上备注（写 型号-数量颜色 会记成欠货）", fontSize = (12 * fontScale).sp, color = palette.muted)
+                                LiquidInput(
+                                    value = receiveRemark,
+                                    onValueChange = { receiveRemark = it },
+                                    placeholder = "例：V80LITE(8+256)-2PINK",
+                                    palette = palette,
+                                    fontScale = fontScale
+                                )
                                 receiveLines.forEachIndexed { index, line ->
                                     Column(
                                         modifier = Modifier
@@ -7897,7 +8115,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
-                                            text = (if (line.item.isPhone) "📱 手机" else "🎁 配件 / 礼品") + "  × ${line.item.qty}",
+                                            text = (if (line.item.isPhone) "手机" else "配件 / 礼品") + "  × ${line.item.qty}",
                                             fontSize = (12 * fontScale).sp,
                                             color = palette.muted
                                         )
