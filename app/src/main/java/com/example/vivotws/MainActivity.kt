@@ -83,7 +83,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -172,8 +174,8 @@ import kotlin.math.roundToInt
 
 private const val PREFS_NAME = "vivo_liquid_store_v1"
 private const val KEY_LAST_CRASH = "last_crash_log"
-private const val LOCAL_VERSION_CODE = 58
-private const val LOCAL_VERSION_NAME = "v2.1.0"
+private const val LOCAL_VERSION_CODE = 59
+private const val LOCAL_VERSION_NAME = "v2.1.1"
 private const val ADMIN_UNLOCK_PASSWORD = "888888"
 private const val WEB_CLIENT_ID = "281992057610-o1koq7vorbau2vsmathogrld0rfsbhcd.apps.googleusercontent.com"
 private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/version.json"
@@ -237,6 +239,9 @@ private val CREDIT_CARD_PROMOS = listOf(
 )
 
 private const val HISTORICAL_CHANGELOG = """
+- v2.1.1:
+  - 背景照片上的玻璃改回透明，去掉黑框；文字加阴影，任何背景都看得清
+
 - v2.1.0:
   - 有背景照片时自动加深玻璃底、文字改亮，看得清楚
   - 排班页、库存页改成大玻璃卡片；手机库存按型号合并
@@ -2318,7 +2323,7 @@ private fun CleanGlassSurface(
 
     // 液态玻璃：上亮下透的玻璃面 + 左上高光、右下彩色折射边
     val sheen = Brush.verticalGradient(
-        0.00f to Color.White.copy(alpha = if (palette.onPhoto) 0.09f else if (palette.isDark) 0.13f else 0.45f),
+        0.00f to Color.White.copy(alpha = if (palette.onPhoto) 0.14f else if (palette.isDark) 0.13f else 0.45f),
         0.38f to Color.White.copy(alpha = if (palette.isDark) 0.025f else 0.08f),
         1.00f to Color.White.copy(alpha = if (palette.isDark) 0.055f else 0.18f)
     )
@@ -2329,7 +2334,7 @@ private fun CleanGlassSurface(
     )
 
     val cardFill = if (palette.onPhoto) {
-        Color(0xFF0B0E16).copy(alpha = (0.66f - transparency * 0.20f).coerceIn(0.48f, 0.68f))
+        Color(0xFF101522).copy(alpha = (0.20f - transparency * 0.12f).coerceIn(0.10f, 0.20f))
     } else {
         baseFillColor
    }
@@ -2480,7 +2485,7 @@ private fun SlidingDropletSelectorRow(
     )
 
     val trackBg = if (palette.onPhoto) {
-        Color.Black.copy(alpha = 0.34f)
+        Color.White.copy(alpha = 0.10f)
     } else if (palette.isDark) {
         Color.White.copy(alpha = (0.12f - glassOpacity * 0.06f).coerceIn(0.05f, 0.16f))
     } else {
@@ -2731,7 +2736,7 @@ private fun GlassDropletBottomBar(
 
     // ---------- 外层玻璃条 ----------
     val barTint = if (palette.onPhoto) {
-        Color(0xFF0B0E16).copy(alpha = 0.64f)
+        Color(0xFF101522).copy(alpha = 0.18f)
     } else if (isDark) {
         Color(0xFF0B0B10).copy(alpha = (0.34f - clarity * 0.22f).coerceIn(0.10f, 0.38f))
     } else {
@@ -3136,7 +3141,7 @@ private fun GlassActionButton(
     onClick: () -> Unit
 ) {
     val bgColor = if (palette.onPhoto) {
-        if (emphasized) palette.accent.copy(alpha = 0.34f) else Color.Black.copy(alpha = 0.30f)
+        if (emphasized) palette.accent.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.12f)
     } else if (emphasized) {
         if (palette.isDark) Color.White.copy(alpha = 0.18f) else palette.accent.copy(alpha = 0.16f)
     } else if (palette.isDark) {
@@ -3196,8 +3201,8 @@ private fun LiquidInput(
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = palette.text,
             unfocusedTextColor = palette.text,
-            focusedContainerColor = palette.inputBg.copy(alpha = 0.75f),
-            unfocusedContainerColor = palette.inputBg.copy(alpha = 0.55f),
+            focusedContainerColor = if (palette.onPhoto) Color.White.copy(alpha = 0.16f) else palette.inputBg.copy(alpha = 0.75f),
+            unfocusedContainerColor = if (palette.onPhoto) Color.White.copy(alpha = 0.10f) else palette.inputBg.copy(alpha = 0.55f),
             focusedBorderColor = palette.accent,
             unfocusedBorderColor = if (palette.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f),
             cursorColor = palette.accent
@@ -5675,7 +5680,18 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
         else -> "${currentStore.displayName} · ${ui.tabSettings}"
    }
 
-    MaterialTheme(colorScheme = colorScheme) {
+    val baseType = Typography()
+    val appType = if (hasCustomBg) {
+        baseType.copy(
+            bodyLarge = baseType.bodyLarge.copy(
+                shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 1.5f), blurRadius = 7f)
+            )
+        )
+    } else {
+        baseType
+    }
+
+    MaterialTheme(colorScheme = colorScheme, typography = appType) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = if (hasCustomBg) Color.Transparent else palette.pageBg
@@ -5710,7 +5726,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = bgDimAlpha.coerceIn(0f, 0.85f)))
+                            .background(Color.Black.copy(alpha = bgDimAlpha.coerceIn(0.30f, 0.85f)))
                     )
                }
 
@@ -5873,6 +5889,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
                                                                                     ) {
                                                                                         Text(
                                                                                             text = badgeText,
+                                                                                            style = LocalTextStyle.current.copy(shadow = null),
                                                                                             color = badgeFg,
                                                                                             fontSize = (8.5 * fontScale).sp,
                                                                                             fontWeight = FontWeight.Bold,
@@ -7503,7 +7520,7 @@ return SaleLine(item.desc, item.qty, true, acc?.model ?: "", acc?.color ?: "")
 
                     val fadeColor = if (hasCustomBg) Color.Black else palette.pageBg
                     val topFadeBrush = Brush.verticalGradient(
-                        0.00f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.44f).coerceIn(0.66f, 0.82f) else 0.82f),
+                        0.00f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.10f).coerceIn(0.34f, 0.55f) else 0.82f),
                         0.45f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha + 0.16f).coerceIn(0.24f, 0.50f) else 0.46f),
                         0.78f to fadeColor.copy(alpha = if (hasCustomBg) (bgDimAlpha * 0.30f).coerceIn(0.05f, 0.16f) else 0.10f),
                         1.00f to Color.Transparent
