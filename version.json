@@ -1,6 +1,6 @@
 {
-  "versionCode": 55,
-  "versionName": "v1.21.0",
+  "versionCode": 57,
+  "versionName": "v2.0.0",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "   - 新增来货拍单：拍出库单自动分手机和配件、核对 IMEI、加库存 - 排班页收起不常用按钮"
+  "notes": "- 液态玻璃界面：流动背景、玻璃高光、按钮呼吸光晕 - 设置改到右上角齿轮，底部只剩排班 / 库存 / 每日- 拍销售单、拍出库单并排放在库存页；New Model、本周总览、欠货记录默认收起 - 手机库存改成简洁行；开关店现金左右并排；去掉界面 emoji"
 }
