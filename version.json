@@ -1,6 +1,6 @@
 {
-  "versionCode": 57,
-  "versionName": "v2.0.0",
+  "versionCode": 58,
+  "versionName": "v2.1.0",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "- 液态玻璃界面：流动背景、玻璃高光、按钮呼吸光晕 - 设置改到右上角齿轮，底部只剩排班 / 库存 / 每日- 拍销售单、拍出库单并排放在库存页；New Model、本周总览、欠货记录默认收起 - 手机库存改成简洁行；开关店现金左右并排；去掉界面 emoji"
+  "notes": "  n/- 有背景照片时自动加深玻璃底、文字改亮，看得清楚/n n/- 排班页、库存页改成大玻璃卡片；手机库存按型号合并/n"
 }
