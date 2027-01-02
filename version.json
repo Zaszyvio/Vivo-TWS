@@ -1,6 +1,6 @@
 {
-  "versionCode": 58,
-  "versionName": "v2.1.0",
+  "versionCode": 59,
+  "versionName": "v2.1.1",
   "apkUrl": "https://raw.githubusercontent.com/Zaszyvio/Vivo-TWS/main/vivo-store-latest.apk",
-  "notes": "  n/- 有背景照片时自动加深玻璃底、文字改亮，看得清楚/n n/- 排班页、库存页改成大玻璃卡片；手机库存按型号合并/n"
+  "notes": "  n/ - 背景照片上的玻璃改回透明，去掉黑框；文字加阴影，任何背景都看得清/n"
 }
